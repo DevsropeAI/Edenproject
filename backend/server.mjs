@@ -1,4 +1,5 @@
 import {browserMapConfig} from './browser-map-config.mjs';
+import {pricingMode as resolvePricingMode,createRequestStore,adminProject} from './project-request.mjs';
 import {validateWorkPin,saveWorkPin} from './work-pin.mjs';
 import {assignLongTerm} from './long-term-dispatch.mjs';
 import { image, marketplace } from './marketplace.mjs';
@@ -80,11 +81,13 @@ export function createApi({
   largeJobsDispatch = false,
   walking,
   geocoding = createGeocoding(),
+  pricing_mode = resolvePricingMode(),
 } = {}) {
   const run = async (sql, ...args) => (await db.execute(sql, args))[0];
   const first = async (sql, ...args) => (await run(sql, ...args))[0];
   const addressStore = structuredAddresses ? createAddressStore(run, first) : null;
   const pricing = servicesPricing ? createPricing(db) : null;
+  const requestStore=createRequestStore(db,servicesPricing);
   const userById = id => first('SELECT * FROM users WHERE id = ?', id);
   const publicUser = ({ id, email, name, phone, role, customer, contractor, area, service, city_id }) => ({
     id, email, name, phone, role, area, service, cityId: city_id ?? null,
@@ -153,7 +156,7 @@ export function createApi({
       return { changed: true };
     }
     if (method === 'GET' && path === '/api/auth/options') {
-      return { phoneVerification: Boolean(phoneVerification), contractorOfferDetails: true, contractorRegistrationServices: Boolean(pricing), contractorWorkPin: true };
+      return { pricing_mode, phoneVerification: Boolean(phoneVerification), contractorOfferDetails: true, contractorRegistrationServices: Boolean(pricing), contractorWorkPin: true };
     }
     if (method === 'GET' && path === '/api/auth/work-city-options') {
       limitAuth(req, 'city');
@@ -301,13 +304,16 @@ export function createApi({
         }));
         return {
           Map: [],
-          Orders: (await run(`SELECT id, status,
+          Orders: (await run(`SELECT id, status, details,
             JSON_UNQUOTE(JSON_EXTRACT(details, '$.service')) AS service,
             JSON_UNQUOTE(JSON_EXTRACT(details, '$.total')) AS total
-            FROM bookings ORDER BY id DESC`)).map(row => ({
+            FROM bookings ORDER BY id DESC`)).map(row => {
+              const d=typeof row.details==='string'?JSON.parse(row.details):row.details??{};
+              return ({
               id: String(row.id), title: 'Booking #' + row.id,
-              detail: row.service + ' · CAD ' + row.total, status: row.status,
-            })),
+              detail: row.service + ' · ' +(d.pricingMode==='customer_budget'?'Customer budget: CAD '+(d.estimatedBudgetCents/100).toFixed(2):row.total==null?'Price not provided':'CAD '+row.total), status: row.status,
+              request:{...adminProject(d),property:d.property,notes:d.notes,scheduledDate:d.scheduledDate??d.date},
+            });}),
           Customers: accounts.filter(user => user.customer).map(record),
           Contractors: contractors,
           Payments: payments ? await payments.adminList(run) : [],
@@ -329,7 +335,7 @@ export function createApi({
               return {id:String(row.id),title:(d.serviceTitle??d.service)+' #'+row.id,
                 detail:[row.customer_name,row.customer_email].filter(Boolean).join(' · '),
                 address:d.property?.address??'',notes:d.notes??'',propertyNotes:d.property?.notes??'',measurements:d.property?.measurements??{},
-                scheduledDate:d.scheduledDate??d.date,total:d.total,status:row.dispatch_status};
+                ...adminProject(d),property:d.property,scheduledDate:d.scheduledDate??d.date,total:d.total,status:row.dispatch_status};
             }) : [],
           Support: await run(`SELECT support.id, support.description AS title, users.email AS detail, support.status
             FROM support JOIN users ON users.id = support.user_id ORDER BY support.created_at DESC, support.id DESC`),
@@ -560,7 +566,7 @@ export function createApi({
         return { saved: true };
       }
     }
-    const result = await marketplace({ method, path, user, run, first, addressStore, pricing, read: () => readJson(req, 3_000_000) });
+    const result = await marketplace({ method, path, user, run, first, addressStore, pricing, requestStore, pricing_mode, read: () => readJson(req, 3_000_000) });
     if (result !== undefined) return result;
     fail(404, 'Endpoint not found.');
   }

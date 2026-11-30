@@ -153,7 +153,7 @@ class _DemoSettingsScreenState extends ConsumerState<DemoSettingsScreen> {
     final payout = ref.watch(payoutRequestedProvider);
     final gross = completed.fold<double>(
       0,
-      (total, booking) => total + booking.total,
+      (total, booking) => total + (booking.total ?? 0),
     );
 
     return MarketPage(
@@ -233,7 +233,7 @@ class _DemoSettingsScreenState extends ConsumerState<DemoSettingsScreen> {
                   contentPadding: EdgeInsets.zero,
                   title: Text(booking.service.label),
                   subtitle: Text(booking.property.name),
-                  trailing: Text('CAD ${booking.total.toStringAsFixed(2)}'),
+                  trailing: Text(booking.amountLabel),
                 ),
               const Text(
                 'Payout balances and transfers will appear when payments are connected.',

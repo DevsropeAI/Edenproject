@@ -85,7 +85,11 @@ class _PaymentsScreenState extends ConsumerState<PaymentsScreen> {
                   solid: true,
                   children: [
                     Text('Booking #${booking.id} · ${booking.service.label}'),
-                    Text('CAD ${booking.total.toStringAsFixed(2)}'),
+                    Text(booking.amountLabel),
+                    if (booking.isBudgetRequest && booking.total == null)
+                      const Text(
+                        'Payment is unavailable until a final price is agreed.',
+                      ),
                     for (final record in records.where(
                       (record) => record['bookingId'] == booking.id,
                     ))
@@ -99,7 +103,10 @@ class _PaymentsScreenState extends ConsumerState<PaymentsScreen> {
                           record['status'] != 'pending',
                     ))
                       FilledButton(
-                        onPressed: _busy
+                        onPressed:
+                            _busy ||
+                                (booking.isBudgetRequest &&
+                                    booking.total == null)
                             ? null
                             : () => _submit(booking.id, 'pay'),
                         child: const Text('Pay with Stripe'),

@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import {adminProject} from './project-request.mjs';
 export const markerConfig=JSON.parse(readFileSync(new URL('../shared/map_markers.json',import.meta.url),'utf8'));
 const parse=value=>typeof value==='string'?JSON.parse(value):value;
 const valid=pin=>pin&&Number.isFinite(pin.latitude)&&Number.isFinite(pin.longitude)&&Math.abs(pin.latitude)<=90&&Math.abs(pin.longitude)<=180;
@@ -15,7 +16,7 @@ export async function mapData(run,user,visibleBookings) {
     markers.push({id:'job-'+row.id,kind,entity:'customer',category:row.service_category??'small',...d.property.pin,
       title:'Booking #'+row.id,detail:d.service+' · '+row.status,status:row.status,bookingId:row.id,
       // Explicit whitelist, never return quote internals or prior assignments.
-      details:{property:d.property,notes:d.notes,date:d.date,scheduledDate:d.scheduledDate,total:d.total,status:row.status,service:d.service}});
+      details:{...adminProject(d),property:d.property,notes:d.notes,date:d.date,scheduledDate:d.scheduledDate,total:d.total,status:row.status,service:d.service}});
   }
   const workers=await run(`SELECT u.id,u.name,u.email,u.phone,u.area,u.service,u.blocked,
       c.name AS city_name,c.state AS city_state,c.country AS city_country,

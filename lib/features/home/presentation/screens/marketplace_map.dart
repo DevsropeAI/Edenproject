@@ -1,3 +1,5 @@
+import 'project_request_fields.dart';
+
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -35,13 +37,7 @@ class MarketplaceMap extends ConsumerStatefulWidget {
 }
 
 class _MarketplaceMapState extends ConsumerState<MarketplaceMap> {
-  final _filters = {
-    'customers',
-    'contractors',
-    'open',
-    'active',
-    'completed',
-  };
+  final _filters = {'customers', 'contractors', 'open', 'active', 'completed'};
   static const _labels = {
     'customers': 'Customers',
     'contractors': 'Contractors',
@@ -131,7 +127,16 @@ class _MarketplaceMapState extends ConsumerState<MarketplaceMap> {
                     Text(p['name'] as String? ?? ''),
                     Text(p['address'] as String? ?? ''),
                     Text(d['notes'] as String? ?? ''),
-                    Text('CAD ${d['total']}'),
+                    Text(
+                      d['pricingMode'] == 'customer_budget'
+                          ? 'Customer budget: CAD ${((d['estimatedBudgetCents'] as num? ?? 0) / 100).toStringAsFixed(2)}'
+                          : d['total'] == null
+                          ? 'Price not provided'
+                          : 'CAD ${d['total']}',
+                    ),
+                    ProjectRequestDetails(
+                      answers: Map<String, dynamic>.from(d),
+                    ),
                   ] else ...[
                     Text(d['workCity'] as String? ?? ''),
                     Text(d['service'] as String? ?? ''),

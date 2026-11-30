@@ -17,7 +17,7 @@ const details = {
   },
 };
 
-test('eligible unaccepted contractor receives approved location, instructions and measurements but no photos', async () => {
+test('unaccepted contractors receive only coarse area and no private property details', async () => {
   const offers = await marketplace({
     method: 'GET', path: '/api/bookings', user: contractor, addressStore: {},
     run: async () => [{ id: 10, status: 'searching', version: 0, contractor_id: null, details }],
@@ -26,11 +26,11 @@ test('eligible unaccepted contractor receives approved location, instructions an
   const property = offers[0].property;
   assert.deepEqual(Object.keys(property).sort(), ['id', 'name', 'address', 'type', 'size', 'notes', 'photo', 'pin', 'measurements'].sort());
   assert.equal(property.photo, null);
-  assert.deepEqual(property.pin, details.property.pin);
-  assert.equal(property.address, details.property.address);
-  assert.equal(property.notes, details.property.notes);
-  assert.equal(offers[0].notes, details.notes);
-  assert.deepEqual(property.measurements, details.property.measurements);
+  assert.equal(property.pin, null);
+  assert.equal(property.address, 'Lahore');
+  assert.equal(property.notes, '');
+  assert.equal(offers[0].notes, '');
+  assert.deepEqual(property.measurements, {});
   assert.equal(offers[0].referencePhoto, null);
   for (const secret of ['street', 'postalCode', 'structuredAddress', 'cityId']) {
     assert.equal(JSON.stringify(offers).includes('"' + secret + '"'), false);
@@ -51,7 +51,7 @@ test('public offers cross city boundaries while saved address fields remain inta
   })).length, 1);
 });
 
-test('exact locations remain restricted to eligible offers and the admin-assigned contractor', async () => {
+test('exact locations remain hidden for offers including admin-assigned unaccepted jobs', async () => {
   const rows = [
     { id: 1, dispatch_status: 'pending_admin' },
     { id: 2, dispatch_status: 'assigned', assigned_contractor_id: 'someone-else' },
@@ -64,9 +64,9 @@ test('exact locations remain restricted to eligible offers and the admin-assigne
   });
   assert.deepEqual(offers.map(row => row.id), [1, 3, 4]);
   for (const offer of offers) {
-    assert.deepEqual(offer.property.pin, details.property.pin);
+    assert.equal(offer.property.pin, null);
     assert.equal(offer.property.photo, null);
-    assert.equal(offer.notes, details.notes);
+    assert.equal(offer.notes, '');
     assert.equal(offer.propertyOverrides, undefined);
   }
 });

@@ -1,6 +1,7 @@
 import { updateStatus, createService, dispatchJob } from './actions';
 import { DocumentPreview } from './document-preview';
 import MarketplaceMap from './marketplace-map';
+import ProjectAnswers from './project-answers';
 import {setWalkingAccess} from './walking-actions';
 
 const statuses = {
@@ -22,6 +23,7 @@ function Record({ section, search, record }) {
   return (
     <article className="record">
       <div><h3>{record.title}</h3><p>{record.detail}</p></div>
+      {section==='Orders'&&record.request&&<details><summary>Request details</summary><ProjectAnswers data={record.request}/></details>}
       {section === 'Verification' && <DocumentPreview record={record} />}
       {section==='Contractors'&&<form action={setWalkingAccess.bind(null,record.id)} className="walking-access">
         <input type="hidden" name="enabled" value={String(!record.doorToDoorEnabled)}/>
@@ -121,11 +123,12 @@ function ServiceFields({record}) {
 function LongTermRequest({record, contractors, section, search}) {
   const measurements=record.measurements ?? {};
   const yard=(key)=>measurements[key] ? ['Included',measurements[key+'Size']].filter(Boolean).join(' · ') : 'Not included';
-  const facts=[['Service date',record.scheduledDate?.slice(0,10)],['Price',`CAD ${Number(record.total).toFixed(2)}`],
+  const facts=[['Service date',record.scheduledDate?.slice(0,10)],['Price',record.pricingMode==='customer_budget'?`Customer budget: CAD ${(record.estimatedBudgetCents/100).toFixed(2)}`:record.total==null?'Not provided':`CAD ${Number(record.total).toFixed(2)}`],
     ['Driveway',measurements.driveway],['Walkway',measurements.walkway],['Front yard',yard('frontYard')],['Backyard',yard('backyard')]];
   return <article className="long-term-request">
     <header className="request-heading"><div><span className="request-eyebrow">Awaiting assignment</span><h3>{record.title}</h3><p>{record.detail}</p></div><span className="request-number">#{record.id}</span></header>
     <div className="request-content"><section aria-label="Job information"><h4>Job information</h4><p className="request-address">{record.address}</p>
+      <ProjectAnswers data={record}/>
       <dl className="request-facts">{facts.filter(([,value])=>value!=null&&value!=='').map(([label,value])=><div key={label}><dt>{label}</dt><dd>{String(value)}</dd></div>)}</dl>
       {(record.notes||record.propertyNotes)&&<div className="request-instructions"><h4>Instructions</h4>{record.notes&&<p>{record.notes}</p>}{record.propertyNotes&&<p>{record.propertyNotes}</p>}</div>}
     </section><form action={dispatchJob.bind(null,record.id,section,search)} className="request-assignment"><h4>Assign this request</h4>

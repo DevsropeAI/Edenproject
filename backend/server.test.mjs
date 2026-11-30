@@ -21,7 +21,7 @@ test('accounts, role switching, support and admin share persistent state', { ski
 
   async function start() {
     db ??= await openDatabase(testDatabase);
-    server = createApi({ db, adminKey: 'test-admin-key' });
+    server = createApi({ db, adminKey: 'test-admin-key', pricing_mode:'calculated_quote' });
     server.listen(0, '127.0.0.1');
     await once(server, 'listening');
     base = 'http://127.0.0.1:' + server.address().port + '/api';

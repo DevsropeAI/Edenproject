@@ -1,6 +1,7 @@
 import { Buffer } from 'node:buffer';
 import { structuredAddress, propertyMeasurements } from './addresses.mjs';
 import {bookingSchedule} from './booking-schedule.mjs';
+import {publicProject} from './project-request.mjs';
 
 
 const transitions = {
@@ -56,6 +57,11 @@ const currentPropertyJoin = `LEFT JOIN properties p ON p.owner = b.customer_id
 const booking = (row, audience) => {
   const { location, releasedBy, assignmentHistory, ...details } = parse(row.details);
   if (audience?.role === 'contractor') { delete details.breakdown; delete details.customerNoticeReadVersion; }
+  if(audience?.role==='contractor'&&row.contractor_id!==audience.id){
+    const safe=Object.fromEntries(['service','serviceTitle','date','scheduledDate','bookingType','recurring','total','paused','review','customerNotices'].filter(k=>Object.hasOwn(details,k)).map(k=>[k,details[k]]));
+    return {...safe,...publicProject(details),id:row.id,status:row.status,version:row.version,dispatch_status:row.dispatch_status,
+      notes:'',messages:[],before:null,after:null,referencePhoto:null,property:{id:details.property.id,name:'Service property',address:details.property.address??details.property.structuredAddress?.city??'',size:details.property.size,type:details.property.type,notes:details.property.notes??'',photo:null,pin:details.property.pin??null,measurements:details.property.measurements??{}}};
+  }
   return { ...details, id: row.id, status: row.status, version: row.version,
     ...(row.customer_name ? {customerName:row.customer_name} : {}),
     ...(row.service_category ? { service_category: row.service_category } : {}),
@@ -93,7 +99,7 @@ async function bookingLocation(id, { method, user, run, first, read }) {
   error(403, 'Location sharing is unavailable.');
 }
 
-export async function marketplace({ method, path, user, run, first, read, addressStore, pricing }) {
+export async function marketplace({ method, path, user, run, first, read, addressStore, pricing, requestStore, pricing_mode='calculated_quote' }) {
   if (path.startsWith('/api/properties')) {
     if (user.role !== 'customer') error(403, 'Switch to customer mode.');
     if (path === '/api/properties') {
@@ -202,6 +208,7 @@ export async function marketplace({ method, path, user, run, first, read, addres
       if (user.role !== 'customer') error(403, 'Switch to customer mode.');
       const body = await read();
       if(body.bookingType!=null&&!['one_time','long_term'].includes(body.bookingType))error(400,'Choose one-time or long-term service.');
+      if(pricing_mode==='customer_budget'&&requestStore)return requestStore.place(user,body,{notes:text(body.notes,2000),referencePhoto:image(body.referencePhoto),review:'',messages:[]});
       if(!pricing&&body.bookingType==='long_term')error(503,'Long-term requests require the updated booking backend.');
       if (pricing) return pricing.place(user, body, {
         notes: text(body.notes, 2000), recurring: body.recurring === true,
@@ -233,6 +240,10 @@ export async function marketplace({ method, path, user, run, first, read, addres
   if (method === 'POST' && match) {
     const id = Number(match[1]);
     const body = await read();
+    if(requestStore&&['edit','previewEdit'].includes(body.action)){
+      const updated=await requestStore.edit(user,id,body,body.action==='previewEdit');
+      if(updated)return updated;
+    }
     if(pricing&&['edit','previewEdit'].includes(body.action))return pricing.edit(user,id,body,body.action==='previewEdit');
     const row = await first(`SELECT b.*, p.details AS current_property${addressStore ? ', p.city_id AS current_city_id' : ''}, customer.name AS customer_name FROM bookings b
       ${currentPropertyJoin} LEFT JOIN users customer ON customer.id=b.customer_id WHERE b.id = ?`, id);
@@ -392,7 +403,7 @@ export async function marketplace({ method, path, user, run, first, read, addres
     const result = await run(`UPDATE bookings SET details = ?, status = ?, contractor_id = ?, version = version + 1${resetDispatch}
       WHERE id = ? AND version = ?`, JSON.stringify(details), status, contractor, id, row.version);
     if (!result.affectedRows) error(409, 'The booking changed. Refresh and try again.');
-    return booking({ ...row, dispatch_status: nextDispatch, id, status, version: row.version + 1, details }, user);
+    return booking({ ...row, contractor_id: contractor, dispatch_status: nextDispatch, id, status, version: row.version + 1, details }, user);
   }
   return undefined;
 }

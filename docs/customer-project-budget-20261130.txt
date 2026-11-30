@@ -1,0 +1,57 @@
+Eden customer project requests and budgets — 30 November 2026
+
+Implemented on the existing mehnoor branch. No commit, push, production connection, database migration, seed or database write was performed.
+
+Configuration
+Backend environment: PRICING_MODE=customer_budget (default). GET /api/auth/options exposes pricing_mode.
+PRICING_MODE=calculated_quote restores the existing calculated booking creation flow. Restart backend and reopen the booking screen after changing it.
+Deploy backend, Flutter frontend and admin together. New frontend budget submission is disabled if the backend does not advertise a supported pricing_mode.
+
+Storage and behavior
+All new answers are stored as a snapshot inside bookings.details. estimatedBudgetCents is an integer in CAD cents, range 1 to 100000000 (CAD 0.01–1,000,000.00). New budget requests store total=null and quoted_total_cents=NULL. Contact name and phone are snapshots, not account updates. Existing orders and pricing tables/code remain intact.
+Budget mode never requests quotes/add-ons and hides pricing controls, tax, coupons and checkout. Location, instructions, date and photo upload remain. New answers and budget can be edited before acceptance. One-time/global and long-term/admin-assignment routing are retained.
+Before acceptance, contractor responses withhold contact snapshots, account name, exact address/pin, photos, instructions and additional comments. Only project type/purpose/status/start/budget are exposed. Admin assignment alone does not unlock private details. Acceptance does; release/cancellation removes them again. Open lead pins therefore cannot expose exact coordinates in contractor maps under this new rule.
+
+Where to review
+Customer: booking form and own booking details. Contractor: cards, selected request preview and job details. Admin: Orders > Request details, long-term request queue, map detail popup. No new standalone admin route was invented.
+
+Manual tests (use invented data)
+1. Open booking at 360px and desktop widths. Confirm existing property/date/instructions/photo controls work. Confirm no Instant quote, tax, coupon, urgent, snow-depth/add-on or checkout controls. Verify name/phone prefill and editable snapshot.
+2. Try blank form, 1-character name, invalid phone, empty purpose, no services, Other without its description, zero/negative budget, more than two decimals and over CAD 1,000,000.00. Expect inline errors. Backend independently rejects invalid payloads.
+3. Submit a one-time request with all fields and budget 123.45. Inspect POST /api/bookings response: estimatedBudgetCents=12345, total=null, no breakdown. Verify all answers on customer detail.
+4. Before acceptance, edit new answers/budget and existing instructions/property measurements/date. Verify persistence. Delete another unaccepted sample request using existing delete action.
+5. From another contractor account, inspect GET /api/bookings and /api/contractor/map responses. No contact name/phone, street, exact coordinates, private instructions/photos/comments should be present for unaccepted offers. Budget label is Customer budget, not payout/final price.
+6. Accept, inspect full details/contact/call link/photos. Release (or mark on the way and cancel) and confirm private details are absent again. Repeat with a long-term request: only assigned contractor gets the offer, private data still waits for acceptance.
+7. Admin: review Orders request expansion, long-term queue and accepted/unaccepted map popup. All request answers and budget must display; no phone is written into notifications or logs.
+8. Open older jobs: prices and existing checkout behavior remain. Set PRICING_MODE=calculated_quote to verify the original quote controls and calculations. Revert to customer_budget afterward.
+9. Complete a budget request: no final price exists, so the payment button is disabled and backend rejects charging the estimate. No final-price agreement UI or endpoint has been added; it is outside this task.
+
+Validation
+Backend mock/unit regression suite: 111 passed; 1 existing database integration test skipped (no test database configured). Covers legacy calculated pricing, budget persistence, required-field validation, admin views, privacy on accept/release/cancel and Stripe guard. No live database tests performed.
+Flutter regression suite: 49 passed; 1 browser-only test skipped on the VM. New tests cover nullable totals, required form validation, narrow booking screen and absence of quote/add-on requests.
+Admin production build passed. Flutter analysis has no errors; pre-existing warnings/style notices remain (checked with --no-fatal-infos --no-fatal-warnings).
+Not yet verified manually in Chrome or deployed. No release ZIP generated. Final-price negotiation/approval remains outside scope; payment remains unavailable for budget-only requests until a final price exists.
+
+Files changed or added
+admin/app/dashboard.js
+admin/app/marketplace-map.js
+admin/app/project-answers.js
+backend/addresses.test.mjs
+backend/map-data.mjs
+backend/marketplace.mjs
+backend/marketplace.test.mjs
+backend/payments.mjs
+backend/project-request.mjs
+backend/project-request.test.mjs
+backend/server.mjs
+backend/server.test.mjs
+docs/customer-project-budget-20261130.txt
+lib/features/home/marketplace.dart
+lib/features/home/presentation/screens/contractor_jobs_browser.dart
+lib/features/home/presentation/screens/customer_booking_tabs.dart
+lib/features/home/presentation/screens/demo_settings_screen.dart
+lib/features/home/presentation/screens/marketplace_map.dart
+lib/features/home/presentation/screens/marketplace_screens.dart
+lib/features/home/presentation/screens/payments_screen.dart
+lib/features/home/presentation/screens/project_request_fields.dart
+test/project_request_test.dart

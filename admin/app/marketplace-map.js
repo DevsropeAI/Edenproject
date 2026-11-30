@@ -6,6 +6,7 @@ import { loadGoogleMaps, mapsErrorMessage } from './google-map-sdk.mjs';
 import { googleMapAdapter } from './google-map-adapter.mjs';
 import {mapDiagnostic,mapFailureDetails,watchMapBrowserFailures} from './map-diagnostics.mjs';
 import WalkingRoutes from './walking-routes';
+import ProjectAnswers from './project-answers';
 
 function SearchIcon(){return <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>;}
 function MarkerSymbol({kind,config,offline=false}) {
@@ -30,6 +31,7 @@ function DetailsCard({marker,onClose}) {
           {p.measurements&&<><InfoRow label="Driveway">{p.measurements.driveway}</InfoRow><InfoRow label="Walkway">{p.measurements.walkway}</InfoRow><InfoRow label="Front yard">{p.measurements.frontYard?'Yes':'No'}</InfoRow><InfoRow label="Backyard">{p.measurements.backyard?'Yes':'No'}</InfoRow></>}
         </>}
     </dl>
+    {!worker&&<ProjectAnswers data={d}/>}
     {!worker&&p.photo&&<img className="map-detail__photo" src={`data:image/jpeg;base64,${p.photo}`} alt="Property"/>}
   </section>;
 }

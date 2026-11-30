@@ -162,6 +162,7 @@ class Booking {
     required this.service,
     required this.date,
     required this.total,
+    this.project = const {},
     required this.notes,
     this.recurring = false,
     this.bookingType = 'one_time',
@@ -192,7 +193,14 @@ class Booking {
   final String? scheduledDate;
   DateTime get serviceDay =>
       scheduledDate == null ? date : DateTime.parse(scheduledDate!);
-  final double total;
+  final double? total;
+  final Map<String, dynamic> project;
+  bool get isBudgetRequest => project["pricingMode"] == "customer_budget";
+  String get amountLabel => isBudgetRequest
+      ? "Customer budget: CAD ${((project["estimatedBudgetCents"] as num? ?? 0) / 100).toStringAsFixed(2)}"
+      : total == null
+      ? "Final price not agreed"
+      : "CAD ${total!.toStringAsFixed(2)}";
   final String notes;
   final bool recurring;
   final String bookingType;
@@ -213,8 +221,12 @@ class Booking {
   final String? rejectionReason;
   final String serviceCategory;
   final int customerNoticeReadVersion;
-  int get latestCustomerNoticeVersion => customerNotices.fold(0, (version, notice) => notice.version > version ? notice.version : version);
-  bool get hasUnreadUpdates => latestCustomerNoticeVersion > customerNoticeReadVersion;
+  int get latestCustomerNoticeVersion => customerNotices.fold(
+    0,
+    (version, notice) => notice.version > version ? notice.version : version,
+  );
+  bool get hasUnreadUpdates =>
+      latestCustomerNoticeVersion > customerNoticeReadVersion;
 
   bool hasUnreadMessages(bool contractor) => messages
       .skip(contractor ? contractorRead : customerRead)
@@ -223,14 +235,19 @@ class Booking {
   factory Booking.fromJson(Map<String, dynamic> json) => Booking(
     id: json['id'] as int,
     property: Property.fromJson(json['property'] as Map<String, dynamic>),
-    service: Service.fromId(json['service'] as String, title: json['serviceTitle'] as String?),
+    service: Service.fromId(
+      json['service'] as String,
+      title: json['serviceTitle'] as String?,
+    ),
     date: DateTime.parse(json['date'] as String).toLocal(),
     scheduledDate: json['scheduledDate'] as String?,
     dispatchStatus: json['dispatch_status'] as String?,
     rejectionReason: json['rejection_reason'] as String?,
     serviceCategory: json['service_category'] as String? ?? 'small',
-    customerNoticeReadVersion: (json['customerNoticeReadVersion'] as num?)?.toInt() ?? 0,
-    total: (json['total'] as num).toDouble(),
+    customerNoticeReadVersion:
+        (json['customerNoticeReadVersion'] as num?)?.toInt() ?? 0,
+    total: (json['total'] as num?)?.toDouble(),
+    project: Map<String, dynamic>.from(json),
     notes: json['notes'] as String,
     status: JobStatus.values.byName(json['status'] as String),
     recurring: json['recurring'] == true,
@@ -281,8 +298,10 @@ class Booking {
     dispatchStatus: dispatchStatus,
     rejectionReason: rejectionReason,
     serviceCategory: serviceCategory,
-    customerNoticeReadVersion: customerNoticeReadVersion ?? this.customerNoticeReadVersion,
+    customerNoticeReadVersion:
+        customerNoticeReadVersion ?? this.customerNoticeReadVersion,
     total: total,
+    project: project,
     notes: notes,
     recurring: recurring,
     bookingType: bookingType,
@@ -337,16 +356,18 @@ final serviceCatalogProvider = FutureProvider.autoDispose<Map<Service, int>>((
   final response = await ref.watch(apiClientProvider).get('/services');
   return {
     for (final service in response.data as List)
-      Service.fromId(service['id'] as String, title: service['title'] as String):
-          service['priceCents'] as int,
+      Service.fromId(
+        service['id'] as String,
+        title: service['title'] as String,
+      ): service['priceCents'] as int,
   };
 });
 
 final serviceDetailsProvider =
     FutureProvider.autoDispose<List<Map<String, dynamic>>>((ref) async {
       final timer = Timer(const Duration(seconds: 30), ref.invalidateSelf);
-  ref.onDispose(timer.cancel);
-  final response = await ref.watch(apiClientProvider).get('/services');
+      ref.onDispose(timer.cancel);
+      final response = await ref.watch(apiClientProvider).get('/services');
       return (response.data as List)
           .map((row) => Map<String, dynamic>.from(row as Map))
           .toList();
@@ -512,13 +533,21 @@ class Bookings extends MarketplaceRecords<Booking> {
 
   Future<void> _markUpdatesRead(int id, int version) async {
     final account = ref.read(_marketplaceModeProvider);
-    final response = await ref.read(apiClientProvider).post('$path/$id', data: {'action': 'read-updates', 'version': version});
+    final response = await ref
+        .read(apiClientProvider)
+        .post(
+          '$path/$id',
+          data: {'action': 'read-updates', 'version': version},
+        );
     if (!ref.mounted || ref.read(_marketplaceModeProvider) != account) return;
-    final confirmed = (response.data['customerNoticeReadVersion'] as num?)?.toInt() ?? 0;
-    state = [for (final booking in state)
-      if (booking.id == id && confirmed > booking.customerNoticeReadVersion)
-        booking.update(customerNoticeReadVersion: confirmed)
-      else booking,
+    final confirmed =
+        (response.data['customerNoticeReadVersion'] as num?)?.toInt() ?? 0;
+    state = [
+      for (final booking in state)
+        if (booking.id == id && confirmed > booking.customerNoticeReadVersion)
+          booking.update(customerNoticeReadVersion: confirmed)
+        else
+          booking,
     ];
     await refresh(silent: true);
   }
@@ -551,6 +580,7 @@ class Bookings extends MarketplaceRecords<Booking> {
     String? snowDepth,
     List<String> addOnIds = const [],
     int? expectedTotalCents,
+    Map<String, dynamic> project = const {},
   }) => saveChange((api) async {
     await api.post(
       path,
@@ -562,6 +592,7 @@ class Bookings extends MarketplaceRecords<Booking> {
         'notes': notes,
         'recurring': recurring,
         'bookingType': bookingType,
+        ...project,
         'referencePhoto': _encodeImage(referencePhoto),
         'urgent': urgent,
         'walkway': walkway,
@@ -660,11 +691,13 @@ class Bookings extends MarketplaceRecords<Booking> {
     Map<String, dynamic>? measurements,
     String? propertyNotes,
     int? expectedTotalCents,
+    Map<String, dynamic> project = const {},
   }) => saveChange((api) async {
     await api.post(
       '$path/$id',
       data: {
         'action': 'edit',
+        ...project,
         'scheduledDate': serviceDateKey(date),
         'utcOffsetMinutes': DateTime.now().timeZoneOffset.inMinutes,
         'notes': notes,

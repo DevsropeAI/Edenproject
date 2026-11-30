@@ -23,6 +23,7 @@ export function createPayments(stripe, webhookSecret, returnUrl) {
       fail(400, 'Choose a supported tip after paying for the booking.');
     }
     const details = typeof booking.details === 'string' ? JSON.parse(booking.details) : booking.details;
+    if(details.pricingMode==='customer_budget'&&!Number.isFinite(details.total))fail(409,'The final price has not been agreed. Your estimated budget is not a payment amount.');
     const amount = kind === 'tip' ? body.amountCents : Math.round(details.total * 100);
     await run('INSERT IGNORE INTO payment_orders (id, booking_id, customer_id, kind, amount_cents) VALUES (?, ?, ?, ?, ?)',
       randomUUID(), bookingId, user.id, kind, amount);

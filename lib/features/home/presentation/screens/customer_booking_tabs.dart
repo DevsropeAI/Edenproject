@@ -224,7 +224,7 @@ class _CustomerBookingTabsState extends State<CustomerBookingTabs> {
             Text(booking.property.fullAddress),
             const SizedBox(height: EdenSpacing.sm),
             Text(
-              '${bookingDateLabel(booking)} · ${money.format(booking.total)} CAD',
+              '${bookingDateLabel(booking)} · ${booking.isBudgetRequest || booking.total == null ? booking.amountLabel : '${money.format(booking.total)} CAD'}',
               style: text.bodySmall,
             ),
             const SizedBox(height: EdenSpacing.gap),

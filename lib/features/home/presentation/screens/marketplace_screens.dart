@@ -1,3 +1,4 @@
+import 'project_request_fields.dart';
 import '../../../../core/widgets/desktop_workspace.dart';
 import 'booking_arrangement_picker.dart';
 import '../../../../core/network/api_client.dart';
@@ -1062,12 +1063,16 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
   final Set<String> _addOnIds = {};
   Uint8List? _referencePhoto;
   final _coupon = TextEditingController();
+  ProjectRequestDraft? _request;
+  bool _submitting = false;
+  String? _submitError;
 
   @override
   void dispose() {
     _notes.dispose();
 
     _coupon.dispose();
+    _request?.dispose();
     super.dispose();
   }
 
@@ -1114,23 +1119,41 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
         ],
       );
     }
-    final service = options.keys.where((value) => value == _service).firstOrNull ?? options.keys.first;
-    final addons = ref.watch(addOnsProvider);
-    final quoteState = ref.watch(
-      quoteProvider(
-        jsonEncode({
-          'propertyId': property.id,
-          'service': service.name,
-          if (_scheduled != null) 'scheduledDate': serviceDateKey(_scheduled!),
-          'utcOffsetMinutes': DateTime.now().timeZoneOffset.inMinutes,
-          'urgent': _urgent,
-          'walkway': service == Service.snow && _walkway,
-          'couponCode': _coupon.text.trim().toUpperCase(),
-          if (service.isSnow) 'snowDepth': _snowDepth,
-          'addOnIds': _addOnIds.toList()..sort(),
-        }),
-      ),
+    final service =
+        options.keys.where((value) => value == _service).firstOrNull ??
+        options.keys.first;
+    final configuration = ref.watch(accountOptionsProvider);
+    final budgetMode =
+        configuration.value?['pricing_mode'] != 'calculated_quote';
+    final settingsSupported = ['customer_budget','calculated_quote'].contains(configuration.value?['pricing_mode']);
+    final account = ref
+        .watch(authProvider)
+        .maybeWhen(authenticated: (user) => user, orElse: () => null);
+    _request ??= ProjectRequestDraft(
+      name: account?.name ?? '',
+      phone: ref.read(registrationDetailsProvider).phone,
     );
+    final addons = budgetMode
+        ? const AsyncData<List<Map<String, dynamic>>>([])
+        : ref.watch(addOnsProvider);
+    final AsyncValue<Map<String, dynamic>> quoteState = budgetMode
+        ? const AsyncData<Map<String, dynamic>>({})
+        : ref.watch(
+            quoteProvider(
+              jsonEncode({
+                'propertyId': property.id,
+                'service': service.name,
+                if (_scheduled != null)
+                  'scheduledDate': serviceDateKey(_scheduled!),
+                'utcOffsetMinutes': DateTime.now().timeZoneOffset.inMinutes,
+                'urgent': _urgent,
+                'walkway': service == Service.snow && _walkway,
+                'couponCode': _coupon.text.trim().toUpperCase(),
+                if (service.isSnow) 'snowDepth': _snowDepth,
+                'addOnIds': _addOnIds.toList()..sort(),
+              }),
+            ),
+          );
     final quote = quoteState.value;
     final total = ((quote?['totalCents'] as num?) ?? 0) / 100;
     final walkwayFee = service == Service.snow && _walkway ? 12 : 0;
@@ -1153,10 +1176,7 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
                 for (final service in options.keys)
                   DropdownMenuItem(
                     value: service,
-                    child: Text(
-                      service.label,
-                      overflow: TextOverflow.ellipsis,
-                    ),
+                    child: Text(service.label, overflow: TextOverflow.ellipsis),
                   ),
               ],
               isExpanded: true,
@@ -1174,21 +1194,25 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
                     : DateFormat('EEE, MMM d, yyyy').format(_scheduled!),
               ),
             ),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Urgent booking'),
-              value: _urgent,
-              onChanged: (value) => setState(() => _urgent = value),
+            if (!budgetMode)
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Urgent booking'),
+                value: _urgent,
+                onChanged: (value) => setState(() => _urgent = value),
+              ),
+            BookingArrangementPicker(
+              value: _bookingType,
+              onChanged: (value) => setState(() => _bookingType = value),
             ),
-            BookingArrangementPicker(value: _bookingType, onChanged: (value) => setState(() => _bookingType = value)),
-            if (service == Service.snow)
+            if (!budgetMode && service == Service.snow)
               CheckboxListTile(
                 contentPadding: EdgeInsets.zero,
-                title: const Text('Add walkway clearing · CAD 12'),
+                title: const Text('Add walkway clearing Â· CAD 12'),
                 value: _walkway,
                 onChanged: (value) => setState(() => _walkway = value ?? false),
               ),
-            if (service.isSnow)
+            if (!budgetMode && service.isSnow)
               DropdownButtonFormField<String>(
                 initialValue: _snowDepth,
                 decoration: const InputDecoration(labelText: 'Snow depth'),
@@ -1199,8 +1223,9 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
                 ],
                 onChanged: (value) => setState(() => _snowDepth = value!),
               ),
-            if (addons.isLoading) const LinearProgressIndicator(),
-            if (addons.hasError)
+            if (!budgetMode && addons.isLoading)
+              const LinearProgressIndicator(),
+            if (!budgetMode && addons.hasError)
               TextButton(
                 onPressed: () => ref.invalidate(addOnsProvider),
                 child: const Text('Retry loading add-ons'),
@@ -1211,7 +1236,7 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
                 CheckboxListTile(
                   contentPadding: EdgeInsets.zero,
                   title: Text(
-                    '${addon['name']} · ${_money.format((addon['price_cents'] as num) / 100)} CAD',
+                    '${addon['name']} Â· ${_money.format((addon['price_cents'] as num) / 100)} CAD',
                   ),
                   value: _addOnIds.contains(addon['id']),
                   onChanged: (selected) => setState(() {
@@ -1222,14 +1247,15 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
                     }
                   }),
                 ),
-            TextField(
-              controller: _coupon,
-              onChanged: (_) => setState(() {}),
-              decoration: InputDecoration(
-                labelText: 'Promo code',
-                helperText: 'Demo code: EDEN10',
+            if (!budgetMode)
+              TextField(
+                controller: _coupon,
+                onChanged: (_) => setState(() {}),
+                decoration: InputDecoration(
+                  labelText: 'Promo code',
+                  helperText: 'Demo code: EDEN10',
+                ),
               ),
-            ),
             _field(_notes, 'Instructions for the contractor'),
             if (_referencePhoto case final photo?) DemoImage(photo),
             OutlinedButton.icon(
@@ -1244,114 +1270,191 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
             ),
           ],
         ),
-        MarketCard(
-          solid: true,
-          children: [
-            MarketHeading('Instant quote'),
-            if (quoteState.isLoading) const LinearProgressIndicator(),
-            if (quoteState.hasError) Text(apiError(quoteState.error!)),
-            for (final item in quote?['items'] as List? ?? const [])
-              Text(
-                '${item['label'] ?? 'Base service'}  ${_money.format((item['amountCents'] as num) / 100)}',
-              ),
-            if (quote != null) ...[
-              Text('Base service  ${_money.format(options[service]! / 100)}'),
-              Text(
-                'Promo discount  -${_money.format((quote['discountCents'] as num) / 100)}',
-              ),
-              Text(
-                '${quote['taxName']} (${(quote['taxRateBps'] as num) / 100}%)  ${_money.format((quote['taxCents'] as num) / 100)}',
+        if (budgetMode)
+          MarketCard(
+            solid: true,
+            children: [
+              const MarketHeading('Project request'),
+              ProjectRequestFields(draft: _request!),
+              if(configuration.hasValue&&!settingsSupported)const Text('Update the backend to enable project requests before submitting.'),
+              if (_submitError != null) Text(_submitError!),
+              if (configuration.hasError)
+                const Text(
+                  'Could not check booking settings. Retry before submitting.',
+                ),
+              if (configuration.hasError)
+                TextButton(
+                  onPressed: () => ref.invalidate(accountOptionsProvider),
+                  child: const Text('Retry settings'),
+                ),
+              FilledButton(
+                onPressed:
+                  !settingsSupported || _submitting ||
+                        configuration.isLoading ||
+                        configuration.hasError
+                    ? null
+                    : () async {
+                        if (!_request!.validate()) return;
+                        if (_scheduled == null ||
+                            _scheduled!.isBefore(
+                              DateUtils.dateOnly(DateTime.now()),
+                            )) {
+                          setState(
+                            () => _submitError =
+                                'Choose today or a future service date.',
+                          );
+                          return;
+                        }
+                        setState(() {
+                          _submitting = true;
+                          _submitError = null;
+                        });
+                        try {
+                          final placed = await ref
+                              .read(bookingsProvider.notifier)
+                              .place(
+                                property,
+                                service,
+                                _scheduled!,
+                                _notes.text.trim(),
+                                false,
+                                bookingType: _bookingType,
+                                referencePhoto: _referencePhoto,
+                                project: _request!.value,
+                              );
+                          if (!mounted || !context.mounted) return;
+                          if (placed) {
+                            context.go('/bookings');
+                          } else {
+                            setState(
+                              () => _submitError = 'Could not submit the request. Please review the error and try again.',
+                            );
+                          }
+                        } catch (e) {
+                          if (mounted) {
+                            setState(() => _submitError = apiError(e)); }
+                        } finally {
+                          if (mounted) setState(() => _submitting = false);
+                        }
+                      },
+                child: Text(_submitting ? 'Submitting…' : 'Submit request'),
               ),
             ],
-            const Divider(),
-            MarketHeading('Total  ${_money.format(total)} CAD'),
-            Text(
-              quote?['paymentTiming'] == 'at_booking'
-                  ? 'Payment is due at booking.'
-                  : 'Payment is available after the booking is completed.',
-            ),
-            FilledButton(
-              onPressed:
-                  _scheduled == null ||
-                      quote == null ||
-                      quoteState.isLoading ||
-                      quoteState.hasError
-                  ? null
-                  : () async {
-                      if (_scheduled!.isBefore(
-                        DateUtils.dateOnly(DateTime.now()),
-                      )) {
-                        setState(() => _scheduled = null);
-                        return;
-                      }
-                      final confirmed = await showCustomerDialog<bool>(
-                        context: context,
-                        builder: (dialog) => AlertDialog(
-                          title: const Text('Review checkout'),
-                          content: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(service.label),
-                              Text(_bookingType == 'long_term' ? 'Long-term request · admin assignment' : 'One-time service'),
-                              Text(property.name),
-                              Text(property.fullAddress),
-                              PropertyMeasurements(property),
-                              Text(
-                                DateFormat('EEE, MMM d, yyyy')
-                                    .format(_scheduled!),
+          ),
+        if (!budgetMode)
+          MarketCard(
+            solid: true,
+            children: [
+              MarketHeading('Instant quote'),
+              if (quoteState.isLoading) const LinearProgressIndicator(),
+              if (quoteState.hasError) Text(apiError(quoteState.error!)),
+              for (final item in quote?['items'] as List? ?? const [])
+                Text(
+                  '${item['label'] ?? 'Base service'}  ${_money.format((item['amountCents'] as num) / 100)}',
+                ),
+              if (quote != null) ...[
+                Text('Base service  ${_money.format(options[service]! / 100)}'),
+                Text(
+                  'Promo discount  -${_money.format((quote['discountCents'] as num) / 100)}',
+                ),
+                Text(
+                  '${quote['taxName']} (${(quote['taxRateBps'] as num) / 100}%)  ${_money.format((quote['taxCents'] as num) / 100)}',
+                ),
+              ],
+              const Divider(),
+              MarketHeading('Total  ${_money.format(total)} CAD'),
+              Text(
+                quote?['paymentTiming'] == 'at_booking'
+                    ? 'Payment is due at booking.'
+                    : 'Payment is available after the booking is completed.',
+              ),
+              FilledButton(
+                onPressed:
+                    _scheduled == null ||
+                        quote == null ||
+                        quoteState.isLoading ||
+                        quoteState.hasError
+                    ? null
+                    : () async {
+                        if (_scheduled!.isBefore(
+                          DateUtils.dateOnly(DateTime.now()),
+                        )) {
+                          setState(() => _scheduled = null);
+                          return;
+                        }
+                        final confirmed = await showCustomerDialog<bool>(
+                          context: context,
+                          builder: (dialog) => AlertDialog(
+                            title: const Text('Review checkout'),
+                            content: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(service.label),
+                                Text(
+                                  _bookingType == 'long_term'
+                                      ? 'Long-term request Â· admin assignment'
+                                      : 'One-time service',
+                                ),
+                                Text(property.name),
+                                Text(property.fullAddress),
+                                PropertyMeasurements(property),
+                                Text(
+                                  DateFormat('EEE, MMM d, yyyy')
+                                      .format(_scheduled!),
+                                ),
+                                const Divider(),
+                                Text('Total: ${_money.format(total)} CAD'),
+                                const Text('No charge will be made.'),
+                              ],
+                            ),
+                            actions: [
+                              TextButton(
+                                onPressed: () => Navigator.pop(dialog, false),
+                                child: const Text('Back'),
                               ),
-                              const Divider(),
-                              Text('Total: ${_money.format(total)} CAD'),
-                              const Text('No charge will be made.'),
+                              FilledButton(
+                                onPressed: () => Navigator.pop(dialog, true),
+                                child: const Text('Place booking'),
+                              ),
                             ],
                           ),
-                          actions: [
-                            TextButton(
-                              onPressed: () => Navigator.pop(dialog, false),
-                              child: const Text('Back'),
-                            ),
-                            FilledButton(
-                              onPressed: () => Navigator.pop(dialog, true),
-                              child: const Text('Place booking'),
-                            ),
-                          ],
-                        ),
-                      );
-                      if (!context.mounted || confirmed != true) return;
-                      if (_scheduled!.isBefore(
-                        DateUtils.dateOnly(DateTime.now()),
-                      )) {
-                        setState(() => _scheduled = null);
-                        return;
-                      }
-                      final placed = await ref
-                          .read(bookingsProvider.notifier)
-                          .place(
-                            property,
-                            service,
-                            _scheduled!,
-                            [
-                              if (walkwayFee > 0) 'Includes walkway clearing.',
-                              if (_notes.text.trim().isNotEmpty)
-                                _notes.text.trim(),
-                            ].join(' '),
-                            false,
-                            bookingType: _bookingType,
-                            referencePhoto: _referencePhoto,
-                            urgent: _urgent,
-                            walkway: _walkway,
-                            couponCode: _coupon.text.trim().toUpperCase(),
-                            snowDepth: service.isSnow ? _snowDepth : null,
-                            addOnIds: _addOnIds.toList(),
-                            expectedTotalCents: quote['totalCents'] as int,
-                          );
-                      if (placed && context.mounted) context.go('/bookings');
-                    },
-              child: const Text('Continue to checkout'),
-            ),
-          ],
-        ),
+                        );
+                        if (!context.mounted || confirmed != true) return;
+                        if (_scheduled!.isBefore(
+                          DateUtils.dateOnly(DateTime.now()),
+                        )) {
+                          setState(() => _scheduled = null);
+                          return;
+                        }
+                        final placed = await ref
+                            .read(bookingsProvider.notifier)
+                            .place(
+                              property,
+                              service,
+                              _scheduled!,
+                              [
+                                if (walkwayFee > 0)
+                                  'Includes walkway clearing.',
+                                if (_notes.text.trim().isNotEmpty)
+                                  _notes.text.trim(),
+                              ].join(' '),
+                              false,
+                              bookingType: _bookingType,
+                              referencePhoto: _referencePhoto,
+                              urgent: _urgent,
+                              walkway: _walkway,
+                              couponCode: _coupon.text.trim().toUpperCase(),
+                              snowDepth: service.isSnow ? _snowDepth : null,
+                              addOnIds: _addOnIds.toList(),
+                              expectedTotalCents: quote['totalCents'] as int,
+                            );
+                        if (placed && context.mounted) context.go('/bookings');
+                      },
+                child: const Text('Continue to checkout'),
+              ),
+            ],
+          ),
       ],
     );
   }
@@ -1509,7 +1612,7 @@ class BookingListScreen extends ConsumerWidget {
                     MarketHeading(booking.service.label, compact: true),
                     Text(booking.property.fullAddress),
                     Text(
-                      '${bookingDateLabel(booking)} · ${_money.format(booking.total)} CAD',
+                      '${bookingDateLabel(booking)} · ${booking.isBudgetRequest || booking.total == null ? booking.amountLabel : '${_money.format(booking.total)} CAD'}',
                     ),
                     Wrap(
                       spacing: 12,
@@ -1712,7 +1815,7 @@ class _JobCard extends StatelessWidget {
                   ),
                 ),
                 Text(
-                  _money.format(booking.total),
+                  booking.isBudgetRequest || booking.total == null ? booking.amountLabel : _money.format(booking.total),
                   style: EdenTypography.amount.copyWith(fontSize: 18),
                 ),
               ],
@@ -1894,7 +1997,7 @@ class BookingDetailsScreen extends ConsumerWidget {
               status: _bookingStatus(booking.status),
             ),
             Text(bookingDateLabel(booking)),
-            Text('${_money.format(booking.total)} CAD'),
+            Text(booking.isBudgetRequest || booking.total == null ? booking.amountLabel : '${_money.format(booking.total)} CAD'),
             if (booking.bookingType == 'long_term') Text(booking.dispatchStatus == 'pending_admin' ? 'Long-term request · awaiting Eden assignment' : 'Long-term request · assigned by Eden'),
             if (booking.recurring) const Text('Weekly service requested'),
             if (booking.property.pin case final pin?)
@@ -1920,6 +2023,7 @@ class BookingDetailsScreen extends ConsumerWidget {
                   ),
                 ),
               ),
+            ProjectRequestDetails(answers:booking.project,showPrivate:!contractor||booking.status!=JobStatus.searching,showCall:false),
             JobRequirements(booking),
             if (booking.status != JobStatus.searching &&
                 booking.status != JobStatus.cancelled)
@@ -1945,7 +2049,7 @@ class BookingDetailsScreen extends ConsumerWidget {
             children: [
               MarketHeading('Booking summary'),
               Text('Booking #${booking.id} · ${booking.service.label}'),
-              Text('Quoted total: ${_money.format(booking.total)} CAD'),
+              Text(booking.isBudgetRequest?booking.amountLabel:'Quoted total: ${booking.isBudgetRequest || booking.total == null ? booking.amountLabel : '${_money.format(booking.total)} CAD'}'),
               TextButton(
                 onPressed: () => context.push('/account/payments'),
                 child: const Text('Payments & refunds'),
@@ -2293,6 +2397,7 @@ class _EditBookingDialog extends ConsumerStatefulWidget {
 }
 
 class _EditBookingDialogState extends ConsumerState<_EditBookingDialog> {
+  late final _request = ProjectRequestDraft(initial: widget.booking.project);
   late final _notes = TextEditingController(text: widget.booking.notes);
   late final _propertyNotes = TextEditingController(
     text: widget.booking.property.notes,
@@ -2325,6 +2430,7 @@ class _EditBookingDialogState extends ConsumerState<_EditBookingDialog> {
   String? _error;
   @override
   void dispose() {
+    _request.dispose();
     _notes.dispose();
     _propertyNotes.dispose();
     _frontSize.dispose();
@@ -2353,8 +2459,10 @@ class _EditBookingDialogState extends ConsumerState<_EditBookingDialog> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text(
-            'Edit this job before a contractor accepts. Your saved property is unchanged. Review the updated quote before saving.',
+          Text(
+            widget.booking.isBudgetRequest
+                ? 'Edit this request before a contractor accepts. Your saved property is unchanged.'
+                : 'Edit this job before a contractor accepts. Your saved property is unchanged. Review the updated quote before saving.',
           ),
           const SizedBox(height: EdenSpacing.screen),
           OutlinedButton(
@@ -2435,6 +2543,8 @@ class _EditBookingDialogState extends ConsumerState<_EditBookingDialog> {
             maxLines: 4,
             decoration: const InputDecoration(labelText: 'Instructions'),
           ),
+          if (widget.booking.isBudgetRequest)
+            ProjectRequestFields(draft: _request),
           if (_error != null) Text(_error!),
           if (_busy) const LinearProgressIndicator(),
         ],
@@ -2455,12 +2565,33 @@ class _EditBookingDialogState extends ConsumerState<_EditBookingDialog> {
                   );
                   return;
                 }
+                if (widget.booking.isBudgetRequest && !_request.validate()) {
+                  return; }
                 setState(() {
                   _busy = true;
                   _error = null;
                 });
                 try {
                   final notifier = ref.read(bookingsProvider.notifier);
+                  if (widget.booking.isBudgetRequest) {
+                    final saved = await notifier.editSchedule(
+                      widget.booking.id,
+                      _date,
+                      _notes.text,
+                      measurements: _measurements,
+                      propertyNotes: _propertyNotes.text,
+                      project: _request.value,
+                    );
+                    if (!mounted || !context.mounted) return;
+                    if (saved) {
+                      Navigator.pop(context);
+                    } else {
+                      setState(
+                        () => _error = 'Could not save. Refresh and try again.',
+                      );
+                    }
+                    return;
+                  }
                   final preview = await notifier.previewBookingEdit(
                     widget.booking.id,
                     _date,

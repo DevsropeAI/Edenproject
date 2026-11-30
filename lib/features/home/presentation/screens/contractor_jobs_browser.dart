@@ -1,3 +1,4 @@
+import 'project_request_fields.dart';
 import '../../../../core/widgets/desktop_workspace.dart';
 
 import 'package:flutter/foundation.dart';
@@ -358,6 +359,11 @@ class _ContractorJobsBrowserState extends State<ContractorJobsBrowser> {
                     const SizedBox(height: EdenSpacing.sm),
                     Text(selected.status.label, style: text.bodySmall),
                     const SizedBox(height: EdenSpacing.screen),
+                    Text(selected.amountLabel),
+                    ProjectRequestDetails(
+                      answers: selected.project,
+                      showPrivate: selected.status != JobStatus.searching,
+                    ),
                     JobRequirements(selected),
                     if (selected.status != JobStatus.searching)
                       BookingMessageButton(booking: selected, contractor: true),
@@ -552,7 +558,7 @@ class _ContractorJobsBrowserState extends State<ContractorJobsBrowser> {
                                   children: [
                                     Expanded(
                                       child: Text(
-                                        '${money.format(job.total)} CAD',
+                                        job.isBudgetRequest || job.total == null ? job.amountLabel : '${money.format(job.total)} CAD',
                                         style: text.titleMedium,
                                       ),
                                     ),
