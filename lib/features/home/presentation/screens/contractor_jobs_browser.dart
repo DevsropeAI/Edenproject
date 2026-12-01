@@ -25,24 +25,30 @@ List<Booking> contractorTabJobs(
   List<Booking> jobs,
   ContractorJobTab tab,
   bool available,
-) => jobs.where((job) {
-  if (job.declined) return false;
-  return switch (tab) {
-    ContractorJobTab.available =>
-      job.status == JobStatus.searching &&
-          job.dispatchStatus != 'rejected' &&
-          (job.bookingType != 'long_term' ||
-              job.dispatchStatus == 'assigned') &&
-          (available || job.dispatchStatus == 'assigned'),
-    ContractorJobTab.active => ![
-      JobStatus.searching,
-      JobStatus.completed,
-      JobStatus.cancelled,
-    ].contains(job.status),
-    ContractorJobTab.completed => job.status == JobStatus.completed,
-    ContractorJobTab.cancelled => job.status == JobStatus.cancelled,
-  };
-}).toList();
+) {
+  final visible = jobs.where((job) {
+    if (job.declined) return false;
+    return switch (tab) {
+      ContractorJobTab.available =>
+        job.status == JobStatus.searching &&
+            job.dispatchStatus != 'rejected' &&
+            (job.bookingType != 'long_term' ||
+                job.dispatchStatus == 'assigned') &&
+            (available || job.dispatchStatus == 'assigned'),
+      ContractorJobTab.active => ![
+        JobStatus.searching,
+        JobStatus.completed,
+        JobStatus.cancelled,
+      ].contains(job.status),
+      ContractorJobTab.completed => job.status == JobStatus.completed,
+      ContractorJobTab.cancelled => job.status == JobStatus.cancelled,
+    };
+  }).toList();
+  if (tab == ContractorJobTab.available) {
+    visible.sort((a, b) => b.id.compareTo(a.id));
+  }
+  return visible;
+}
 
 List<Map<String, dynamic>> contractorJobMarkers(
   List<Booking> jobs, {
@@ -78,6 +84,114 @@ typedef ContractorMapBuilder = Widget Function(
   int? selectedId,
   ValueChanged<int> onSelected,
 );
+
+/// Wide-browser preview only. Phone browsers and native apps keep their card.
+class ContractorJobDesktopPreview extends StatelessWidget {
+  const ContractorJobDesktopPreview({
+    super.key,
+    required this.booking,
+    required this.onOpen,
+  });
+  final Booking booking;
+  final VoidCallback onOpen;
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return SizedBox(
+      key: const Key('desktop-job-preview'),
+      width: double.infinity,
+      child: GlassCard(
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final horizontal = constraints.maxWidth >= 700;
+            final heading = Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(booking.service.label, style: text.headlineSmall),
+                const SizedBox(height: EdenSpacing.sm),
+                if (booking.customerName case final name?)
+                  Text('Customer: $name'),
+                Text(booking.property.fullAddress),
+                const SizedBox(height: EdenSpacing.sm),
+                Text(
+                  '${booking.status.label} · ${bookingDateLabel(booking)}',
+                  style: text.bodySmall,
+                ),
+              ],
+            );
+            final actions = Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(booking.amountLabel, style: text.titleMedium),
+                const SizedBox(height: EdenSpacing.gap),
+                FilledButton.icon(
+                  onPressed: onOpen,
+                  icon: const Icon(Icons.arrow_forward),
+                  label: const Text('View job details'),
+                ),
+                if (booking.status != JobStatus.searching)
+                  BookingMessageButton(booking: booking, contractor: true),
+              ],
+            );
+            final project = Column(
+              key: const Key('desktop-job-project'),
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Project overview', style: text.titleMedium),
+                const SizedBox(height: EdenSpacing.gap),
+                ProjectRequestDetails(
+                  answers: booking.project,
+                  showPrivate: booking.status != JobStatus.searching,
+                ),
+              ],
+            );
+            final property = JobRequirements(
+              booking,
+              key: const Key('desktop-job-property'),
+            );
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (horizontal)
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(flex: 3, child: heading),
+                      const SizedBox(width: EdenSpacing.section),
+                      Expanded(flex: 2, child: actions),
+                    ],
+                  )
+                else ...[
+                  heading,
+                  const SizedBox(height: EdenSpacing.screen),
+                  actions,
+                ],
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: EdenSpacing.gap),
+                  child: Divider(),
+                ),
+                if (horizontal)
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(flex: 3, child: project),
+                      const SizedBox(width: EdenSpacing.section),
+                      Expanded(flex: 2, child: property),
+                    ],
+                  )
+                else ...[
+                  project,
+                  const SizedBox(height: EdenSpacing.section),
+                  property,
+                ],
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
 
 class ContractorJobsBrowser extends StatefulWidget {
   const ContractorJobsBrowser({
@@ -156,22 +270,7 @@ class _ContractorJobsBrowserState extends State<ContractorJobsBrowser> {
     jsonDecode(await rootBundle.loadString('shared/map_markers.json')) as Map,
   );
   List<Booking> get _jobs {
-    final jobs = contractorTabJobs(widget.jobs, _tab, widget.available);
-    if (_position != null && _tab == ContractorJobTab.available) {
-      double distance(Booking job) => job.property.pin == null
-          ? double.infinity
-          : Geolocator.distanceBetween(
-              _position!.latitude,
-              _position!.longitude,
-              job.property.pin!.latitude,
-              job.property.pin!.longitude,
-            );
-      jobs.sort((a, b) {
-        final order = distance(a).compareTo(distance(b));
-        return order == 0 ? b.id.compareTo(a.id) : order;
-      });
-    }
-    return jobs;
+    return contractorTabJobs(widget.jobs, _tab, widget.available);
   }
 
   Booking? get _selected =>
@@ -197,6 +296,23 @@ class _ContractorJobsBrowserState extends State<ContractorJobsBrowser> {
   void didUpdateWidget(covariant ContractorJobsBrowser oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (_selectedId != null && _selected == null) _selectedId = null;
+    if (_tab == ContractorJobTab.available) {
+      final previous = contractorTabJobs(
+        oldWidget.jobs,
+        _tab,
+        oldWidget.available,
+      ).firstOrNull?.id;
+      final latest = _jobs.firstOrNull?.id;
+      if (latest != null && (previous == null || latest > previous)) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted &&
+              _tab == ContractorJobTab.available &&
+              _scroll.hasClients) {
+            _scroll.jumpTo(0);
+          }
+        });
+      }
+    }
   }
 
   @override
@@ -347,35 +463,43 @@ class _ContractorJobsBrowserState extends State<ContractorJobsBrowser> {
               key: const Key('selected-job-description'),
               onTap: () => widget.onOpen(selected),
               borderRadius: BorderRadius.circular(EdenRadius.card),
-              child: GlassCard(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(selected.service.label, style: text.titleLarge),
-                    const SizedBox(height: EdenSpacing.sm),
-                    if (selected.customerName case final name?)
-                      Text('Customer: $name'),
-                    Text(selected.property.fullAddress),
-                    const SizedBox(height: EdenSpacing.sm),
-                    Text(selected.status.label, style: text.bodySmall),
-                    const SizedBox(height: EdenSpacing.screen),
-                    Text(selected.amountLabel),
-                    ProjectRequestDetails(
-                      answers: selected.project,
-                      showPrivate: selected.status != JobStatus.searching,
+              child: EdenDesktopLayout.enabled(context)
+                  ? ContractorJobDesktopPreview(
+                      booking: selected,
+                      onOpen: () => widget.onOpen(selected),
+                    )
+                  : GlassCard(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(selected.service.label, style: text.titleLarge),
+                          const SizedBox(height: EdenSpacing.sm),
+                          if (selected.customerName case final name?)
+                            Text('Customer: $name'),
+                          Text(selected.property.fullAddress),
+                          const SizedBox(height: EdenSpacing.sm),
+                          Text(selected.status.label, style: text.bodySmall),
+                          const SizedBox(height: EdenSpacing.screen),
+                          Text(selected.amountLabel),
+                          ProjectRequestDetails(
+                            answers: selected.project,
+                            showPrivate: selected.status != JobStatus.searching,
+                          ),
+                          JobRequirements(selected),
+                          if (selected.status != JobStatus.searching)
+                            BookingMessageButton(
+                              booking: selected,
+                              contractor: true,
+                            ),
+                          const SizedBox(height: EdenSpacing.gap),
+                          FilledButton.icon(
+                            onPressed: () => widget.onOpen(selected),
+                            icon: const Icon(Icons.arrow_forward),
+                            label: const Text('View job details'),
+                          ),
+                        ],
+                      ),
                     ),
-                    JobRequirements(selected),
-                    if (selected.status != JobStatus.searching)
-                      BookingMessageButton(booking: selected, contractor: true),
-                    const SizedBox(height: EdenSpacing.gap),
-                    FilledButton.icon(
-                      onPressed: () => widget.onOpen(selected),
-                      icon: const Icon(Icons.arrow_forward),
-                      label: const Text('View job details'),
-                    ),
-                  ],
-                ),
-              ),
             ),
           ),
         ],
@@ -558,7 +682,9 @@ class _ContractorJobsBrowserState extends State<ContractorJobsBrowser> {
                                   children: [
                                     Expanded(
                                       child: Text(
-                                        job.isBudgetRequest || job.total == null ? job.amountLabel : '${money.format(job.total)} CAD',
+                                        job.isBudgetRequest || job.total == null
+                                            ? job.amountLabel
+                                            : '${money.format(job.total)} CAD',
                                         style: text.titleMedium,
                                       ),
                                     ),

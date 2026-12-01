@@ -30,27 +30,144 @@ Booking job(
 );
 
 void main() {
+  test('newest offers sort by creation ID, not service date, location or input position', () {
+    final jobs = [
+      job(2),
+      job(9, pin: false),
+      job(5),
+      job(1, status: JobStatus.accepted),
+    ];
+    expect(
+      contractorTabJobs(
+        jobs,
+        ContractorJobTab.available,
+        true,
+      ).map((j) => j.id),
+      [9, 5, 2],
+    );
+    expect(jobs.map((j) => j.id), [2, 9, 5, 1]);
+    expect(
+      contractorTabJobs(
+        [job(1, status: JobStatus.accepted), job(7, status: JobStatus.enRoute)],
+        ContractorJobTab.active,
+        true,
+      ).map((j) => j.id),
+      [1, 7],
+    );
+  });
+  for (final width in [800.0, 1100.0, 1440.0]) {
+    for (final status in [
+      JobStatus.searching,
+      JobStatus.enRoute,
+      JobStatus.completed,
+    ]) {
+      testWidgets(
+        'desktop preview uses full width and side-by-side details at $width for ${status.name}',
+        (tester) async {
+          await tester.binding.setSurfaceSize(Size(width, 1000));
+          addTearDown(() => tester.binding.setSurfaceSize(null));
+          int opened = 0;
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: ThemeData.dark(),
+              home: Scaffold(
+                body: SingleChildScrollView(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: ContractorJobDesktopPreview(
+                      booking: job(1, status: status),
+                      onOpen: () => opened++,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          final preview = tester.getRect(
+            find.byKey(const Key('desktop-job-preview')),
+          );
+          expect(preview.width, width - 32);
+          final left = tester.getTopLeft(
+            find.byKey(const Key('desktop-job-project')),
+          );
+          final right = tester.getTopLeft(
+            find.byKey(const Key('desktop-job-property')),
+          );
+          expect(left.dx, lessThan(right.dx));
+          expect(left.dy, closeTo(right.dy, 1));
+          await tester.tap(find.text('View job details'));
+          expect(opened, 1);
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
+  }
+  testWidgets(
+    'new offer arrives at the start without changing the selected job',
+    (tester) async {
+      final jobs = ValueNotifier([job(1), job(2), job(3)]);
+      await tester.binding.setSurfaceSize(const Size(480, 1100));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: ValueListenableBuilder<List<Booking>>(
+                valueListenable: jobs,
+                builder: (_, values, child) => ContractorJobsBrowser(
+                  jobs: values,
+                  available: true,
+                  onAvailabilityChanged: (_) {},
+                  onRefresh: () {},
+                  onOpen: (_) {},
+                  mapBuilder: (values, selected, select) =>
+                      Text('Selection: $selected'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('job-card-3')));
+      await tester.pumpAndSettle();
+      jobs.value = [...jobs.value, job(10)];
+      await tester.pumpAndSettle();
+      expect(find.text('Selection: 3'), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.byKey(const Key('job-card-10'))).dx,
+        greaterThanOrEqualTo(0),
+      );
+      expect(
+        tester.getTopLeft(find.byKey(const Key('job-card-10'))).dx,
+        lessThan(100),
+      );
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+      jobs.dispose();
+    },
+  );
   test('available and active jobs map all saved customer pins alongside the self circle', () {
     for (final status in [JobStatus.searching, JobStatus.enRoute]) {
-      final markers = contractorJobMarkers([job(1,status:status),job(2,status:status),job(3,pin:false)],position:(latitude:31.51,longitude:74.3));
-      expect(markers.map((marker)=>marker['id']), ['self','job-1','job-2']);
+      final markers = contractorJobMarkers(
+        [job(1, status: status), job(2, status: status), job(3, pin: false)],
+        position: (latitude: 31.51, longitude: 74.3),
+      );
+      expect(markers.map((marker) => marker['id']), ['self', 'job-1', 'job-2']);
       expect(markers.first['kind'], 'contractor');
-      expect(markers[1]['kind'], status == JobStatus.searching ? 'customer' : 'active');
+      expect(
+        markers[1]['kind'],
+        status == JobStatus.searching ? 'customer' : 'active',
+      );
       expect(markers[1]['latitude'], job(1).property.pin!.latitude);
     }
   });
   test('only assigned long-term requests enter Available, and the empty map stays usable', () {
-    final jobs = [job(1, bookingType:'long_term', dispatch:'pending_admin'), job(2, bookingType:'long_term', dispatch:'assigned'), job(3)];
-    expect(contractorTabJobs(jobs, ContractorJobTab.available, true).map((job)=>job.id), [2,3]);
-  });
-  test('tabs partition jobs and include legacy pending requests as normal offers', () {
     final jobs = [
-      job(1),
-      job(2, dispatch: 'assigned'),
-      job(3, dispatch: 'pending_admin'),
-      job(4, status: JobStatus.enRoute),
-      job(5, status: JobStatus.completed),
-      job(6, status: JobStatus.cancelled),
+      job(1, bookingType: 'long_term', dispatch: 'pending_admin'),
+      job(2, bookingType: 'long_term', dispatch: 'assigned'),
+      job(3),
     ];
     expect(
       contractorTabJobs(
@@ -58,26 +175,50 @@ void main() {
         ContractorJobTab.available,
         true,
       ).map((job) => job.id),
-      [1, 2, 3],
-    );
-    expect(
-      contractorTabJobs(
-        jobs,
-        ContractorJobTab.available,
-        false,
-      ).map((job) => job.id),
-      [2],
-    );
-    expect(contractorTabJobs(jobs, ContractorJobTab.active, true).single.id, 4);
-    expect(
-      contractorTabJobs(jobs, ContractorJobTab.completed, true).single.id,
-      5,
-    );
-    expect(
-      contractorTabJobs(jobs, ContractorJobTab.cancelled, true).single.id,
-      6,
+      [3, 2],
     );
   });
+  test(
+    'tabs partition jobs and include legacy pending requests as normal offers',
+    () {
+      final jobs = [
+        job(1),
+        job(2, dispatch: 'assigned'),
+        job(3, dispatch: 'pending_admin'),
+        job(4, status: JobStatus.enRoute),
+        job(5, status: JobStatus.completed),
+        job(6, status: JobStatus.cancelled),
+      ];
+      expect(
+        contractorTabJobs(
+          jobs,
+          ContractorJobTab.available,
+          true,
+        ).map((job) => job.id),
+        [3, 2, 1],
+      );
+      expect(
+        contractorTabJobs(
+          jobs,
+          ContractorJobTab.available,
+          false,
+        ).map((job) => job.id),
+        [2],
+      );
+      expect(
+        contractorTabJobs(jobs, ContractorJobTab.active, true).single.id,
+        4,
+      );
+      expect(
+        contractorTabJobs(jobs, ContractorJobTab.completed, true).single.id,
+        5,
+      );
+      expect(
+        contractorTabJobs(jobs, ContractorJobTab.cancelled, true).single.id,
+        6,
+      );
+    },
+  );
 
   for (final width in [360.0, 480.0]) {
     testWidgets(
@@ -126,27 +267,27 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        expect(find.text('Map jobs: 1,2'), findsOneWidget);
-        await tester.tap(find.byKey(const Key('job-card-1')));
+        expect(find.text('Map jobs: 2,1'), findsOneWidget);
+        await tester.tap(find.byKey(const Key('job-card-2')));
         await tester.pumpAndSettle();
-        expect(find.text('Map selection: 1'), findsOneWidget);
+        expect(find.text('Map selection: 2'), findsOneWidget);
         final expanded = tester.widget<AnimatedContainer>(
           find.byKey(const Key('contractor-jobs-map')),
         );
         expect(expanded.constraints!.maxHeight, 380);
-        await tester.tap(find.byKey(const Key('pin-2')));
+        await tester.tap(find.byKey(const Key('pin-1')));
         await tester.pumpAndSettle();
         expect(
           tester
-              .widget<Semantics>(find.byKey(const Key('job-card-2')))
+              .widget<Semantics>(find.byKey(const Key('job-card-1')))
               .properties
               .selected,
           true,
         );
-        expect(find.text('Map selection: 2'), findsOneWidget);
+        expect(find.text('Map selection: 1'), findsOneWidget);
         await tester.ensureVisible(find.text('View job details'));
         await tester.tap(find.text('View job details'));
-        expect(opened, 2);
+        expect(opened, 1);
         await tester.ensureVisible(find.text('Show job pins'));
         await tester.tap(find.text('Show job pins'));
         await tester.pumpAndSettle();

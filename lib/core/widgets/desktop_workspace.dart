@@ -257,6 +257,7 @@ class EdenDesktopWorkspace extends StatelessWidget {
               ),
               if (actions.isNotEmpty)
                 Flexible(
+                  fit: FlexFit.tight,
                   child: Wrap(
                     alignment: WrapAlignment.end,
                     spacing: EdenSpacing.sm,

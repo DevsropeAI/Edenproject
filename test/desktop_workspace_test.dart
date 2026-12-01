@@ -1,4 +1,5 @@
 import 'package:eden_frontend/core/theme/app_dark_theme.dart';
+import 'package:eden_frontend/core/theme/app_spacing.dart';
 import 'package:eden_frontend/core/widgets/desktop_workspace.dart';
 import 'package:eden_frontend/core/widgets/glass_controls.dart';
 import 'package:eden_frontend/features/home/marketplace.dart';
@@ -8,6 +9,25 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 void main() {
+  for(final width in [1100.0,1440.0,1920.0]){
+    testWidgets('job detail header actions stay at the right edge at $width',(tester)async{
+      GoogleFonts.config.allowRuntimeFetching=false;
+      await tester.binding.setSurfaceSize(Size(width,900));
+      addTearDown(()=>tester.binding.setSurfaceSize(null));
+      String? destination;
+      await tester.pumpWidget(MaterialApp(theme:EdenDarkTheme.data,home:EdenDesktopWorkspace(title:'Job details',role:'contractor',currentPath:'/job-details/1',onBack:(){},onNavigate:(path)=>destination=path,actions:[TextButton(onPressed:()=>destination='/contractor-home',child:const Text('All jobs'))],children:const [Text('Job details content')])));
+      await tester.pump();
+      final profile=tester.getRect(find.widgetWithIcon(IconButton,Icons.account_circle_outlined));
+      final notifications=tester.getRect(find.widgetWithIcon(IconButton,Icons.notifications_none_rounded));
+      final jobs=tester.getRect(find.widgetWithText(TextButton,'All jobs'));
+      expect(profile.right,closeTo(width-EdenSpacing.large,1));
+      expect(jobs.right,closeTo(notifications.left-EdenSpacing.screen,1));
+      expect(jobs.center.dy,closeTo(profile.center.dy,1));
+      await tester.tap(find.text('All jobs'));expect(destination,'/contractor-home');
+      await tester.tap(find.byTooltip('Profile'));expect(destination,'/profile');
+      expect(tester.takeException(),isNull);
+    });
+  }
   test('desktop layout is wide-web only; native apps and phone browsers stay mobile', () {
     expect(EdenDesktopLayout.forWidth(1920, web: false), isFalse);
     expect(EdenDesktopLayout.forWidth(390, web: true), isFalse);
