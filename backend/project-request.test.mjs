@@ -38,12 +38,12 @@ test('budget editing changes answers and property instructions without requestin
   assert.equal(result.estimatedBudgetCents,500000);assert.equal(result.total,null);assert.equal(result.property.notes,'new access');assert.equal(result.property.measurements.driveway,'small');
   await assert.rejects(f.store.edit(worker,1,{}),{status:403});
 });
-test('contractor list/map/accept/release never leak private answers before acceptance or after release',async()=>{
+test('contractor list/map/accept/release preserve offer location access while protecting contacts and photos',async()=>{
   const row={id:1,status:'searching',version:0,customer_id:'owner',contractor_id:null,dispatch_status:'open',details:detail,customer_name:answers.contactName};
   const list=async r=>(await marketplace({method:'GET',path:'/api/bookings',user:worker,run:async()=>[r]}))[0];
-  function noPrivate(value){const json=JSON.stringify(value);for(const privateValue of [answers.contactName,answers.contactPhone,answers.additionalComments,property.address,'private-photo','private-image','private notes','private access'])assert.equal(json.includes(privateValue),false,privateValue);}
-  const offer=await list(row);noPrivate(offer);assert.equal(offer.estimatedBudgetCents,250025);assert.equal(offer.purpose,answers.purpose);assert.equal(offer.property.pin,null);
-  const map=await mapData(async()=>[],worker,[offer]);noPrivate(map);assert.equal(map.markers.length,0);
+  function noPrivate(value){const json=JSON.stringify(value);for(const privateValue of [answers.contactName,answers.contactPhone,answers.additionalComments,'private-photo','private-image','private notes'])assert.equal(json.includes(privateValue),false,privateValue);}
+  const offer=await list(row);noPrivate(offer);assert.equal(offer.estimatedBudgetCents,250025);assert.equal(offer.purpose,answers.purpose);assert.deepEqual(offer.property.pin,property.pin);
+  const map=await mapData(async()=>[],worker,[offer]);noPrivate(map);assert.equal(map.markers.length,1);
   const accepted=await marketplace({method:'POST',path:'/api/bookings/1',user:worker,read:async()=>({action:'accept'}),first:async sql=>sql.startsWith('SELECT b.*')?row:sql.includes('contractor_reviews')?{status:'Approved'}:undefined,run:async()=>({affectedRows:1})});
   assert.equal(accepted.contactPhone,answers.contactPhone);assert.deepEqual(accepted.property.pin,property.pin);
   for(const [action,status] of [['release','accepted'],['cancel','enRoute']]){

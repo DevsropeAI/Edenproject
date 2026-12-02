@@ -195,6 +195,13 @@ class Booking {
       scheduledDate == null ? date : DateTime.parse(scheduledDate!);
   final double? total;
   final Map<String, dynamic> project;
+  Map<String,dynamic>? get pendingAdminUpdate {
+    final value=project['adminUpdate'];
+    return value is Map && value['status']=='pending' && ![JobStatus.searching,JobStatus.completed,JobStatus.cancelled].contains(status) ? Map<String,dynamic>.from(value) : null;
+  }
+  bool get hasPendingAdminUpdate=>pendingAdminUpdate!=null;
+  String? get adminUpdateNoticeId => (project['adminUpdateNotice'] as Map?)?['id'] as String? ?? pendingAdminUpdate?['id'] as String?;
+  bool get hasUnreadAdminUpdate => ![JobStatus.completed,JobStatus.cancelled].contains(status) && (project['adminUpdateNotice'] is Map ? (project['adminUpdateNotice'] as Map)['unread']==true : hasPendingAdminUpdate);
   bool get isBudgetRequest => project["pricingMode"] == "customer_budget";
   String get amountLabel => isBudgetRequest
       ? "Customer budget: CAD ${((project["estimatedBudgetCents"] as num? ?? 0) / 100).toStringAsFixed(2)}"
@@ -280,6 +287,7 @@ class Booking {
   );
 
   Booking update({
+    Map<String,dynamic>? project,
     JobStatus? status,
     Uint8List? before,
     Uint8List? after,
@@ -301,7 +309,7 @@ class Booking {
     customerNoticeReadVersion:
         customerNoticeReadVersion ?? this.customerNoticeReadVersion,
     total: total,
-    project: project,
+    project: project??this.project,
     notes: notes,
     recurring: recurring,
     bookingType: bookingType,
@@ -516,6 +524,16 @@ class Properties extends MarketplaceRecords<Property> {
 }
 
 class Bookings extends MarketplaceRecords<Booking> {
+  Future<void> markAdminUpdateRead(int id,String revisionId)async{
+    final account=ref.read(_marketplaceModeProvider);
+    final response=await ref.read(apiClientProvider).post('$path/$id',data:{'action':'read-admin-update','revisionId':revisionId});
+    if(!ref.mounted||account!=ref.read(_marketplaceModeProvider))return;
+    if(response.data['readRevisionId']!=revisionId)throw StateError('Update read was not confirmed.');
+    state=[for(final booking in state)if(booking.id==id&&booking.adminUpdateNoticeId==revisionId)booking.update(project:{...booking.project,'adminUpdateNotice':{...(booking.project['adminUpdateNotice'] as Map? ?? {}),'id':revisionId,'unread':false}})else booking];
+  }
+  Future<bool> reviewAdminUpdate(int id,String revisionId,String decision)=>saveChange((api)async{
+    await api.post('$path/$id/admin-update',data:{'revisionId':revisionId,'decision':decision});
+  });
   final _updateReads = <(String?, String?, int, int), Future<void>>{};
 
   Future<void> markUpdatesRead(int id, int version) {

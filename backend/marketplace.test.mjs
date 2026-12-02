@@ -33,7 +33,7 @@ test('booking creation calculates the server price and uses the customer propert
   assert.equal(result.status, 'searching');
 });
 
-test('unassigned jobs hide addresses, instructions and photos until acceptance', async () => {
+test('unassigned jobs retain offer address and property instructions while contact photos remain hidden', async () => {
   const [offer] = await marketplace({
     method: 'GET', path: '/api/bookings', user: contractor,
     run: async () => [{
@@ -44,8 +44,8 @@ test('unassigned jobs hide addresses, instructions and photos until acceptance',
       details: { ...offerDetails, service: 'cleaning' },
     }],
   });
-  assert.equal(offer.property.address, '');
-  assert.equal(offer.property.notes, '');
+  assert.equal(offer.property.address, offerDetails.property.address);
+  assert.equal(offer.property.notes, property.details.notes);
   assert.equal(offer.notes, '');
   assert.equal(offer.referencePhoto, null);
 });
@@ -144,7 +144,7 @@ test('a property address corrected after booking is used to match an open job', 
     run: async () => [row],
   });
   assert.equal(offers[0].id, row.id);
-  assert.equal(offers[0].property.address, '');
+  assert.equal(offers[0].property.address, row.current_property.address);
   assert.equal(row.current_property.address, '123 Maple Street, Toronto, ON');
 });
 

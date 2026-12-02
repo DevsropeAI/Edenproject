@@ -21,12 +21,16 @@ export async function mapData(run,user,visibleBookings) {
   const workers=await run(`SELECT u.id,u.name,u.email,u.phone,u.area,u.service,u.blocked,
       c.name AS city_name,c.state AS city_state,c.country AS city_country,
       c.latitude AS city_latitude,c.longitude AS city_longitude,
-      p.details AS preferences,l.latitude,l.longitude,l.shared_at
+      p.details AS preferences,l.latitude,l.longitude,l.shared_at,
+      shared_booking.id AS shared_booking_id,shared_booking.status AS shared_booking_status,
+      shared_booking.details AS shared_booking_details,customer.name AS shared_customer_name
     FROM users u LEFT JOIN preferences p ON p.user_id=u.id
     LEFT JOIN cities c ON c.id=u.city_id
     LEFT JOIN booking_locations l ON l.booking_id=(
       SELECT bl.booking_id FROM booking_locations bl JOIN bookings b ON b.id=bl.booking_id
       WHERE b.contractor_id=u.id ORDER BY bl.shared_at DESC,bl.booking_id DESC LIMIT 1)
+    LEFT JOIN bookings shared_booking ON shared_booking.id=l.booking_id AND shared_booking.contractor_id=u.id
+    LEFT JOIN users customer ON customer.id=shared_booking.customer_id
     WHERE u.contractor=1${admin?'':' AND u.id=?'}`, ...(admin?[]:[user.id]));
   const contractors=[];
   const seen=new Set();
@@ -41,10 +45,12 @@ export async function mapData(run,user,visibleBookings) {
     const workCity=[w.city_name,w.city_state,w.city_country].filter(Boolean).join(', ')||w.area||'Not set';
     const locationSource=online?'live':workPin?'work_pin':shared?'last_shared':hasCity?'work_city':'unavailable';
     const pin=online?{latitude:w.latitude,longitude:w.longitude}:workPin??(shared?{latitude:w.latitude,longitude:w.longitude}:cityPin);
+    const sharedJob=admin&&w.shared_booking_status==='enRoute'?parse(w.shared_booking_details??{}):null;
     const record={id:'contractor-'+w.id,kind:'contractor',entity:'contractor',title:w.name,
       detail:online?'Live location':workPin?'Saved work location':shared?'Last shared location':hasCity?'Work city · approximate location':'No saved map location',
       online,locationSource,details:{name:w.name,email:w.email,phone:w.phone,workCity,service:w.service,
-        available,lastSharedAt:shared?Number(w.shared_at):null}};
+        available,lastSharedAt:shared?Number(w.shared_at):null,
+        ...(sharedJob?{journey:{bookingId:w.shared_booking_id,customerName:sharedJob.contactName||w.shared_customer_name||'Not provided',destination:sharedJob.property?.address??'Not provided',pin:sharedJob.property?.pin??null,live:shared&&Date.now()-Number(w.shared_at)<30000}}:{})}};
     if(admin)contractors.push(record);
     if(shared||hasCity||workPin)markers.push({...record,...pin});
   }

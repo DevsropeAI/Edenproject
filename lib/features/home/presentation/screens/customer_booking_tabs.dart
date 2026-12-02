@@ -201,6 +201,7 @@ class _CustomerBookingTabsState extends State<CustomerBookingTabs> {
     return Padding(
       padding: const EdgeInsets.only(bottom: EdenSpacing.gap),
       child: GlassCard(
+        raised: true,
         key: ValueKey('customer-booking-${booking.id}'),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,

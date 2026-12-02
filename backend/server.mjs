@@ -1,4 +1,7 @@
 import {browserMapConfig} from './browser-map-config.mjs';
+import {contractorActivity} from './contractor-activity.mjs';
+import {liveJourneys} from './live-journeys.mjs';
+import {createAdminBookingUpdates} from './admin-booking-updates.mjs';
 import {pricingMode as resolvePricingMode,createRequestStore,adminProject} from './project-request.mjs';
 import {validateWorkPin,saveWorkPin} from './work-pin.mjs';
 import {assignLongTerm} from './long-term-dispatch.mjs';
@@ -88,6 +91,7 @@ export function createApi({
   const addressStore = structuredAddresses ? createAddressStore(run, first) : null;
   const pricing = servicesPricing ? createPricing(db) : null;
   const requestStore=createRequestStore(db,servicesPricing);
+  const bookingUpdates=createAdminBookingUpdates(db);
   const userById = id => first('SELECT * FROM users WHERE id = ?', id);
   const publicUser = ({ id, email, name, phone, role, customer, contractor, area, service, city_id }) => ({
     id, email, name, phone, role, area, service, cityId: city_id ?? null,
@@ -267,6 +271,9 @@ export function createApi({
         if(result!==undefined)return result;
       }
       if(method==='GET'&&path==='/api/admin/map') return {...await mapData(run,{role:'admin'}),browserMapConfig:browserMapConfig()};
+      const activity=/^\/api\/admin\/contractors\/([a-f0-9]{64})\/activity$/.exec(path);
+      if(method==='GET'&&activity)return contractorActivity(run,activity[1]);
+      if(method==='GET'&&path==='/api/admin/live-journeys')return liveJourneys(run);
       if (pricing) {
         const response=await catalogAdmin({path,method,read:()=>readJson(req),run,db});
         if(response!==undefined)return response;
@@ -302,9 +309,7 @@ export function createApi({
             ...(additionalServices.get(user.id) ?? []),
           ].filter(Boolean))],
         }));
-        return {
-          Map: [],
-          Orders: (await run(`SELECT id, status, details,
+        const orders=(await run(`SELECT id, status, details,version,contractor_id,assigned_contractor_id,dispatch_status,
             JSON_UNQUOTE(JSON_EXTRACT(details, '$.service')) AS service,
             JSON_UNQUOTE(JSON_EXTRACT(details, '$.total')) AS total
             FROM bookings ORDER BY id DESC`)).map(row => {
@@ -312,8 +317,13 @@ export function createApi({
               return ({
               id: String(row.id), title: 'Booking #' + row.id,
               detail: row.service + ' · ' +(d.pricingMode==='customer_budget'?'Customer budget: CAD '+(d.estimatedBudgetCents/100).toFixed(2):row.total==null?'Price not provided':'CAD '+row.total), status: row.status,
-              request:{...adminProject(d),property:d.property,notes:d.notes,scheduledDate:d.scheduledDate??d.date},
-            });}),
+              version:row.version??0,bookingType:d.bookingType??'one_time',assigned:!!row.contractor_id,adminReviewed:d.adminOneTimeReview?.reviewed===true,
+              request:{...adminProject(d),service:d.service,serviceTitle:d.serviceTitle,property:d.property,notes:d.notes,scheduledDate:d.scheduledDate??d.date,bookingType:d.bookingType??'one_time',adminUpdate:d.adminUpdate??null,adminUpdateHistory:d.adminUpdateHistory??[]},
+            });});
+        return {
+          Map: [],
+          Orders: orders,
+          OneTimeJobs: orders.filter(record=>record.bookingType!=='long_term'&&!record.adminReviewed),
           Customers: accounts.filter(user => user.customer).map(record),
           Contractors: contractors,
           Payments: payments ? await payments.adminList(run) : [],
@@ -335,7 +345,7 @@ export function createApi({
               return {id:String(row.id),title:(d.serviceTitle??d.service)+' #'+row.id,
                 detail:[row.customer_name,row.customer_email].filter(Boolean).join(' · '),
                 address:d.property?.address??'',notes:d.notes??'',propertyNotes:d.property?.notes??'',measurements:d.property?.measurements??{},
-                ...adminProject(d),property:d.property,scheduledDate:d.scheduledDate??d.date,total:d.total,status:row.dispatch_status};
+                ...adminProject(d),version:row.version??0,service:d.service,serviceTitle:d.serviceTitle,adminUpdate:d.adminUpdate??null,property:d.property,scheduledDate:d.scheduledDate??d.date,total:d.total,status:row.dispatch_status};
             }) : [],
           Support: await run(`SELECT support.id, support.description AS title, users.email AS detail, support.status
             FROM support JOIN users ON users.id = support.user_id ORDER BY support.created_at DESC, support.id DESC`),
@@ -375,11 +385,17 @@ export function createApi({
           return { status };
         }
       }
+      const orderUpdate=/^\/api\/admin\/orders\/(\d+)\/update$/.exec(path);
+      const completeReview=/^\/api\/admin\/orders\/(\d+)\/complete-review$/.exec(path);
+      if(method==='POST'&&completeReview)return bookingUpdates.completeReview(Number(completeReview[1]),await readJson(req,6_000_000));
+      if(method==='POST'&&orderUpdate)return bookingUpdates.edit(Number(orderUpdate[1]),await readJson(req,6_000_000));
       const order = /^\/api\/admin\/orders\/(\d+)$/.exec(path);
       if (method === 'POST' && order) {
         const { status } = await readJson(req);
         if (status !== 'cancelled') fail(400, 'Choose a valid order action.');
-        const result = await run(`UPDATE bookings SET status = 'cancelled', version = version + 1
+        const result = await run(`UPDATE bookings SET status = 'cancelled', version = version + 1,
+          details = CASE WHEN JSON_UNQUOTE(JSON_EXTRACT(details, '$.adminUpdate.status')) = 'pending'
+            THEN JSON_REMOVE(JSON_SET(details, '$.adminUpdate.status', 'withdrawn'), '$.adminUpdate.patch') ELSE details END
           WHERE id = ? AND status NOT IN ('completed', 'cancelled')`, order[1]);
         if (!result.affectedRows) fail(409, 'This booking cannot be cancelled.');
         return { status };
@@ -566,6 +582,8 @@ export function createApi({
         return { saved: true };
       }
     }
+    const updateReview=/^\/api\/bookings\/(\d+)\/admin-update$/.exec(path);
+    if(method==='POST'&&updateReview)return bookingUpdates.review(user,Number(updateReview[1]),await readJson(req));
     const result = await marketplace({ method, path, user, run, first, addressStore, pricing, requestStore, pricing_mode, read: () => readJson(req, 3_000_000) });
     if (result !== undefined) return result;
     fail(404, 'Endpoint not found.');

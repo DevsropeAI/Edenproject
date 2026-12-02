@@ -1,4 +1,5 @@
 import 'project_request_fields.dart';
+import 'admin_job_update.dart';
 import '../../../../core/widgets/desktop_workspace.dart';
 
 import 'package:flutter/foundation.dart';
@@ -380,9 +381,14 @@ class _ContractorJobsBrowserState extends State<ContractorJobsBrowser> {
     final selected = _selected;
     final text = Theme.of(context).textTheme;
     final money = NumberFormat.simpleCurrency(name: 'CAD');
+    final desktop = EdenDesktopLayout.enabled(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if(!desktop)...[
+          _mapPanel(jobs,selected,text),
+          const SizedBox(height:EdenSpacing.screen),
+        ],
         Row(
           children: [
             Expanded(
@@ -410,6 +416,7 @@ class _ContractorJobsBrowserState extends State<ContractorJobsBrowser> {
             ),
           ],
         ),
+        AdminJobUpdatesBanner(jobs:widget.jobs,onOpen:widget.onOpen),
         const SizedBox(height: EdenSpacing.screen),
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
@@ -419,14 +426,14 @@ class _ContractorJobsBrowserState extends State<ContractorJobsBrowser> {
                 Padding(
                   padding: const EdgeInsets.only(right: EdenSpacing.sm),
                   child: ChoiceChip(
-                    label: Text(
+                    label: Row(mainAxisSize:MainAxisSize.min,children:[Text(
                       '${switch (tab) {
                         ContractorJobTab.available => 'Available',
                         ContractorJobTab.active => 'Active',
                         ContractorJobTab.completed => 'Completed',
                         ContractorJobTab.cancelled => 'Cancelled',
                       }} (${contractorTabJobs(widget.jobs, tab, widget.available).length})',
-                    ),
+                    ),if(contractorTabJobs(widget.jobs,tab,widget.available).any((job)=>job.hasUnreadAdminUpdate))const Padding(padding:EdgeInsets.only(left:EdenSpacing.sm),child:Icon(Icons.notification_important_outlined,color:EdenDarkColors.accent))]),
                     selected: _tab == tab,
                     onSelected: (_) => setState(() {
                       _tab = tab;
@@ -440,7 +447,7 @@ class _ContractorJobsBrowserState extends State<ContractorJobsBrowser> {
           ),
         ),
         const SizedBox(height: EdenSpacing.screen),
-        if (EdenDesktopLayout.enabled(context))
+        if (desktop)
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -453,11 +460,11 @@ class _ContractorJobsBrowserState extends State<ContractorJobsBrowser> {
             ],
           )
         else ...[
-          _mapPanel(jobs, selected, text),
           _cardsPanel(jobs, selected, text, money),
         ],
         if (selected != null) ...[
           const SizedBox(height: EdenSpacing.screen),
+          if(selected.hasPendingAdminUpdate)...[AdminJobUpdateNotice(booking:selected),const SizedBox(height:EdenSpacing.screen)],
           PointerInterceptor(
             child: InkWell(
               key: const Key('selected-job-description'),
@@ -537,9 +544,7 @@ class _ContractorJobsBrowserState extends State<ContractorJobsBrowser> {
               curve: Curves.easeOutCubic,
               height: EdenDesktopLayout.enabled(context)
                   ? (selected == null ? 430 : 500)
-                  : selected == null
-                  ? 300
-                  : 380,
+                  : (MediaQuery.sizeOf(context).height * .48 + (selected == null ? 0 : 80)).clamp(selected == null ? 320.0 : 380.0,selected == null ? 480.0 : 560.0),
               color: EdenDarkColors.surface,
               child: _map(jobs),
             ),
@@ -633,10 +638,10 @@ class _ContractorJobsBrowserState extends State<ContractorJobsBrowser> {
                         decoration: BoxDecoration(
                           borderRadius: BorderRadius.circular(EdenRadius.card),
                           border: Border.all(
-                            color: highlighted
+                            color: highlighted || job.hasUnreadAdminUpdate
                                 ? EdenDarkColors.accent
                                 : EdenDarkColors.outline,
-                            width: highlighted ? 2 : 1,
+                            width: highlighted || job.hasUnreadAdminUpdate ? 2 : 1,
                           ),
                         ),
                         child: InkWell(
@@ -664,6 +669,7 @@ class _ContractorJobsBrowserState extends State<ContractorJobsBrowser> {
                                           color: EdenDarkColors.accent,
                                         ),
                                       ),
+                                    if(job.hasUnreadAdminUpdate)const Tooltip(message:'Job updated by admin',child:Icon(Icons.notification_important_outlined,color:EdenDarkColors.accent)),
                                   ],
                                 ),
                                 const SizedBox(height: EdenSpacing.gap),

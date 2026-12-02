@@ -1,0 +1,19 @@
+Customer notification and card polish — 2 December 2026
+
+View order: the booking-update snackbar now explicitly sets readable dark message text, a white surface and green action text. Both shared theme entry points also define matching snackbar action colours. Existing notification timing, text, booking links and state remain unchanged.
+
+Card separation: GlassCard gained an optional raised style. Customer booking cards and Explore services tiles opt into a soft pale border and faint shadow outside the clipped surface. Other cards retain their prior styling. Explore services tile spacing increases from 12 to 16 logical pixels. No dark borders were added.
+
+Files changed in this follow-up:
+lib/app.dart
+lib/core/theme/app_colors.dart
+lib/core/theme/app_theme.dart
+lib/core/theme/app_dark_theme.dart
+lib/core/widgets/glass_controls.dart
+lib/features/home/presentation/screens/customer_booking_tabs.dart
+lib/features/home/presentation/screens/explore_services_screen.dart
+docs/customer-card-notice-polish-20261202.txt
+
+Seven targeted customer UI tests passed. No backend/admin/database changes in this follow-up. Earlier uncommitted changes remain in the workspace.
+
+Manual review: hot restart Flutter. Trigger a customer booking update by accepting or advancing an invented booking from a separate contractor session. Check View order is visible and opens that booking. Review customer Orders/Home and Explore services at phone and desktop widths for soft card separation and normal navigation.

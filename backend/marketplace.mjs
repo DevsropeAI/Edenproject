@@ -2,6 +2,7 @@ import { Buffer } from 'node:buffer';
 import { structuredAddress, propertyMeasurements } from './addresses.mjs';
 import {bookingSchedule} from './booking-schedule.mjs';
 import {publicProject} from './project-request.mjs';
+import {finishAdminUpdate} from './booking-update-data.mjs';
 
 
 const transitions = {
@@ -55,14 +56,19 @@ const currentPropertyJoin = `LEFT JOIN properties p ON p.owner = b.customer_id
   AND p.id = JSON_UNQUOTE(JSON_EXTRACT(b.details, '$.property.id'))`;
 
 const booking = (row, audience) => {
-  const { location, releasedBy, assignmentHistory, ...details } = parse(row.details);
+  const { location, releasedBy, assignmentHistory, adminUpdate,adminUpdateHistory,adminUpdateReads,adminOneTimeReview, ...details } = parse(row.details);
+  const adminUpdateNotice=audience?.role==='contractor'&&adminUpdate?.id&&!['completed','cancelled'].includes(row.status)&&adminUpdate.status!=='withdrawn'
+    ? {id:adminUpdate.id,number:adminUpdate.number,createdAt:adminUpdate.createdAt,unread:adminUpdateReads?.[audience.id]!==adminUpdate.id}:null;
+  if(audience?.role==='contractor'&&row.contractor_id===audience.id&&adminUpdate?.status==='pending'&&adminUpdate.contractorId===audience.id&&!['completed','cancelled'].includes(row.status)){
+    details.adminUpdate={id:adminUpdate.id,number:adminUpdate.number,status:adminUpdate.status,createdAt:adminUpdate.createdAt,patch:adminUpdate.patch};
+  }
   if (audience?.role === 'contractor') { delete details.breakdown; delete details.customerNoticeReadVersion; }
   if(audience?.role==='contractor'&&row.contractor_id!==audience.id){
     const safe=Object.fromEntries(['service','serviceTitle','date','scheduledDate','bookingType','recurring','total','paused','review','customerNotices'].filter(k=>Object.hasOwn(details,k)).map(k=>[k,details[k]]));
-    return {...safe,...publicProject(details),id:row.id,status:row.status,version:row.version,dispatch_status:row.dispatch_status,
+    return {...safe,...publicProject(details),...(adminUpdateNotice?{adminUpdateNotice}:{}),id:row.id,status:row.status,version:row.version,dispatch_status:row.dispatch_status,
       notes:'',messages:[],before:null,after:null,referencePhoto:null,property:{id:details.property.id,name:'Service property',address:details.property.address??details.property.structuredAddress?.city??'',size:details.property.size,type:details.property.type,notes:details.property.notes??'',photo:null,pin:details.property.pin??null,measurements:details.property.measurements??{}}};
   }
-  return { ...details, id: row.id, status: row.status, version: row.version,
+  return { ...details,...(adminUpdateNotice?{adminUpdateNotice}:{}), id: row.id, status: row.status, version: row.version,
     ...(row.customer_name ? {customerName:row.customer_name} : {}),
     ...(row.service_category ? { service_category: row.service_category } : {}),
     ...(row.dispatch_status ? { dispatch_status: row.dispatch_status } : {}),
@@ -251,7 +257,7 @@ export async function marketplace({ method, path, user, run, first, read, addres
     const customer = user.role === 'customer' && row.customer_id === user.id;
     const assigned = user.role === 'contractor' && row.contractor_id === user.id;
     const available = user.role === 'contractor' && !await first("SELECT 1 FROM preferences WHERE user_id = ? AND JSON_UNQUOTE(JSON_EXTRACT(details, '$.available')) = 'false'", user.id);
-    const details = offerDetails(row);
+    let details = offerDetails(row);
     const offered = user.role === 'contractor' && row.customer_id && row.customer_id !== user.id &&
       row.status === 'searching' && (row.dispatch_status ?? 'open') !== 'rejected' &&
       (row.dispatch_status === 'assigned'
@@ -259,6 +265,21 @@ export async function marketplace({ method, path, user, run, first, read, addres
         : ['open','pending_admin'].includes(row.dispatch_status ?? 'open') && available && matchesOffer(details, user));
     let status = row.status;
     let contractor = row.contractor_id;
+    if(body.action==='read-admin-update'){
+      if(!assigned&&!offered)error(404,'Booking unavailable.');
+      if(!assigned&&await first('SELECT 1 FROM declined_jobs WHERE booking_id = ? AND contractor_id = ?',id,user.id))error(404,'Booking unavailable.');
+      const update=details.adminUpdate;
+      if(typeof body.revisionId!=='string'||body.revisionId.length>64)error(400,'Choose the displayed job update.');
+      if(!update||update.id!==body.revisionId||['completed','cancelled'].includes(status))error(409,'This update changed. Refresh the job.');
+      if(details.adminUpdateReads?.[user.id]!==body.revisionId){
+        const result=await run(`UPDATE bookings SET details=JSON_SET(JSON_SET(details, '$.adminUpdateReads',
+          CASE WHEN JSON_TYPE(JSON_EXTRACT(details, '$.adminUpdateReads'))='OBJECT' THEN JSON_EXTRACT(details, '$.adminUpdateReads') ELSE JSON_OBJECT() END), ?, ?)
+          WHERE id=? AND JSON_UNQUOTE(JSON_EXTRACT(details, '$.adminUpdate.id'))=?`,
+          '$."adminUpdateReads".'+JSON.stringify(user.id),body.revisionId,id,body.revisionId);
+        if(!result.affectedRows)error(409,'This update changed. Refresh the job.');
+      }
+      return {readRevisionId:body.revisionId};
+    }
     if (body.action === 'read-updates') {
       if (!customer) error(404, 'Booking unavailable.');
       const stored = parse(row.details);
@@ -315,6 +336,7 @@ export async function marketplace({ method, path, user, run, first, read, addres
         }
         case 'cancel':
           if (!assigned || !['enRoute', 'arrived', 'working', 'submitted'].includes(status)) error(409, 'Cancellation is available after departure. Use Release job before departure.');
+          details=finishAdminUpdate(details,'rejected',true);
           details.assignmentHistory = [...(details.assignmentHistory ?? []), {
             contractorId: user.id, status, at: new Date().toISOString(),
             before: details.before ?? null, after: details.after ?? null,
@@ -330,6 +352,7 @@ export async function marketplace({ method, path, user, run, first, read, addres
           break;
         case 'release':
           if (!assigned || status !== 'accepted') error(409, 'Only accepted jobs can be released before departure.');
+          details=finishAdminUpdate(details,'rejected',true);
           status = 'searching';
           contractor = null;
           details.releasedBy = [...(details.releasedBy ?? []), user.id];
@@ -342,6 +365,7 @@ export async function marketplace({ method, path, user, run, first, read, addres
             status = body.status;
 
           } else if (customer && status === 'submitted' && body.status === 'completed') {
+            details=finishAdminUpdate(details,'withdrawn');
             status = 'completed';
           } else error(409, 'This booking cannot move to that status.');
           break;
@@ -400,7 +424,11 @@ export async function marketplace({ method, path, user, run, first, read, addres
     const reopened = ['release','cancel'].includes(body.action) && status === 'searching' && contractor == null;
     const nextDispatch = reopened ? (details.bookingType === 'long_term' ? 'pending_admin' : 'open') : row.dispatch_status;
     const resetDispatch = reopened ? `, dispatch_status = '${nextDispatch}', assigned_contractor_id = NULL, assigned_at = NULL` : '';
-    const result = await run(`UPDATE bookings SET details = ?, status = ?, contractor_id = ?, version = version + 1${resetDispatch}
+    // Read acknowledgements do not invalidate an admin's edit form. Preserve
+    // the latest per-contractor read markers if one arrived during this action.
+    const result = await run(`UPDATE bookings SET details = JSON_SET(?, '$.adminUpdateReads',
+      CASE WHEN JSON_TYPE(JSON_EXTRACT(details, '$.adminUpdateReads'))='OBJECT' THEN JSON_EXTRACT(details, '$.adminUpdateReads') ELSE JSON_OBJECT() END),
+      status = ?, contractor_id = ?, version = version + 1${resetDispatch}
       WHERE id = ? AND version = ?`, JSON.stringify(details), status, contractor, id, row.version);
     if (!result.affectedRows) error(409, 'The booking changed. Refresh and try again.');
     return booking({ ...row, contractor_id: contractor, dispatch_status: nextDispatch, id, status, version: row.version + 1, details }, user);

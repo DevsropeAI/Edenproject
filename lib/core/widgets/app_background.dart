@@ -83,12 +83,12 @@ class _Backdrop extends CustomPainter {
       (
         position(accent, wave * .035),
         EdenDarkColors.accent,
-        mainBackdrop != null ? .23 : (ribbon ? .16 : .06),
+        mainBackdrop != null ? .035 : (ribbon ? .045 : .015),
       ),
       (
         position(maroon, -wave * .035),
         EdenDarkColors.maroon,
-        mainBackdrop != null ? .31 : (ribbon ? .22 : .08),
+        mainBackdrop != null ? .06 : (ribbon ? .07 : .025),
       ),
     ]) {
       canvas.drawCircle(
@@ -135,7 +135,7 @@ class _Backdrop extends CustomPainter {
         line,
         Paint()
           ..color = EdenDarkColors.accent.withValues(
-            alpha: mainBackdrop == null ? .09 : .13,
+            alpha: mainBackdrop == null ? .035 : .025,
           )
           ..style = PaintingStyle.stroke
           ..strokeWidth = 2,

@@ -1,0 +1,76 @@
+Eden admin job editing and contractor review — 2 December 2026
+
+Implemented on the current branch. No push/commit, database migration, seed, account/grant change or deployed database connection was performed.
+
+Confirmed behavior
+- Admin Orders contains all one-time and long-term bookings, including accepted jobs. One-time requests is an unreviewed queue: Review / edit request offers Save job details and Approve review. Approve review atomically saves optional edits and removes the request from this queue, while retaining it in Orders for later editing. No edits are required to finish review. Later Orders edits do not return it to the queue. Existing one-time requests enter this queue until reviewed. Completed/cancelled requests allow review completion only, not detail edits. The existing Long-term requests menu remains the pending-assignment queue.
+- Admin review completion never gates contractor offers, assigns a contractor, or approves a contractor proposal. Accepted-job edits still await the contractor's decision even after the admin review queue is cleared.
+- One-time jobs remain public offers. Long-term jobs remain hidden until admin assigns a specific contractor. Assignment is still followed by contractor acceptance.
+- Admin can edit the existing request fields: contact name/phone snapshot, service date, purpose, project status, start timeframe, customer budget, instructions/comments, property name/address/type/size/instructions, driveway/yard/walkway measurements, property pin coordinates and reference/property photos.
+- Customer budget edits apply only to customer_budget requests, in integer CAD cents. Historical calculated totals, pricing tables and payment amounts cannot be edited through this feature. No final-price/payment workflow was introduced.
+- Unaccepted request edits apply immediately. For accepted jobs, edits become a proposal. Current job details remain in effect and progress/location sharing can continue while review is pending.
+- Contractor sees an unread dashboard banner, Available/Active tab indicator and highlighted job card for admin edits both before and after acceptance. Opening visible Job details clears the highlight only for that contractor; a later admin revision highlights again. Highlights do not expire on an arbitrary timer. An accepted-job approval notice remains until a decision. The review shows current versus proposed values, with approve, review later, or reject-and-leave actions. Rejection requires confirmation.
+- The booked service is read-only in the editor, and the backend rejects service-name/type changes. Budget, description, instructions, comments and other existing request details remain editable.
+- Approval applies the patch to the latest booking details without resetting status, chat, photos or progress.
+- Rejection applies the updated terms for the next contractor and removes the rejecting contractor: one-time jobs return to public offers, long-term jobs return to pending admin assignment. Departing contractor access and booking GPS location are removed; prior work/chat is archived using the existing assignment history pattern. Customer receives the existing reopened-booking progress notice.
+- Releasing/cancelling an assignment through existing controls also settles any pending proposal so the next offer uses the updated terms.
+- Completed/cancelled jobs stay read-only. If a job completes or admin cancels it while a proposal is pending, that proposal is withdrawn rather than silently applied.
+- Version checks, row locks and revision IDs reject stale admin edits, superseded approvals, duplicate decisions, other contractors and customer review attempts.
+
+Storage, configuration and endpoints
+No new tables/columns or migration. Proposal/review metadata is stored in existing bookings.details JSON as adminRevisionNumber, adminUpdate, per-contractor adminUpdateReads, adminOneTimeReview (reviewed flag and timestamp, admin-only), and a bounded adminUpdateHistory. Existing version and dispatch columns are reused.
+No new environment settings or provider keys.
+POST /api/admin/orders/:id/update — admin-authenticated, {version,patch}. No arbitrary status, ownership, assignment, routing or payment fields are accepted.
+POST /api/admin/orders/:id/complete-review — admin-authenticated, one-time requests only, {version,patch:{}}. Optional validated edits and review completion save in one transaction; duplicate completion is harmless. Does not alter job status, dispatch or assignment.
+POST /api/bookings/:id/admin-update — contractor-authenticated, owned accepted job only, {revisionId,decision:'approve'|'reject'}.
+POST /api/bookings/:id with action read-admin-update and revisionId acknowledges only the viewed revision for an eligible contractor. Read metadata is separate from approval; merely viewing does not approve a proposal, charge money, or change progress. A read does not invalidate admin edit versions, and lifecycle saves preserve concurrent read markers.
+Existing order lists are extended with editor/version data and OneTimeJobs is added to the existing admin dashboard response. Pending proposal contents are returned only to the assigned contractor and admin; customers keep seeing agreed details until approval. Unaccepted offers and other contractors never receive pending contact proposals/history.
+Current offer-address/pin visibility is intentionally preserved. Some older tests still asserted the earlier location-hiding policy despite the current repository already exposing offer addresses/pins; those assertions were aligned with existing behavior, without changing location access in production code.
+No phone numbers are added to notification text, logs or analytics.
+
+Manual test sequence (invented data)
+1. Restart backend and admin, hot-restart Flutter. Deploy all three together after review; no database migration is needed.
+2. Create one one-time and one long-term sample request. Admin > Orders shows both with a type label. Only one-time requests are public contractor offers. Long-term requests appear in the existing assignment queue.
+3. In One-time requests (or Orders > Request details) > Edit job details, edit an unaccepted request's purpose/budget/comments/property fields. Save. Check customer and eligible contractor views. The customer's saved property/account must not change.
+4. In Long-term requests, edit first if desired, then assign a contractor. Only that contractor sees the assigned offer and can accept it.
+5. After a contractor accepts either type, admin edits it from Orders. The form says Send changes for approval. Pending proposal should be shown in admin; current booking values stay unchanged.
+6. Wait for normal contractor polling (about 12 seconds), or use Refresh jobs. Keep the contractor on Jobs while admin saves. Check the unread banner, Available/Active tab icon and highlighted card before/after acceptance. Open Job details and return: the highlight is cleared for that contractor. Edit again: it reappears. If the details page is already visible, new changes are marked viewed when displayed. Review admin changes remains available for pending accepted-job proposals. Notifications must contain no contact phone.
+7. Open review on mobile and desktop. Compare Current and Proposed budget/description/property data. Choose Review later; no data or progress changes.
+8. Mark on the way/arrived or send a chat while proposal is pending. Then approve. New description/budget should appear, the indicator should disappear, and the latest status/chat/evidence must remain.
+9. Send another update and reject it. Check confirmation first; cancelling the confirmation keeps the job. Confirm rejection: contractor returns to All jobs and loses the assignment. One-time job is available to another contractor; long-term job is back in the admin assignment queue with the updated terms.
+10. Replace a pending proposal from admin while an older review is open. Approving the stale revision must fail clearly. Reopen latest update to review. Repeated approval must not apply twice.
+11. Check invalid phone/budget/coordinates/text length, attempts to change the booked service, and stale admin forms after job changes. Backend rejects invalid or stale submissions.
+11a. In One-time requests, approve a review without edits and another with edits. Both disappear from that queue and remain in Orders. Edit again in Orders; they stay out of the review queue. For an accepted job, approve admin review with edits and verify contractor approval is still required. Contractor offers remain available before admin review. Review a completed/cancelled request without changing its details.
+12. Historical calculated orders keep their total and payment behavior. Completed/cancelled jobs cannot be edited. No budget is charged or converted into a final price.
+
+Validation
+Backend and form-conversion tests: 129 passed; 1 existing database integration test skipped because no test database was configured. All database tests for this feature use transaction-aware in-memory mocks and invented data. Queue-review tests include atomic edits, no-edit approval, idempotency, role protection, stale versions, private metadata, retained Orders records and contractor proposal separation.
+Flutter regression tests: 75 passed; 1 existing browser-only test skipped on the VM. New tests cover banners/badges, approval, confirmation/rejection, error state and 360px/1200px review dialogs.
+Flutter analysis: no errors with --no-fatal-infos --no-fatal-warnings; unrelated existing warnings/style notices remain.
+Admin production build passed. Initial build-cache directory creation was denied by Windows; rerunning with approved cache access passed.
+No live browser/deployed smoke test, real database write or release web ZIP was performed/generated.
+
+Limits
+This is in-app notification via existing polling, not push/email/SMS. Unread highlights persist until Job details are viewed; accepted-job approval notices persist until the proposal is resolved. Budget edits are not final prices. Final-price negotiation/payments and editing finalized jobs remain outside this task. The remaining changes the user mentioned have not been started.
+
+Files changed/added
+admin/app/actions.js
+admin/app/booking-edit-fields.mjs
+admin/app/booking-editor.js
+admin/app/dashboard.js
+admin/app/globals.css
+backend/addresses.test.mjs
+backend/admin-booking-updates.mjs
+backend/admin-booking-updates.test.mjs
+backend/booking-update-data.mjs
+backend/marketplace.mjs
+backend/marketplace.test.mjs
+backend/project-request.test.mjs
+backend/server.mjs
+docs/admin-job-updates-20261202.txt
+lib/features/home/marketplace.dart
+lib/features/home/presentation/screens/admin_job_update.dart
+lib/features/home/presentation/screens/contractor_jobs_browser.dart
+lib/features/home/presentation/screens/marketplace_screens.dart
+scripts/booking-edit-fields.test.mjs
+test/admin_job_update_test.dart

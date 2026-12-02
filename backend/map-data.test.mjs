@@ -2,6 +2,13 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { mapData } from './map-data.mjs';
 
+test('admin contractor pin identifies the shared booking, recipient and destination',async()=>{
+  const worker={id:'self',name:'Example contractor',latitude:31,longitude:74,shared_at:Date.now(),shared_booking_id:42,shared_booking_status:'enRoute',shared_customer_name:'Example customer',shared_booking_details:{property:{address:'Example Street',pin:{latitude:32,longitude:75}}}};
+  const run=async sql=>sql.startsWith('SELECT * FROM bookings')?[]:[worker];
+  const admin=await mapData(run,{role:'admin'});assert.equal(admin.contractors[0].details.journey.bookingId,42);assert.equal(admin.contractors[0].details.journey.customerName,'Example customer');assert.equal(admin.contractors[0].details.journey.live,true);
+  const contractor=await mapData(run,{role:'contractor',id:'self'});assert.equal(contractor.markers[0].details.journey,undefined);
+});
+
 test('admin sees fresh GPS, stale GPS, work-city fallback and unlocated contractors without fabricated pins',async()=>{
   const workers=[
     {id:'live',name:'Live',latitude:31.5,longitude:74.3,shared_at:Date.now(),preferences:{available:true}},

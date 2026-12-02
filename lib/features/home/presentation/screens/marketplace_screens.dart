@@ -1,4 +1,5 @@
 import 'project_request_fields.dart';
+import 'admin_job_update.dart';
 import '../../../../core/widgets/desktop_workspace.dart';
 import 'booking_arrangement_picker.dart';
 import '../../../../core/network/api_client.dart';
@@ -1985,11 +1986,12 @@ class BookingDetailsScreen extends ConsumerWidget {
         ),
       ],
       children: [
-        MarketBanner(
+        if(contractor&&booking.hasPendingAdminUpdate)AdminJobUpdateNotice(booking:booking),
+        ContractorAdminUpdateReader(booking:booking,enabled:contractor,child:MarketBanner(
           booking.service.label,
           booking.property.fullAddress,
           Icons.assignment_outlined,
-        ),
+        )),
         MarketCard(
           children: [
             StatusChip(
@@ -2261,6 +2263,7 @@ class BookingDetailsScreen extends ConsumerWidget {
                 ContractorLocationSharing(
                   key: ValueKey(booking.id),
                   bookingId: booking.id,
+                  propertyPin: switch(booking.property.pin){final pin?=>LatLng(pin.latitude,pin.longitude),null=>null},
                 ),
               ],
             ),

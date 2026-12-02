@@ -10,7 +10,7 @@ abstract final class EdenTypography {
   static final _displayFont = GoogleFonts.bebasNeue().fontFamily;
   static final _bodyFont = GoogleFonts.oswald().fontFamily;
 
-  static TextTheme get textTheme => ThemeData.dark().textTheme.apply(
+  static TextTheme get textTheme => ThemeData.light().textTheme.apply(
     fontFamily: _bodyFont,
     fontFamilyFallback: const ['NotoNastaliqUrdu'],
   ).copyWith(

@@ -4,6 +4,20 @@ import { redirect } from 'next/navigation';
 import { cookies } from 'next/headers';
 import { sessionCookie, validSession } from '../admin-auth';
 import { adminRequest } from './admin-api';
+import {revalidatePath} from 'next/cache';
+
+export async function loadLiveJourneys(){
+  if(!validSession((await cookies()).get(sessionCookie)?.value))return {ok:false,message:'Admin sign-in required.'};
+  try{return {ok:true,data:await adminRequest('/live-journeys')};}
+  catch{return {ok:false,message:'Live journey alerts unavailable. Retrying…'};}
+}
+
+export async function loadContractorActivity(id){
+  if(!validSession((await cookies()).get(sessionCookie)?.value))return {ok:false,message:'Admin sign-in required.'};
+  if(typeof id!=='string'||! /^[a-f0-9]{64}$/.test(id))return {ok:false,message:'Invalid contractor.'};
+  try{return {ok:true,data:await adminRequest('/contractors/'+id+'/activity')};}
+  catch{return {ok:false,message:'Could not load contractor activity. Please retry.'};}
+}
 
 export async function updateStatus(section, search, formData) {
   if (!validSession((await cookies()).get(sessionCookie)?.value)) {
@@ -69,4 +83,15 @@ export async function dispatchJob(id, section, search, formData) {
     query.set('result','saved');
   }catch {query.set('result','error');}
   redirect('/?'+query);
+}
+
+export async function updateBookingRequest(id,version,patch,completeReview=false){
+  if(!validSession((await cookies()).get(sessionCookie)?.value))return {ok:false,message:'Admin sign-in required.'};
+  if(typeof id!=='string'||!/^\d+$/.test(id)||!Number.isSafeInteger(version))return {ok:false,message:'Refresh the job and try again.'};
+  try{
+    const result=await adminRequest('/orders/'+id+(completeReview?'/complete-review':'/update'),{method:'POST',body:JSON.stringify({version,patch})});
+    if(completeReview&&result.status!=='reviewed')return {ok:false,message:'Review was not confirmed. Refresh and try again.'};
+    revalidatePath('/');
+    return {ok:true,status:result.status,message:result.status==='reviewed'?'Review approved. This request is now in Orders.':result.status==='pending'?'Changes sent to the contractor for review. Existing details remain in effect.':result.status==='unchanged'?'No changes to save.':'Job details updated.'};
+  }catch(error){return {ok:false,message:error.message||'Could not save. Refresh the job and try again.'};}
 }

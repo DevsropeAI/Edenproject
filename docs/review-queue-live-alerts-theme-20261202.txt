@@ -1,0 +1,40 @@
+Eden — review queue correction, live alerts and colour theme, 2 December 2026
+
+One-time approval
+Approval is now an explicit button action (Approve review & move to Orders), independent of the browser's submitted-button metadata. It calls the authenticated complete-review endpoint, checks that the backend returns status reviewed, immediately replaces the queue card with confirmation only after success, invalidates the Next.js page and refreshes it. Errors keep the card visible. Save changes is a separate outlined action; it does not complete the admin review.
+The existing backend reviewed flag and queue filter remain in place. A new API regression test approves a request, fetches the dashboard twice, then edits it in Orders and fetches again: it stays out of OneTimeJobs and remains in Orders and contractor offers. The exact failure in the user's running session was not reproduced against a live database. Restart both services before retesting so matching frontend/backend versions run.
+
+Live journeys
+New admin-only GET /api/admin/live-journeys reads the existing latest GPS rows for fresh en-route assignments. No new location collection, tables or tracking permissions. The new admin-wide banner polls every 15 seconds and identifies the contractor, customer, booking and destination, with Follow on map. Stale GPS points older than 30 seconds are excluded. The existing admin map updates marker positions from fresh backend data; its Google Map instance is not reloaded by this alert poll. Movement requires new GPS coordinates; no movement or route is invented. This is an in-app banner, not browser push, SMS or email.
+
+Theme
+Shared Flutter tokens and the existing theme entry points now use white/light neutral surfaces, dark text and green primary/selected actions. Light typography defaults and button/navigation foreground contrast were updated. Background glows are much fainter. Existing token/class names remain so routes, providers and business logic do not change. Native and browser screens using these shared themes receive the palette. Map pin colours remain red/blue for legibility and type distinction. Admin uses the corresponding white, green and black palette, with highlighted editor headers, green approval buttons and outlined save buttons. This is a shared colour-theme change, not a new logo asset or a complete screen-by-screen layout redesign.
+
+Files in this follow-up
+admin/app/actions.js
+admin/app/booking-editor.js
+admin/app/dashboard.js
+admin/app/globals.css
+admin/app/review-queue-item.js (new)
+admin/app/live-journey-alerts.js (new)
+backend/server.mjs
+backend/admin-booking-updates.test.mjs
+backend/live-journeys.mjs (new)
+backend/live-journeys.test.mjs (new)
+lib/core/theme/app_colors.dart
+lib/core/theme/app_dark_theme.dart
+lib/core/theme/app_theme.dart
+lib/core/theme/app_typography.dart
+lib/core/widgets/app_background.dart
+lib/core/widgets/glass_controls.dart
+docs/review-queue-live-alerts-theme-20261202.txt (new)
+Earlier uncommitted features remain listed in the other 2 December reports.
+
+Manual test
+1. Restart backend and admin, hard-refresh admin, hot restart Flutter.
+2. One-time requests > Request details > Review / edit request. Optionally edit, then click the green Approve review & move to Orders button. Its card must disappear. Reload: it must still be absent. Confirm it remains editable in Orders and visible to contractors. The outlined Save changes button only saves, intentionally leaving the review queue entry.
+3. Contractor: accept an invented job, mark On the way, Share live location and keep the page visible. Admin: within 15 seconds, see the banner with contractor/customer/destination. Follow on map and change the device position or Chrome Sensors coordinates: pin moves on subsequent GPS updates. Stop sharing; alert disappears on the next poll. No claim of reliable web background GPS.
+4. Review login, registration, customer tabs/forms, contractor tabs/details, confirmation dialogs and admin at phone and desktop widths for the new light palette and readable text.
+
+Validation and limits
+Admin production build passed. Full Flutter regression suite: 75 passed, 1 existing browser-only test skipped. Backend/form suite: 136 passed, 1 existing database integration test skipped. Database tests use mocks and invented data. Flutter analysis found no errors; existing style notices remain. Real-browser/deployed approval and GPS checks require manual testing. No live database connection, migration, seed, accounts/privileges change, commit, push or deployment was performed. No environment changes required.

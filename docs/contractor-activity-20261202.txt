@@ -1,0 +1,50 @@
+Eden — contractor activity and mobile map updates, 2 December 2026
+
+Admin review queues
+Long-term requests keep the existing assignment-first workflow. One-time requests stay visible to contractors without admin approval. In One-time requests, open Request details > Review / edit request, optionally edit fields, then Approve review. This saves optional edits and clears the admin queue in one transaction. The booking remains in Orders and can be edited there later. For accepted bookings, admin edits still require contractor approval. Clearing the admin queue does not approve those edits on the contractor's behalf.
+
+Contractor activity
+Admin > Contractors > View jobs & live sharing opens an activity panel with current assignments, completed jobs and previous assignments recorded in existing assignmentHistory. It identifies the customer and destination for an en-route booking with a GPS update. A stale update is labelled paused. Completed or reassigned jobs are not labelled live. Updates every 15 seconds only while the panel is open. No historical routes are reconstructed; only the existing latest shared GPS point is used. History that was never stored cannot be recovered.
+The existing admin contractor map popup now identifies the booking, recipient and destination when a shared en-route booking exists. Map filters, marker styles, tiles and SDK remain unchanged.
+
+Contractor screen
+The live-sharing control shows a map after the server successfully receives a GPS update. It uses that confirmed position, not an additional GPS stream. On Flutter web, blue marks the contractor and red marks the destination. Native preview retains the existing single-position PropertyMap. Existing upload timing, stop control and browser visibility behavior remain unchanged.
+On phone-width Flutter web, the job dashboard now starts with a larger map. Tabs and horizontal job cards follow it; selecting a job still focuses its pin and expands the map, and selecting a pin still selects the card. Desktop keeps its existing side-by-side layout. This is a map-first responsive layout, not turn-by-turn navigation or a complete Uber-style draggable-sheet redesign. Native dashboard layout is unchanged.
+
+New endpoint
+GET /api/admin/contractors/:id/activity — admin authentication required; existing database tables only. No migration, seed, environment value, deployed connection or account/privilege change.
+
+Validation
+Backend/form tests: 133 passed, 1 existing database integration test skipped (no test database configured). Tests use invented data and mocked database access.
+Admin production build passed.
+Targeted Flutter contractor dashboard and admin-update tests: 29 passed, including phone-width pin/card/tab synchronization and selection expansion.
+Flutter analysis of changed screens: no errors; existing style warnings remain. No live/deployed GPS smoke test was performed.
+
+Files for this update
+admin/app/actions.js
+admin/app/contractor-activity.js (new)
+admin/app/dashboard.js
+admin/app/globals.css
+admin/app/marketplace-map.js
+backend/server.mjs
+backend/contractor-activity.mjs (new)
+backend/contractor-activity.test.mjs (new)
+backend/map-data.mjs
+backend/map-data.test.mjs
+lib/features/home/presentation/screens/booking_location.dart
+lib/features/home/presentation/screens/contractor_jobs_browser.dart
+lib/features/home/presentation/screens/marketplace_screens.dart
+docs/contractor-activity-20261202.txt (new)
+Earlier uncommitted admin editing/review work is listed separately in admin-job-updates-20261202.txt. Nothing was committed or pushed.
+
+Manual checks (restart backend and admin; hot restart Flutter)
+1. Review a one-time request with no changes and another with edits. Approve review removes each from One-time requests, retains it in Orders and leaves contractor offers available. Confirm later Orders edits still work.
+2. Admin > Contractors > View jobs & live sharing: check a contractor with no jobs, a completed job, an accepted job and a previous released assignment.
+3. In a separate contractor browser session, accept an invented booking, mark On the way, then Share live location and allow permission. The contractor preview appears after upload succeeds. Compare it with the customer's existing tracking view and admin activity.
+4. On the admin map, select the contractor pin or directory entry. Check booking number, customer, destination and last-shared time. Open the job in Orders.
+5. Simulate movement in Chrome DevTools > More tools > Sensors by changing location coordinates while the contractor screen stays visible. Confirm preview and customer/admin updates. No route line or driving directions are claimed.
+6. Stop sharing: customer and admin no longer show a live point for that booking. If the tab is hidden or updates fail, verify paused/last-shared text rather than treating old coordinates as live.
+7. At phone widths 360px and 480px, check map-first ordering, tabs, horizontal cards, marker/card selection, selected map expansion and View job details. Check desktop layout still has map and cards side by side.
+
+Deferred
+White/green logo and light theme redesign intentionally deferred as requested. Full native dashboard redesign and draggable ride-hailing sheet/turn-by-turn navigation are not part of the changes above. Real GPS and deployed smoke checks still require user testing.

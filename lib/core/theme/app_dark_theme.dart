@@ -8,9 +8,9 @@ abstract final class EdenDarkTheme {
   static final data = _build();
 
   static ThemeData _build() {
-    const colors = ColorScheme.dark(
+    const colors = ColorScheme.light(
       primary: EdenDarkColors.accent,
-      onPrimary: EdenDarkColors.text,
+      onPrimary: EdenDarkColors.onAccent,
       secondary: EdenDarkColors.accent,
       surface: EdenDarkColors.surface,
       onSurface: EdenDarkColors.text,
@@ -89,6 +89,7 @@ abstract final class EdenDarkTheme {
       ),
       snackBarTheme: SnackBarThemeData(
         backgroundColor: EdenDarkColors.surface,
+        actionTextColor: EdenDarkColors.accent,
         contentTextStyle: GoogleFonts.bebasNeue(color: EdenDarkColors.text),
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(
@@ -114,6 +115,7 @@ abstract final class EdenDarkTheme {
         ),
       ),
       navigationBarTheme: NavigationBarThemeData(
+        iconTheme: WidgetStateProperty.resolveWith((states)=>IconThemeData(color:states.contains(WidgetState.selected)?EdenDarkColors.onAccent:EdenDarkColors.text)),
         labelTextStyle: WidgetStatePropertyAll(
           GoogleFonts.bebasNeue(fontSize: 14, color: EdenDarkColors.text),
         ),

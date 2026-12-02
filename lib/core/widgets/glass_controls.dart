@@ -12,10 +12,12 @@ class GlassCard extends StatelessWidget {
     required this.child,
     this.blur = false,
     this.solid = false,
+    this.raised = false,
   });
   final Widget child;
   final bool blur;
   final bool solid;
+  final bool raised;
 
   @override
   Widget build(BuildContext context) {
@@ -30,7 +32,7 @@ class GlassCard extends StatelessWidget {
                 end: Alignment.bottomCenter,
                 colors: [EdenDarkColors.glassTop, EdenDarkColors.glassBottom],
               ),
-        border: Border.all(color: EdenDarkColors.strongGlass),
+        border: Border.all(color: raised ? EdenDarkColors.cardOutline : EdenDarkColors.strongGlass),
         borderRadius: radius,
       ),
       child: Padding(
@@ -39,7 +41,7 @@ class GlassCard extends StatelessWidget {
       ),
     );
     final material = Material(type: MaterialType.transparency, child: surface);
-    return ClipRRect(
+    final card = ClipRRect(
       borderRadius: radius,
       child: blur && !solid
           ? BackdropFilter(
@@ -48,6 +50,7 @@ class GlassCard extends StatelessWidget {
             )
           : material,
     );
+    return raised ? DecoratedBox(decoration:BoxDecoration(borderRadius:radius,boxShadow:const [BoxShadow(color:EdenDarkColors.cardShadow,blurRadius:18,offset:Offset(0,5))]),child:card) : card;
   }
 }
 
@@ -259,6 +262,7 @@ class _SlideToConfirmState extends State<SlideToConfirm> {
                           child: IconButton(
                             onPressed: enabled ? _confirm : null,
                             tooltip: widget.label,
+                            color: EdenDarkColors.onAccent,
                             icon: Icon(widget.icon),
                           ),
                         ),
@@ -414,7 +418,7 @@ class SuccessSeal extends StatelessWidget {
           color: EdenDarkColors.accent,
           size: EdenSpacing.control * 2,
         ),
-        Icon(Icons.check, color: EdenDarkColors.text, size: EdenSpacing.large),
+        Icon(Icons.check, color: EdenDarkColors.onAccent, size: EdenSpacing.large),
       ],
     ),
   );

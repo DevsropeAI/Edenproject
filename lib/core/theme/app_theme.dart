@@ -6,7 +6,7 @@ class AppTheme {
   static ThemeData get lightTheme {
     return ThemeData(
       useMaterial3: true,
-      brightness: Brightness.dark,
+      brightness: Brightness.light,
       
       // Apply Inter globally
       fontFamily: 'Inter',
@@ -18,10 +18,11 @@ class AppTheme {
         secondary: AppColors.secondary,
         surface: AppColors.surface,
         error: AppColors.error,
-        brightness: Brightness.dark,
+        brightness: Brightness.light,
       ),
       
       scaffoldBackgroundColor: AppColors.background,
+      snackBarTheme: const SnackBarThemeData(backgroundColor:AppColors.surface,contentTextStyle:TextStyle(color:AppColors.textPrimary),actionTextColor:AppColors.primary,behavior:SnackBarBehavior.floating),
       
       textTheme: TextTheme(
         displayLarge: GoogleFonts.bebasNeue(fontSize: 40, color: AppColors.textPrimary),
@@ -75,7 +76,7 @@ class AppTheme {
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
           backgroundColor: AppColors.primary,
-          foregroundColor: const Color(0xFF111111),
+          foregroundColor: Colors.white,
           minimumSize: const Size(double.infinity, 54),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),

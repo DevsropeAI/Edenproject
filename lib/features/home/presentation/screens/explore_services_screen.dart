@@ -54,16 +54,17 @@ class ExploreServicesScreen extends ConsumerWidget {
             builder: (context, constraints) {
               final columns = EdenDesktopLayout.enabled(context) ? (constraints.maxWidth / 280).floor().clamp(2,4) : constraints.maxWidth < 300 ? 1 : 2;
               final width =
-                  (constraints.maxWidth - EdenSpacing.gap * (columns - 1)) /
+                  (constraints.maxWidth - EdenSpacing.screen * (columns - 1)) /
                   columns;
               return Wrap(
-                spacing: EdenSpacing.gap,
-                runSpacing: EdenSpacing.gap,
+                spacing: EdenSpacing.screen,
+                runSpacing: EdenSpacing.screen,
                 children: [
                   for (final (service, icon, description) in services)
                     SizedBox(
                       width: width,
                       child: GlassCard(
+                        raised: true,
                         child: InkWell(
                           onTap: () =>
                               context.push('/properties', extra: service),

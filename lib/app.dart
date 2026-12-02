@@ -7,6 +7,7 @@ import 'features/auth/providers/auth_provider.dart';
 import 'features/auth/domain/auth_state.dart';
 import 'core/theme/app_theme.dart';
 import 'core/theme/app_dark_theme.dart';
+import 'core/theme/app_colors.dart';
 import 'core/router/app_router.dart';
 
 class EdenApp extends ConsumerWidget {
@@ -39,9 +40,11 @@ class EdenApp extends ConsumerWidget {
         if (updates.firstOrNull case final latest?) {
           _messenger.currentState?.showSnackBar(
             SnackBar(
-              content: Text(orderNoticeText(latest.notice.status)),
+              backgroundColor: AppColors.surface,
+              content: Text(orderNoticeText(latest.notice.status),style:const TextStyle(color:AppColors.textPrimary)),
               action: SnackBarAction(
                 label: 'View order',
+                textColor: AppColors.primary,
                 onPressed: () => ref
                     .read(appRouterProvider)
                     .push('/bookings/${latest.booking.id}'),

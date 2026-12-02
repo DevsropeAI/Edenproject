@@ -31,6 +31,7 @@ function DetailsCard({marker,onClose}) {
           {p.measurements&&<><InfoRow label="Driveway">{p.measurements.driveway}</InfoRow><InfoRow label="Walkway">{p.measurements.walkway}</InfoRow><InfoRow label="Front yard">{p.measurements.frontYard?'Yes':'No'}</InfoRow><InfoRow label="Backyard">{p.measurements.backyard?'Yes':'No'}</InfoRow></>}
         </>}
     </dl>
+    {worker&&d.journey&&<div className="map-detail__hint"><h4>{d.journey.live?'Live journey':'Journey · updates paused'}</h4><p>Booking #{d.journey.bookingId} · Shared with {d.journey.customerName}</p><p>Going to: {d.journey.destination}</p><a href={`/?section=Orders&search=${encodeURIComponent('Booking #'+d.journey.bookingId)}`}>View job in Orders</a></div>}
     {!worker&&<ProjectAnswers data={d}/>}
     {!worker&&p.photo&&<img className="map-detail__photo" src={`data:image/jpeg;base64,${p.photo}`} alt="Property"/>}
   </section>;

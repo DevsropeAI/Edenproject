@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
@@ -9,11 +11,17 @@ import 'package:latlong2/latlong.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../auth/providers/auth_provider.dart';
 import 'property_map.dart';
+import 'google_marketplace_canvas.dart';
 
 class ContractorLocationSharing extends ConsumerStatefulWidget {
-  const ContractorLocationSharing({super.key, required this.bookingId});
+  const ContractorLocationSharing({
+    super.key,
+    required this.bookingId,
+    this.propertyPin,
+  });
 
   final int bookingId;
+  final LatLng? propertyPin;
 
   @override
   ConsumerState<ContractorLocationSharing> createState() =>
@@ -33,6 +41,8 @@ class _ContractorLocationSharingState
   bool _paused = false;
   bool _hasSharedLocation = false;
   String? _notice;
+  LatLng? _sharedPosition;
+  DateTime? _sharedAt;
 
   String get _path => '/bookings/${widget.bookingId}/location';
 
@@ -119,6 +129,8 @@ class _ContractorLocationSharingState
       if (mounted && _sharing) {
         setState(() {
           _hasSharedLocation = true;
+          _sharedPosition = LatLng(position.latitude, position.longitude);
+          _sharedAt = DateTime.now();
           _notice = 'Sharing your location with the customer.';
         });
       }
@@ -163,6 +175,20 @@ class _ContractorLocationSharingState
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (_sharedPosition case final position?) ...[
+          Text(
+            _sharing && !_paused
+                ? 'Your shared location'
+                : 'Last shared location',
+          ),
+          const SizedBox(height: 8),
+          SharedJourneyMap(position: position, destination: widget.propertyPin),
+          const SizedBox(height: 8),
+          Text(kIsWeb ? 'Blue: your shared position · Red: service destination' : 'Map shows your last shared position.'),
+          if (_sharedAt case final time?)
+            Text('Last sent: ${TimeOfDay.fromDateTime(time).format(context)}'),
+          const SizedBox(height: 16),
+        ],
         OutlinedButton.icon(
           onPressed: _busy ? null : (_sharing ? _stop : _start),
           icon: const Icon(Icons.my_location),
@@ -179,6 +205,64 @@ class _ContractorLocationSharingState
                   : 'Keep this screen open to share your location.'),
         ),
       ],
+    );
+  }
+}
+
+/// Displays already-uploaded GPS. It does not start another location stream.
+class SharedJourneyMap extends StatefulWidget {
+  const SharedJourneyMap({super.key, required this.position, this.destination});
+  final LatLng position;
+  final LatLng? destination;
+  @override
+  State<SharedJourneyMap> createState() => _SharedJourneyMapState();
+}
+
+class _SharedJourneyMapState extends State<SharedJourneyMap> {
+  late final Future<Map<String, dynamic>> _config = rootBundle
+      .loadString('shared/map_markers.json')
+      .then((value) => Map<String, dynamic>.from(jsonDecode(value) as Map));
+  @override
+  Widget build(BuildContext context) {
+    if (!kIsWeb) return PropertyMap(initial: widget.position);
+    return SizedBox(
+      height: 300,
+      child: FutureBuilder<Map<String, dynamic>>(
+        future: _config,
+        builder: (context, snapshot) {
+          if (snapshot.hasError)
+            return const Center(
+              child: Text(
+                'Could not load the map. Location sharing can continue.',
+              ),
+            );
+          if (!snapshot.hasData)
+            return const Center(child: CircularProgressIndicator());
+          return GoogleMarketplaceCanvas(
+            config: snapshot.requireData,
+            initialLocation: (latitude: widget.position.latitude, longitude: widget.position.longitude),
+            onSelected: (_) {},
+            markers: [
+              {
+                'id': 'self',
+                'kind': 'contractor',
+                'title': 'Your shared position',
+                'online': true,
+                'latitude': widget.position.latitude,
+                'longitude': widget.position.longitude,
+              },
+              if (widget.destination case final destination?)
+                {
+                  'id': 'destination',
+                  'kind': 'active',
+                  'title': 'Service destination',
+                  'latitude': destination.latitude,
+                  'longitude': destination.longitude,
+                },
+            ],
+          );
+        },
+      ),
     );
   }
 }
