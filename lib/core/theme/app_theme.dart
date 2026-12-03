@@ -15,14 +15,17 @@ class AppTheme {
       colorScheme: ColorScheme.fromSeed(
         seedColor: AppColors.primary,
         primary: AppColors.primary,
-        secondary: AppColors.secondary,
+        onPrimary: AppColors.textPrimary,
+        secondary: AppColors.highlight,
+        onSecondary: AppColors.textPrimary,
         surface: AppColors.surface,
         error: AppColors.error,
         brightness: Brightness.light,
       ),
       
       scaffoldBackgroundColor: AppColors.background,
-      snackBarTheme: const SnackBarThemeData(backgroundColor:AppColors.surface,contentTextStyle:TextStyle(color:AppColors.textPrimary),actionTextColor:AppColors.primary,behavior:SnackBarBehavior.floating),
+      textButtonTheme: TextButtonThemeData(style:TextButton.styleFrom(foregroundColor:AppColors.primaryInk)),
+      snackBarTheme: const SnackBarThemeData(backgroundColor:AppColors.surface,contentTextStyle:TextStyle(color:AppColors.textPrimary),actionTextColor:AppColors.primaryInk,behavior:SnackBarBehavior.floating),
       
       textTheme: TextTheme(
         displayLarge: GoogleFonts.bebasNeue(fontSize: 40, color: AppColors.textPrimary),
@@ -76,7 +79,7 @@ class AppTheme {
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
           backgroundColor: AppColors.primary,
-          foregroundColor: Colors.white,
+          foregroundColor: AppColors.textPrimary,
           minimumSize: const Size(double.infinity, 54),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),

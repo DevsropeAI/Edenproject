@@ -44,7 +44,7 @@ class EdenApp extends ConsumerWidget {
               content: Text(orderNoticeText(latest.notice.status),style:const TextStyle(color:AppColors.textPrimary)),
               action: SnackBarAction(
                 label: 'View order',
-                textColor: AppColors.primary,
+                textColor: AppColors.primaryInk,
                 onPressed: () => ref
                     .read(appRouterProvider)
                     .push('/bookings/${latest.booking.id}'),

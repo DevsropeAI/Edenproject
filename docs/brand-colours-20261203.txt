@@ -1,0 +1,22 @@
+Eden colour update — 3 December 2026
+
+White/light-neutral surfaces remain dominant. Exact brand accents: bright green #81D73F (129,215,63) and EQUIPPO yellow #F5B715 (245,183,21).
+Green: filled primary actions, selected navigation, toggles and accents. Yellow: pending status dots, admin editor highlight and a small admin KPI accent. Dark text is used on bright fills. Links and View order use a darker green ink variant for readable contrast on white. Soft card outlines/shadows remain unchanged. Existing red/blue map markers retain their distinct semantic styles.
+
+Changed files:
+lib/core/theme/app_colors.dart
+lib/core/theme/app_dark_theme.dart
+lib/core/theme/app_theme.dart
+lib/core/widgets/desktop_workspace.dart
+lib/features/auth/presentation/screens/account_form_screen.dart
+lib/features/home/presentation/screens/marketplace_screens.dart
+lib/app.dart
+admin/app/globals.css
+test/brand_palette_test.dart
+docs/brand-colours-20261203.txt
+
+Validation: admin production build passed. Seventeen focused Flutter contrast/customer/desktop tests passed. Contrast checks cover green button labels, notification actions and yellow highlights. No backend, business logic, database, migrations, routes, maps or deployments were changed.
+
+Review: hot restart Flutter and restart/refresh admin. Check customer and contractor primary buttons, selected tabs/navigation, pending status chips, View order notification, and admin review controls at phone and desktop widths. White remains the main surface; yellow is intentionally sparse. No new logo asset was created.
+
+Follow-up: replaced the hard-coded forest-green MarketBanner gradient shared by customer, contractor and registration screens with the bright brand-green palette and dark heading/subtitle text. Login's white form card now uses the existing soft raised-card border/shadow. Registration/reset form cards opt into the same subtle separation through an optional MarketCard raised style. Other card styles and all auth/booking logic are unchanged. Eleven focused contrast/customer/services/registration tests passed after this follow-up.

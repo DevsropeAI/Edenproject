@@ -1,5 +1,6 @@
 import 'package:eden_frontend/core/widgets/desktop_workspace.dart';
 import 'package:eden_frontend/features/auth/domain/auth_state.dart';
+import 'package:eden_frontend/features/auth/data/models/user.dart';
 import 'package:eden_frontend/features/auth/providers/auth_provider.dart';
 import 'package:eden_frontend/features/home/marketplace.dart';
 import 'package:eden_frontend/features/home/presentation/screens/customer_home_screen.dart';
@@ -13,7 +14,7 @@ import 'package:google_fonts/google_fonts.dart';
 
 class BrowserAuth extends AuthNotifier {
   @override
-  AuthState build() => const AuthState.unauthenticated();
+  AuthState build() => const AuthState.authenticated(User(id:'example-customer',email:'customer@example.test',name:'Example Customer',role:'customer'));
 }
 
 class BrowserBookings extends Bookings {

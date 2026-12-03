@@ -1,0 +1,18 @@
+Public authentication layout correction — 3 December 2026
+
+Cause: MarketPage previously selected EdenDesktopWorkspace on wide browser windows regardless of authentication, defaulting to the customer role when no account existed. Router guards still protected destinations, but public registration/reset forms incorrectly inherited the sidebar.
+
+Fix: registration and reset forms opt out of the workspace layout with showWorkspace=false. The shared desktop wrapper additionally requires an authenticated account; otherwise it uses the standard page. Login already uses its own public scaffold. Existing authentication, redirects, routes and form submissions are unchanged.
+
+Files:
+lib/features/home/presentation/screens/marketplace_screens.dart
+lib/features/auth/presentation/screens/account_form_screen.dart
+test/public_auth_layout_test.dart (new)
+test/desktop_browser_pages_test.dart
+docs/public-auth-layout-20261203.txt (new)
+
+Regression coverage: public login, customer/contractor registration and password reset at phone/desktop widths must have no EdenDesktopWorkspace or Orders menu. A signed-out generic MarketPage must not inherit a sidebar either. The signed-in desktop regression fixture now correctly supplies an authenticated fictional account.
+
+Validation: both new public-form widget tests passed at 390px and 1440px. The Chrome-specific run did not finish loading and was interrupted; no Chrome pass is claimed. Manual wide-browser review remains necessary. Diff whitespace check passed.
+
+Manual review: hot restart Flutter. Log out, open both registration forms and password reset: no workspace/sidebar/account menu should appear. Sign in: normal role-specific desktop navigation should return. Confirm back-to-login navigation and phone layouts still work. No backend, database, migrations or deployed changes.

@@ -54,7 +54,6 @@ Future<void> signOut(BuildContext context, WidgetRef ref) async {
   }
 }
 
-const _green = Color(0xFF164D36);
 const _mint = Color(0xFFEAF5ED);
 final _money = NumberFormat.simpleCurrency(name: 'CAD');
 final _date = DateFormat('EEE, MMM d • h:mm a');
@@ -182,6 +181,7 @@ class MarketPage extends StatelessWidget {
     this.customerTab,
     this.showRibbon = false,
     this.darkNavigation,
+    this.showWorkspace = true,
   });
   final String title;
   final List<Widget> children;
@@ -192,6 +192,7 @@ class MarketPage extends StatelessWidget {
   final int? customerTab;
   final bool showRibbon;
   final Widget? darkNavigation;
+  final bool showWorkspace;
 
   Widget _darkPage(BuildContext context) => Theme(
     data: EdenDarkTheme.data,
@@ -259,19 +260,22 @@ class MarketPage extends StatelessWidget {
         )
       : _buildPage(context, dark);
 
-  Widget _buildPage(BuildContext context, bool useDark) => EdenDesktopLayout.enabled(context)
+  Widget _buildPage(BuildContext context, bool useDark) => showWorkspace && EdenDesktopLayout.enabled(context)
       ? Consumer(builder: (context,ref,_) {
           final account=ref.watch(authProvider).maybeWhen(authenticated:(user)=>user,orElse:()=>null);
-          final role=account?.role ?? (darkNavigation is ContractorNavigation ? 'contractor' : 'customer');
+          if(account==null)return _standardPage(context,useDark);
+          final role=account.role;
           String path='';
           try {path=GoRouterState.of(context).uri.path;} catch (_) { /* Standalone previews have no router. */ }
           final dashboard=['/customer-home','/contractor-home','/bookings','/explore-services','/properties'].contains(path);
-          return Theme(data:EdenDarkTheme.data,child:EdenDesktopWorkspace(title:title,role:role,name:account?.name??'',currentPath:path,
+          return Theme(data:EdenDarkTheme.data,child:EdenDesktopWorkspace(title:title,role:role,name:account.name,currentPath:path,
             maxWidth:dashboard?EdenDesktopLayout.contentWidth:EdenDesktopLayout.formWidth,
             actions:actions??const [],onBack:Navigator.of(context).canPop()?()=>context.pop():null,
             onNavigate:(route){if(route!=path)context.go(route);},children:children));
         })
-      : useDark
+      : _standardPage(context,useDark);
+
+  Widget _standardPage(BuildContext context,bool useDark) => useDark
       ? _darkPage(context)
       : Scaffold(
           backgroundColor: const Color(0xFFF6F8F5),
@@ -345,7 +349,7 @@ class MarketBanner extends StatelessWidget {
             MediaQuery.sizeOf(context).width < 420 ? 18 : 26,
           ),
           decoration: BoxDecoration(
-            gradient: const LinearGradient(colors: [_green, Color(0xFF317754)]),
+            gradient: const LinearGradient(colors: [EdenDarkColors.accent, EdenDarkColors.pressed]),
             borderRadius: BorderRadius.circular(24),
           ),
           child: Row(
@@ -358,17 +362,17 @@ class MarketBanner extends StatelessWidget {
                       title,
                       style: Theme.of(context).textTheme.headlineMedium
                           ?.copyWith(
-                            color: Colors.white,
+                            color: EdenDarkColors.onAccent,
                             fontWeight: FontWeight.bold,
                           ),
                     ),
                     const SizedBox(height: 8),
-                    Text(subtitle, style: const TextStyle(color: Colors.white)),
+                    Text(subtitle, style: const TextStyle(color: EdenDarkColors.onAccent)),
                   ],
                 ),
               ),
               const SizedBox(width: 16),
-              Icon(icon, color: const Color(0xFFC1E9CE), size: 42),
+              Icon(icon, color: EdenDarkColors.accentInk, size: 42),
             ],
           ),
         );
@@ -387,8 +391,9 @@ class MarketHeading extends StatelessWidget {
 }
 
 class MarketCard extends StatelessWidget {
-  const MarketCard({super.key, required this.children, this.solid = false});
+  const MarketCard({super.key, required this.children, this.solid = false,this.raised = false});
   final bool solid;
+  final bool raised;
   final List<Widget> children;
 
   @override
@@ -396,13 +401,16 @@ class MarketCard extends StatelessWidget {
       Theme.of(context).brightness == Brightness.dark
       ? GlassCard(
           solid: solid,
+          raised: raised,
           child: SizedBox(width: double.infinity, child: _contents()),
         )
       : Material(
           color: Colors.white,
+          elevation: raised ? 2 : 0,
+          shadowColor: EdenDarkColors.cardShadow,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(20),
-            side: const BorderSide(color: Color(0xFFDDE7DE)),
+            side: BorderSide(color: raised ? EdenDarkColors.cardOutline : EdenDarkColors.outline),
           ),
           clipBehavior: Clip.antiAlias,
           child: Container(

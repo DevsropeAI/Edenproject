@@ -11,7 +11,8 @@ abstract final class EdenDarkTheme {
     const colors = ColorScheme.light(
       primary: EdenDarkColors.accent,
       onPrimary: EdenDarkColors.onAccent,
-      secondary: EdenDarkColors.accent,
+      secondary: EdenDarkColors.highlight,
+      onSecondary: EdenDarkColors.text,
       surface: EdenDarkColors.surface,
       onSurface: EdenDarkColors.text,
       error: EdenDarkColors.error,
@@ -83,13 +84,14 @@ abstract final class EdenDarkTheme {
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
+          foregroundColor: EdenDarkColors.accentInk,
           minimumSize: const Size(48, EdenSpacing.target),
           textStyle: GoogleFonts.bebasNeue(fontSize: 16),
         ),
       ),
       snackBarTheme: SnackBarThemeData(
         backgroundColor: EdenDarkColors.surface,
-        actionTextColor: EdenDarkColors.accent,
+        actionTextColor: EdenDarkColors.accentInk,
         contentTextStyle: GoogleFonts.bebasNeue(color: EdenDarkColors.text),
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(

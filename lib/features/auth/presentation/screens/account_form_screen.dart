@@ -284,6 +284,7 @@ class _AccountFormScreenState extends ConsumerState<AccountFormScreen> {
                               const SizedBox(height: EdenSpacing.section),
                               GlassCard(
                                 solid: true,
+                                raised: true,
                                 child: Form(
                                   key: _form,
                                   child: Column(
@@ -449,6 +450,7 @@ class _AccountFormScreenState extends ConsumerState<AccountFormScreen> {
     };
     return MarketPage(
       title: 'Eden',
+      showWorkspace: false,
       dark: !_reset,
       showRibbon: !_reset,
       children: [
@@ -468,6 +470,7 @@ class _AccountFormScreenState extends ConsumerState<AccountFormScreen> {
                   key: _form,
                   child: MarketCard(
                     solid: true,
+                    raised: true,
                     children: [
                       if (!_login && !_reset)
                         _field(_name, 'Full name', Icons.person_outline),

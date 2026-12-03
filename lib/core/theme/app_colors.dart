@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 
 class AppColors {
-  static const Color primary = Color(0xFF287C19);
-  static const Color primaryDark = Color(0xFF1F6213);
+  static const Color primary = Color(0xFF81D73F);
+  static const Color primaryDark = Color(0xFF72C431);
+  static const Color primaryInk = Color(0xFF2B6418);
+  static const Color highlight = Color(0xFFF5B715);
   static const Color secondary = Color(0xFF536153);
   static const Color background = Color(0xFFF5F7F4);
   static const Color surface = Colors.white;
@@ -21,7 +23,9 @@ abstract final class EdenDarkColors {
   static const pressed = AppColors.primaryDark;
   static const maroon = Color(0xFFDDEBD6);
   static const text = AppColors.textPrimary;
-  static const onAccent = Colors.white;
+  static const onAccent = AppColors.textPrimary;
+  static const accentInk = AppColors.primaryInk;
+  static const highlight = AppColors.highlight;
   static const secondary = AppColors.textSecondary;
   static const disabled = Color(0xFF899486);
   static const glass = Color(0xFFF0F4EE);
@@ -31,8 +35,8 @@ abstract final class EdenDarkColors {
   static const outline = AppColors.border;
   static const cardOutline = Color(0xFFCEDDC8);
   static const cardShadow = Color(0x0C173510);
-  static const grain = Color(0x05287C19);
-  static const success = Color(0xFF287C19);
-  static const warning = Color(0xFFF5A524);
+  static const grain = Color(0x0581D73F);
+  static const success = AppColors.primaryInk;
+  static const warning = AppColors.highlight;
   static const error = AppColors.error;
 }

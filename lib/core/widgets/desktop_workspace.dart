@@ -183,14 +183,14 @@ class EdenDesktopWorkspace extends StatelessWidget {
                         borderRadius: BorderRadius.circular(EdenRadius.field),
                         child: ListTile(
                           selected: _selected(path),
-                          selectedColor: EdenDarkColors.accent,
+                          selectedColor: EdenDarkColors.accentInk,
                           minTileHeight: EdenSpacing.control,
                           leading: Icon(icon),
                           title: Text(
                             label,
                             style: text.bodyMedium?.copyWith(
                               color: _selected(path)
-                                  ? EdenDarkColors.accent
+                                  ? EdenDarkColors.accentInk
                                   : EdenDarkColors.text,
                             ),
                           ),
