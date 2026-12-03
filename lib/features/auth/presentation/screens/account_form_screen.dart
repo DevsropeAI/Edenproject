@@ -218,7 +218,7 @@ class _AccountFormScreenState extends ConsumerState<AccountFormScreen> {
   );
 
   Widget _buildLogin(bool restoring) => Theme(
-    data: EdenDarkTheme.data,
+    data: EdenDarkTheme.forContext(context),
     child: Scaffold(
       body: AppBackground(
         showRibbon: true,
@@ -267,13 +267,13 @@ class _AccountFormScreenState extends ConsumerState<AccountFormScreen> {
                                   blur: true,
                                   child: Icon(
                                     Icons.home_work_outlined,
-                                    semanticLabel: 'Eden',
+                                    semanticLabel: 'Quality Copilot',
                                   ),
                                 ),
                               ),
                               const SizedBox(height: EdenSpacing.section),
                               Text(
-                                'Welcome to Eden',
+                                'Welcome to Quality Copilot',
                                 style: theme.textTheme.headlineLarge,
                               ),
                               const SizedBox(height: EdenSpacing.sm),
@@ -436,7 +436,7 @@ class _AccountFormScreenState extends ConsumerState<AccountFormScreen> {
     final catalog = _contractor ? ref.watch(serviceDetailsProvider) : null;
     final accountOptions = _contractor ? ref.watch(accountOptionsProvider) : null;
     final title = switch (widget.mode) {
-      AuthMode.login => 'Welcome to Eden',
+      AuthMode.login => 'Welcome to Quality Copilot',
       AuthMode.customer => 'Create a customer account',
       AuthMode.contractor => 'Create a contractor account',
       AuthMode.reset => 'Reset your password',
@@ -449,7 +449,7 @@ class _AccountFormScreenState extends ConsumerState<AccountFormScreen> {
       AuthMode.reset => 'Enter the email address associated with your account.',
     };
     return MarketPage(
-      title: 'Eden',
+      title: 'Quality Copilot',
       showWorkspace: false,
       dark: !_reset,
       showRibbon: !_reset,

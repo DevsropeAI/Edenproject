@@ -29,6 +29,6 @@ export default async function Page({ searchParams }) {
     />;
   } catch (error) {
     console.error(error);
-    return <main><h1>Eden Admin</h1><p>Could not load Eden. Check the API connection and server configuration.</p></main>;
+    return <main><h1>Quality Copilot Admin</h1><p>Could not load Quality Copilot. Check the API connection and server configuration.</p></main>;
   }
 }

@@ -58,11 +58,11 @@ const server = createApi({
   adminKey: process.env.EDEN_ADMIN_KEY,
   phoneVerification: createPhoneVerification(process.env),
   sendPasswordReset: mail ? (email, code) => mail.sendMail({
-    from: EDEN_EMAIL_FROM, to: email, subject: 'Reset your Eden password',
-    text: 'Enter this code in Eden to choose a new password. The code expires in 20 minutes.\n\n' + code,
+    from: EDEN_EMAIL_FROM, to: email, subject: 'Reset your Quality Copilot password',
+    text: 'Enter this code in Quality Copilot to choose a new password. The code expires in 20 minutes.\n\n' + code,
   }) : undefined,
 }).listen(port, process.env.HOST ?? '0.0.0.0', () => {
-  console.log('Eden API listening on port ' + port);
+  console.log('Quality Copilot API listening on port ' + port);
 });
 if(walking){
   let busy=false;

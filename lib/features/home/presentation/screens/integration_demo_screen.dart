@@ -31,7 +31,7 @@ class IntegrationDemoScreen extends StatelessWidget {
       'Notifications',
       'Preview an alert for a booking status change.',
       'Show sample notification',
-      'Eden · Your contractor is on the way.',
+      'Quality Copilot · Your contractor is on the way.',
       Icons.notifications_outlined,
     ),
     (
@@ -52,7 +52,7 @@ class IntegrationDemoScreen extends StatelessWidget {
       'Automatic snow removal',
       'Preview a 3-inch snowfall against a 2-inch service threshold.',
       'Simulate snowfall',
-      'Threshold reached. Eden would propose snow removal for Maple House.',
+      'Threshold reached. Quality Copilot would propose snow removal for Maple House.',
       Icons.ac_unit,
     ),
   ];

@@ -300,6 +300,14 @@ void main() {
         await tester.tap(find.text('Completed (1)'));
         await tester.pumpAndSettle();
         expect(find.text('Map jobs: 4'), findsOneWidget);
+        final handle = find.byKey(const Key('job-sheet-handle'));
+        final map = find.byKey(const Key('contractor-jobs-map'));
+        await tester.ensureVisible(handle);
+        final initialHeight = tester.getSize(map).height;
+        await tester.drag(handle, const Offset(0, -110));
+        await tester.pumpAndSettle();
+        expect(tester.getSize(map).height, lessThan(initialHeight));
+        expect(find.text('Map jobs: 4'), findsOneWidget);
         expect(tester.takeException(), isNull);
       },
     );

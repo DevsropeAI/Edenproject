@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 class AppConfig {
-  static const String appName = 'Eden';
+  static const String appName = 'Quality Copilot';
   static const _configuredUrl = String.fromEnvironment('EDEN_API_URL');
 
   static String get apiBaseUrl => _configuredUrl.isNotEmpty

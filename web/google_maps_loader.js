@@ -1,7 +1,7 @@
-// Loaded on demand by the property map, leaving the rest of Eden usable on failure.
+// Loaded on demand by the property map, leaving the rest of Quality Copilot usable on failure.
 (() => {
   let pending;
-  const log=(level,event,details={})=>console[level](`[Eden Maps][web][diagnostics-v1] ${event}`,details);
+  const log=(level,event,details={})=>console[level](`[Quality Copilot Maps][web][diagnostics-v1] ${event}`,details);
   log('info','loader-ready');
   const previousAuthFailure=window.gm_authFailure;
   window.gm_authFailure=()=>{

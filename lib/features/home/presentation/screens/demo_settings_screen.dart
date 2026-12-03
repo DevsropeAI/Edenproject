@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/network/api_client.dart';
+import '../../../../core/widgets/desktop_workspace.dart';
 import '../../../auth/data/repositories/auth_repository.dart';
 import '../../../auth/domain/auth_state.dart';
 import '../../../auth/providers/auth_provider.dart';
@@ -177,6 +178,7 @@ class _DemoSettingsScreenState extends ConsumerState<DemoSettingsScreen> {
         }, section.icon),
         MarketCard(
           solid: section == SettingsSection.support,
+          raised: !EdenDesktopLayout.enabled(context),
           children: switch (section) {
             SettingsSection.preferences => [
               SwitchListTile(
@@ -189,10 +191,10 @@ class _DemoSettingsScreenState extends ConsumerState<DemoSettingsScreen> {
                 const Divider(),
                 const MarketHeading('Order updates'),
                 if (notices.isEmpty)
-                  const Text(
-                    'Booking progress updates, including acceptance, arrival, completion and reopening, will appear here.',
-                  ),
-                for (final entry in notices)
+                  const Text('Booking updates will appear here.'),
+                for (final (index, entry) in notices.indexed) ...[
+                  if (index > 0 && !EdenDesktopLayout.enabled(context))
+                    const Divider(height: 1),
                   ListTile(
                     contentPadding: EdgeInsets.zero,
                     leading: const Icon(Icons.notifications_outlined),
@@ -205,6 +207,7 @@ class _DemoSettingsScreenState extends ConsumerState<DemoSettingsScreen> {
                     trailing: const Icon(Icons.chevron_right),
                     onTap: () => context.push('/bookings/${entry.booking.id}'),
                   ),
+                ],
               ],
             ],
             SettingsSection.verification => [

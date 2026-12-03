@@ -148,7 +148,7 @@ class EdenDesktopWorkspace extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('EDEN', style: text.headlineMedium),
+                        Text('QUALITY COPILOT', style: text.headlineMedium),
                         Text(
                           contractor ? 'For contractors' : 'For your home',
                           style: text.bodySmall,

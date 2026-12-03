@@ -16,7 +16,7 @@ class OnboardingScreen extends StatelessWidget {
             children: [
               const SizedBox(height: 40),
               Text(
-                'Welcome to Eden',
+                'Welcome to Quality Copilot',
                 style: Theme.of(context).textTheme.headlineMedium?.copyWith(
                       fontWeight: FontWeight.bold,
                       color: AppColors.textPrimary,

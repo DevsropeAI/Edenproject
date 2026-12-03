@@ -4,6 +4,7 @@ import 'dart:ui' show PointMode;
 import 'package:flutter/material.dart';
 
 import '../theme/app_colors.dart';
+import 'desktop_workspace.dart';
 
 enum MainBackdrop { home, orders, support, profile }
 
@@ -32,7 +33,8 @@ class _AppBackgroundState extends State<AppBackground>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (MediaQuery.disableAnimationsOf(context)) {
+    if (!EdenDesktopLayout.enabled(context) ||
+        MediaQuery.disableAnimationsOf(context)) {
       _drift.stop();
     } else if (!_drift.isAnimating) {
       _drift.repeat();
@@ -46,17 +48,23 @@ class _AppBackgroundState extends State<AppBackground>
   }
 
   @override
-  Widget build(BuildContext context) => Stack(
-    fit: StackFit.expand,
-    children: [
-      RepaintBoundary(
-        child: CustomPaint(
-          painter: _Backdrop(_drift, widget.showRibbon, widget.mainBackdrop),
-        ),
-      ),
-      widget.child,
-    ],
-  );
+  Widget build(BuildContext context) => !EdenDesktopLayout.enabled(context)
+      ? ColoredBox(color: const Color(0xFFF6F8F5), child: widget.child)
+      : Stack(
+          fit: StackFit.expand,
+          children: [
+            RepaintBoundary(
+              child: CustomPaint(
+                painter: _Backdrop(
+                  _drift,
+                  widget.showRibbon,
+                  widget.mainBackdrop,
+                ),
+              ),
+            ),
+            widget.child,
+          ],
+        );
 }
 
 class _Backdrop extends CustomPainter {

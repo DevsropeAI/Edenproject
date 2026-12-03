@@ -17,7 +17,7 @@ class BookingArrangementPicker extends StatelessWidget {
         ChoiceChip(label: const Text('Long-term / recurring'), selected: value == 'long_term', onSelected: (_) => onChanged('long_term')),
       ]),
       const SizedBox(height: EdenSpacing.gap),
-      Text(value == 'long_term' ? 'Eden will assign a contractor to your request. A repeat schedule is arranged separately.' : 'Your request is offered to all available contractors.'),
+      Text(value == 'long_term' ? 'Quality Copilot will assign a contractor to your request. A repeat schedule is arranged separately.' : 'Your request is offered to all available contractors.'),
     ],
   );
 }

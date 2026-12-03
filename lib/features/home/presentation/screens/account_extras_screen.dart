@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../preferences.dart';
+import '../../../../core/theme/app_colors.dart';
+import '../../../../core/widgets/desktop_workspace.dart';
 import '../../marketplace.dart';
 import 'marketplace_screens.dart';
 import 'payments_screen.dart';
@@ -140,7 +142,14 @@ class AccountExtrasScreen extends ConsumerWidget {
                 MarketHeading(booking.service.label),
                 Text('${booking.property.name} · Booking #${booking.id}'),
                 if (section == AccountSection.reviews) ...[
-                  Text('${booking.rating}/5 stars'),
+                  if (EdenDesktopLayout.enabled(context))
+                    Text('${booking.rating}/5 stars')
+                  else
+                    Row(children: [
+                      const Icon(Icons.star_rounded, color: EdenDarkColors.highlight),
+                      const SizedBox(width: 8),
+                      Flexible(child: Text('${booking.rating}/5 stars')),
+                    ]),
                   if (booking.review.isNotEmpty) Text(booking.review),
                 ],
                 if (section == AccountSection.recurring)

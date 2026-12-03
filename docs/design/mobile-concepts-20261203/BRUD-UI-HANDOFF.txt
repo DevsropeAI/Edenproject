@@ -1,0 +1,61 @@
+QUALITY COPILOT — MOBILE UI HANDOFF
+3 December 2026
+
+These are visual proposals for client discussion, not screenshots of implemented screens. All names, dates, addresses, budgets and chat content in the images are illustrative. The request form is an excerpt of the full form. The generated colours/icons/text are reference material; implement the precise design tokens below and retain the existing approved brand assets. No application code was changed to produce these boards.
+
+CLIENT IMAGES
+quality-copilot-customer-mobile.png — Home, Explore services, Request a service, My orders, Track your contractor, Messages.
+quality-copilot-contractor-mobile.png — Available jobs, Job details, Active job, Complete the work, Job updated, Profile & work area.
+
+COPYABLE IMPLEMENTATION BRIEF FOR BRUD
+Redesign the MOBILE UI of the existing Quality Copilot Flutter application using the two supplied concept boards. Inspect and reuse current widgets, screens, routing and providers. Keep the approved wide-browser CRM layout unchanged. Do not rebuild features, alter API contracts, change database/schema, replace Google Maps, change payment or assignment logic, or introduce new backend features to match decorative details in the images. Work one screen at a time and report files changed, validation and any mismatch with the existing feature set after each screen.
+
+1. DESIGN SYSTEM FIRST
+- Keep white as the dominant card/form surface; use light-neutral #F6F8F5 around cards and dark #151B16 body text.
+- Exact primary green: #81D73F. Exact secondary yellow: #F5B715. Use dark text on both bright fills. Use a darker green ink for readable text links on white; do not set all text to bright green.
+- Replace condensed all-caps headings and body fonts with Inter. Use sentence case. Suggested mobile sizes: page heading 24–28, section heading 18–20, body 14–16, secondary labels 12–13. Support text scaling.
+- Put tokens in the existing theme files; reuse existing shared components. Preserve current internal identifiers and integration settings.
+- Use 16px screen gutters; 8/12/16/24 spacing rhythm; about 16px card radius and 12–14px input radius. Use consistent 48px minimum touch targets.
+- Pale 1px borders and very faint shadows should distinguish cards from the background. Avoid thick dark outlines, excessive blur, heavy shadows and large saturated banners.
+- Green identifies the main action or selection. Yellow highlights pending/new/updated information and occasional secondary actions. Use neutral outlines for most secondary controls. Destructive actions stay clearly labelled and retain existing confirmations.
+- Use the existing approved home/brand icon consistently; generated mockup glyphs are not replacement logo files. Use one coherent line-icon family throughout.
+- Apply typography changes locally to mobile first so desktop CRM typography/layout does not change unintentionally.
+
+2. CUSTOMER MOBILE SCREENS
+Home: compact greeting/header, a compact active-order summary, clear tracking action and Explore services access. Avoid oversized hero banners or duplicating the whole service catalogue. Keep the separate Explore services route and existing bottom navigation.
+Explore services: compact two-column service tiles with one icon, name and short description. Services come from the current dynamic catalogue; do not hard-code only the six illustrative examples. Preserve loading/error/empty states. A search field in the image is a design suggestion: reuse existing search if available, otherwise request agreement before adding new functionality.
+Request a service: restyle the existing full form in logical groups. Keep EVERY existing required field and validation, including contact details, project type/purpose/services/status/start timeframe, property/location, instructions, photos, budget and booking type. The image shows only an excerpt; omitted fields must not be deleted. Keep date-only booking, customer-entered budget, existing payment timing and one-time/long-term rules. Do not restore automatic price/quote fields in customer-budget mode.
+My orders: compact New / In progress / Completed / Past controls, visible unread indicators, consistent booking cards with status and View details. Keep existing tab partitions, unread acknowledgement and navigation.
+Track contractor: larger map, compact contractor card, readable sharing status/last update, progress summary and Messages action. Reuse the existing GPS/map implementation and freshness logic. Keep every real timeline milestone accessible, even if a compact overview summarises several stages. Do not invent ETAs, route lines, turn-by-turn navigation or background tracking.
+Messages: tidy bubbles, sensible width limits, attachment thumbnails and a keyboard-safe composer. Keep existing text/image chat and unread logic. Do not introduce delivery/read receipts merely because many chat apps have them.
+
+3. CONTRACTOR MOBILE SCREENS
+Available jobs: map-first layout with blue self-location circle and red job pins. Use a rounded white bottom-sheet-style job browser, tab controls and compact horizontal job cards. Preserve Available / Active / Completed / Cancelled access even where the mockup omits one tab. Selecting a card focuses its marker; selecting a marker selects/scrolls its card. The selected card stays visible. Consider a draggable sheet only if it can be added as local UI state without changing map or data behavior.
+Job details: show the existing budget, date, permitted location/property information, purpose and project facts in compact readable groups. Keep all existing details accessible through scrolling. Reuse slide-to-accept and decline confirmation. Verification and ownership checks must remain. Do not expose contact snapshots/photos/comments to an unaccepted contractor beyond the current API privacy policy.
+Active job: show the assigned job, permitted customer contact actions, destination and already-shared GPS. Make sharing state, last update, Stop sharing and the next job-stage action clear. Preserve Keep this screen open / paused warnings and all existing lifecycle transitions. Do not start location recording merely because a redesigned screen opened.
+Completion/photos: present evidence upload tiles clearly. Preserve the actual before-photo-at-start and after-photo-at-completion workflow and all prerequisites. The combined before/after mockup is an overview, not permission to defer the before photo until the end. Keep customer approval/rework behavior unchanged.
+Admin-updated job: yellow notice and current-versus-proposed comparison; green Approve changes, neutral Reject changes, Review later. Existing agreed details remain in effect until a decision. Retain rejection confirmation, role checks, revision protection and existing reassignment behavior.
+Profile/work area: compact grouped rows and readable verification state. Keep saved work pin editing, all service choices, availability, support and logout. Retain other existing account features not shown in the limited concept board. Do not replace the existing work pin with a free-text-only location.
+
+4. IMPLEMENTATION ORDER
+A. Audit mobile widgets and establish typography, cards, fields, buttons, navigation and status tokens.
+B. Implement customer Home and Orders; review on 360px/390px/480px widths.
+C. Implement Explore services and the full request form.
+D. Implement contractor map/job browser, then job details and active tracking.
+E. Implement chat, evidence uploads, update-review UI and profile rows.
+F. Apply the same shared patterns to remaining mobile pages, including auth, properties, support, reviews and notifications. These pages are not all shown in the two boards; retain their existing features.
+After each screen, have the user review before moving to the next. Do not run migrations or deploy as part of this visual redesign.
+
+5. ACCEPTANCE / REGRESSION CHECKS
+- Test 360/390/480 logical pixels, large text, keyboard open, scroll and SafeArea on every redesigned screen.
+- Bottom navigation and sticky actions must not cover fields, messages, cards or Google map attribution/controls. Map gestures and sheet gestures must not block each other.
+- Keep routing, APIs, Riverpod state, role switching, auth redirects, privacy, budgets, assignment, accept/decline/release/cancel, chat unread indicators, job-update badges, photo evidence and tracking behavior working as before.
+- Keep one-time jobs globally available under current rules; long-term jobs retain admin assignment. Do not restore former city/service restrictions or small/large routing.
+- Use real state and counts, never the mockup's invented data. Preserve loading, empty, error, disabled, stale GPS and permission-denied states.
+- Run relevant Flutter analysis/widget tests. Native device and mobile-browser checks are separate; do not assume browser foreground GPS implies background tracking.
+- Check desktop CRM at its existing breakpoint after shared-widget edits; the desktop design is explicitly outside this mobile redesign.
+
+GENERATION INFORMATION
+The concept boards were generated with the built-in image tool. The contractor board received one visual correction to match the customer board's house glyph. These references do not constitute a new logo asset, map integration or implemented functionality.
+
+Prompt brief used: produce two separate premium mobile UI concept boards for Quality Copilot, six fictional screens each in a 3-by-2 arrangement; white/light-grey surfaces, Inter sentence-case type, dark text, exact green #81D73F and sparse yellow #F5B715; pale borders, faint shadows, no dark-green panels or condensed uppercase font. Customer board covers home/catalogue/request/order status/tracking/chat; contractor board covers map-first offers/job details/live sharing/photos/admin-change review/profile. Show existing workflows only, no invented automatic prices, route/ETA promises, background GPS or payment claims. Label the images as design concepts with illustrative data.

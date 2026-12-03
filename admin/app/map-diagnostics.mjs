@@ -23,7 +23,7 @@ export function mapDiagnostic(level,event,details={}) {
     else if(typeof value==='number'||typeof value==='boolean')safe[key]=value;
   }
   const method=['info','warn','error'].includes(level)?level:'info';
-  console[method](`[Eden Maps][admin][diagnostics-v1] ${event}`,safe);
+  console[method](`[Quality Copilot Maps][admin][diagnostics-v1] ${event}`,safe);
 }
 
 export function watchMapBrowserFailures(onFailure) {

@@ -33,7 +33,7 @@ export async function seedServices(db) {
     for (const [id, title, category, cents] of serviceSeeds) {
       await insert('services', `INSERT IGNORE INTO services
         (id,title,price_cents,active,service_category,short_description,estimated_duration_minutes,minimum_price_cents,currency)
-        VALUES (?,?,?,1,?,?,60,?,'CAD')`, [id,title,cents,category,'Placeholder pricing — contact Eden for confirmed rates.',cents]);
+        VALUES (?,?,?,1,?,?,60,?,'CAD')`, [id,title,cents,category,'Placeholder pricing — contact Quality Copilot for confirmed rates.',cents]);
       await insert('addOns', 'INSERT IGNORE INTO add_ons (id,service_id,name,price_cents,active) VALUES (?,?,?,?,1)',
         [id + '-extra',id,'Extra service time (placeholder)',1000]);
       for (const [dimension, choice, price] of [

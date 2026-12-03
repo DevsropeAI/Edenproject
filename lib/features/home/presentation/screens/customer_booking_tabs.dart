@@ -124,6 +124,30 @@ class _CustomerBookingTabsState extends State<CustomerBookingTabs> {
                       }} (${customerTabBookings(widget.bookings, tab).length})',
                     ),
                     selected: _tab == tab,
+                    selectedColor: EdenDesktopLayout.enabled(context)
+                        ? null
+                        : const Color(0xFF81D73F),
+                    backgroundColor: EdenDesktopLayout.enabled(context)
+                        ? null
+                        : Colors.white,
+                    showCheckmark: EdenDesktopLayout.enabled(context)
+                        ? null
+                        : false,
+                    shape: EdenDesktopLayout.enabled(context)
+                        ? null
+                        : RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                    side: EdenDesktopLayout.enabled(context)
+                        ? null
+                        : BorderSide(
+                            color: _tab == tab
+                                ? const Color(0xFF81D73F)
+                                : const Color(0xFFE1E7DE),
+                          ),
+                    materialTapTargetSize: EdenDesktopLayout.enabled(context)
+                        ? null
+                        : MaterialTapTargetSize.padded,
                     avatar:
                         customerTabBookings(
                           widget.bookings,
@@ -222,7 +246,26 @@ class _CustomerBookingTabsState extends State<CustomerBookingTabs> {
               ],
             ),
             const SizedBox(height: EdenSpacing.sm),
-            Text(booking.property.fullAddress),
+            if (EdenDesktopLayout.enabled(context))
+              Text(booking.property.fullAddress)
+            else
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Icon(
+                    Icons.location_on_outlined,
+                    size: 18,
+                    color: Color(0xFF687568),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      booking.property.fullAddress,
+                      style: text.bodyMedium,
+                    ),
+                  ),
+                ],
+              ),
             const SizedBox(height: EdenSpacing.sm),
             Text(
               '${bookingDateLabel(booking)} · ${booking.isBudgetRequest || booking.total == null ? booking.amountLabel : '${money.format(booking.total)} CAD'}',

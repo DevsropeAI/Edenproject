@@ -78,6 +78,7 @@ class CustomerDesktopOverview extends StatelessWidget {
                     ),
                     const SizedBox(height: EdenSpacing.sm),
                     OutlinedButton.icon(
+                      style:OutlinedButton.styleFrom(backgroundColor:EdenDarkColors.highlight,foregroundColor:EdenDarkColors.text,side:const BorderSide(color:EdenDarkColors.highlight)),
                       onPressed: onProperties,
                       icon: const Icon(Icons.home_work_outlined),
                       label: const Text('Manage properties'),
@@ -99,7 +100,7 @@ class CustomerDesktopOverview extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(icon, color: EdenDarkColors.accent),
+                    Icon(icon, color: label=='Unread updates' ? EdenDarkColors.highlight : EdenDarkColors.accentInk),
                     const SizedBox(height: EdenSpacing.screen),
                     Text('$count', style: text.headlineLarge),
                     const SizedBox(height: EdenSpacing.xs),

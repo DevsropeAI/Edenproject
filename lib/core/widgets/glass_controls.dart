@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
+import 'desktop_workspace.dart';
 
 class GlassCard extends StatelessWidget {
   const GlassCard({
@@ -21,36 +22,65 @@ class GlassCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final radius = BorderRadius.circular(EdenRadius.card);
+    final mobile = !EdenDesktopLayout.enabled(context);
+    final radius = BorderRadius.circular(mobile ? 16 : EdenRadius.card);
     final surface = Ink(
       decoration: BoxDecoration(
-        color: solid ? EdenDarkColors.surface : null,
-        gradient: solid
+        color: mobile || solid ? EdenDarkColors.surface : null,
+        gradient: mobile || solid
             ? null
             : const LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
                 colors: [EdenDarkColors.glassTop, EdenDarkColors.glassBottom],
               ),
-        border: Border.all(color: raised ? EdenDarkColors.cardOutline : EdenDarkColors.strongGlass),
+        border: Border.all(
+          color: mobile
+              ? const Color(0xFFE1E7DE)
+              : raised
+                  ? EdenDarkColors.cardOutline
+                  : EdenDarkColors.strongGlass,
+        ),
         borderRadius: radius,
       ),
       child: Padding(
-        padding: const EdgeInsets.all(EdenSpacing.section),
+        padding: EdgeInsets.all(mobile ? EdenSpacing.screen : EdenSpacing.section),
         child: child,
       ),
     );
     final material = Material(type: MaterialType.transparency, child: surface);
     final card = ClipRRect(
       borderRadius: radius,
-      child: blur && !solid
+      child: blur && !solid && !mobile
           ? BackdropFilter(
               filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
               child: material,
             )
           : material,
     );
-    return raised ? DecoratedBox(decoration:BoxDecoration(borderRadius:radius,boxShadow:const [BoxShadow(color:EdenDarkColors.cardShadow,blurRadius:18,offset:Offset(0,5))]),child:card) : card;
+    return raised
+        ? DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: radius,
+              boxShadow: mobile
+                  ? const [
+                      BoxShadow(
+                        color: Color(0x08151B16),
+                        blurRadius: 12,
+                        offset: Offset(0, 3),
+                      ),
+                    ]
+                  : const [
+                      BoxShadow(
+                        color: EdenDarkColors.cardShadow,
+                        blurRadius: 18,
+                        offset: Offset(0, 5),
+                      ),
+                    ],
+            ),
+            child: card,
+          )
+        : card;
   }
 }
 
@@ -84,8 +114,12 @@ class _PrimaryButtonState extends State<PrimaryButton> {
           : const Duration(milliseconds: 110),
       child: DecoratedBox(
         decoration: ShapeDecoration(
-          shape: const StadiumBorder(),
-          shadows: widget.onPressed == null
+          shape: EdenDesktopLayout.enabled(context)
+              ? const StadiumBorder()
+              : RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+          shadows: widget.onPressed == null || !EdenDesktopLayout.enabled(context)
               ? null
               : [
                   BoxShadow(
@@ -115,13 +149,16 @@ class SecondaryButton extends StatelessWidget {
     required this.onPressed,
     required this.label,
     required this.icon,
+    this.highlight = false,
   });
   final VoidCallback? onPressed;
   final String label;
   final IconData icon;
+  final bool highlight;
 
   @override
   Widget build(BuildContext context) => OutlinedButton.icon(
+    style: highlight ? OutlinedButton.styleFrom(backgroundColor:EdenDarkColors.highlight,foregroundColor:EdenDarkColors.text,side:const BorderSide(color:EdenDarkColors.highlight)) : null,
     onPressed: onPressed,
     icon: Icon(icon),
     label: Text(label, textAlign: TextAlign.center),
@@ -333,6 +370,12 @@ class StatusStepper extends StatelessWidget {
           ),
           title: Text(labels[i]),
           selected: i == current,
+          selectedColor: EdenDesktopLayout.enabled(context)
+              ? null : EdenDarkColors.accentInk,
+          selectedTileColor: EdenDesktopLayout.enabled(context)
+              ? null : EdenDarkColors.accent.withValues(alpha: .14),
+          shape: EdenDesktopLayout.enabled(context) ? null :
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         ),
     ],
   );
@@ -352,16 +395,16 @@ class GlassBottomNav extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SafeArea(
     child: Padding(
-      padding: const EdgeInsets.all(EdenSpacing.screen),
+      padding: EdgeInsets.all(EdenDesktopLayout.enabled(context) ? EdenSpacing.screen : 0),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(EdenRadius.pill),
+        borderRadius: BorderRadius.circular(EdenDesktopLayout.enabled(context) ? EdenRadius.pill : 0),
         child: BackdropFilter(
           filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
           child: NavigationBar(
             selectedIndex: selectedIndex,
             onDestinationSelected: onSelected,
-            backgroundColor: EdenDarkColors.strongGlass,
-            indicatorColor: EdenDarkColors.accent,
+            backgroundColor: EdenDesktopLayout.enabled(context) ? EdenDarkColors.strongGlass : EdenDarkColors.surface,
+            indicatorColor: EdenDesktopLayout.enabled(context) ? EdenDarkColors.accent : EdenDarkColors.accent.withValues(alpha:.25),
             destinations: destinations,
           ),
         ),

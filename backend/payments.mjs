@@ -40,7 +40,7 @@ export function createPayments(stripe, webhookSecret, returnUrl) {
       metadata: { edenPayment: record.id },
       line_items: [{
         quantity: 1,
-        price_data: { currency: 'cad', unit_amount: record.amount_cents, product_data: { name: 'Eden ' + kind + ' #' + bookingId } },
+        price_data: { currency: 'cad', unit_amount: record.amount_cents, product_data: { name: 'Quality Copilot ' + kind + ' #' + bookingId } },
       }],
     }, { idempotencyKey: record.id + ':' + (record.stripe_session ?? 'initial') });
     await run("UPDATE payment_orders SET stripe_session = ? WHERE id = ? AND status = 'pending'", session.id, record.id);

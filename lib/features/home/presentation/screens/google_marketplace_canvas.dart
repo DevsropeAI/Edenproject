@@ -17,12 +17,15 @@ class GoogleMarketplaceCanvas extends StatefulWidget {
     this.initialLocation,
     this.cameraRevision = 0,
     this.fitAllMarkers = true,
+    this.initialZoom,
   });
   final List<Map<String, dynamic>> markers;
   final Map<String, dynamic> config;
   final ValueChanged<Map<String, dynamic>> onSelected;
   final String? selectedId;
   final bool fitAllMarkers;
+  /// When set, the camera starts at initialLocation and then stays user-controlled.
+  final double? initialZoom;
   final int cameraRevision;
   final ({double latitude, double longitude})? initialLocation;
 
@@ -168,6 +171,7 @@ class _GoogleMarketplaceCanvasState extends State<GoogleMarketplaceCanvas> {
         selectedId: widget.selectedId,
         initialLocation: widget.initialLocation,
         fitAllMarkers: widget.fitAllMarkers,
+        initialZoom: widget.initialZoom,
         cameraRevision: widget.cameraRevision,
       );
     },
@@ -183,12 +187,14 @@ class _GoogleMarkers extends StatefulWidget {
     this.initialLocation,
     this.cameraRevision = 0,
     this.fitAllMarkers = false,
+    this.initialZoom,
   });
   final List<Map<String, dynamic>> markers;
   final Future<google.BitmapDescriptor> Function(Map) icons;
   final ValueChanged<Map<String, dynamic>> onSelected;
   final String? selectedId;
   final bool fitAllMarkers;
+  final double? initialZoom;
   final int cameraRevision;
   final ({double latitude, double longitude})? initialLocation;
   @override
@@ -224,6 +230,7 @@ class _GoogleMarkersState extends State<_GoogleMarkers> {
   }
 
   Future<void> _focus() async {
+    if (widget.initialZoom != null) return;
     final controller = _controller;
     if (controller == null || widget.markers.isEmpty) return;
     final selected = widget.markers
@@ -326,7 +333,8 @@ class _GoogleMarkersState extends State<_GoogleMarkers> {
               widget.initialLocation?.latitude ?? (widget.markers.isEmpty ? 0 : (widget.markers.first['latitude'] as num).toDouble()),
               widget.initialLocation?.longitude ?? (widget.markers.isEmpty ? 0 : (widget.markers.first['longitude'] as num).toDouble()),
             ),
-            zoom: widget.initialLocation == null && widget.markers.isEmpty ? 2 : 12,
+            zoom: widget.initialZoom ??
+                (widget.initialLocation == null && widget.markers.isEmpty ? 2 : 12),
           ),
           minMaxZoomPreference: const google.MinMaxZoomPreference(null, 19),
           markers: _markers,

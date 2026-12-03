@@ -281,6 +281,7 @@ nav a:focus-visible { outline-color: var(--accent-ink); }
 .button-primary {background:var(--action);color:var(--text);border:1px solid var(--action);}
 .button-primary:hover:not(:disabled) {background:var(--action-hover);}
 .button-secondary {background:#FFFFFF;color:var(--accent-ink);border:1px solid var(--action);}
+.booking-editor__actions .button-secondary {background:var(--secondary);color:var(--text);border-color:var(--secondary);}
 .button-primary:disabled,.button-secondary:disabled {opacity:.55;cursor:wait;}
 .review-complete {margin:16px 0;padding:18px;border:1px solid #C6DDBE;border-radius:14px;background:#EDF6E9;color:var(--text);}
 .live-journey-alerts {margin-top:20px;padding:24px;background:#FFFFFF;border:1px solid #C6DDBE;border-radius:20px;}

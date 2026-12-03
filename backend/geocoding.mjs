@@ -40,7 +40,7 @@ export class NominatimProvider extends GeocodingProvider {
       const url = new URL(path, 'https://nominatim.openstreetmap.org/');
       for (const [key, value] of Object.entries(parameters)) if (value) url.searchParams.set(key, value);
       const response = await this.fetcher(url, {
-        headers: { 'User-Agent': 'EdenMarketplace/1.0 (' + this.email + ')', 'Accept-Language': 'en' },
+        headers: { 'User-Agent': 'QualityCopilot/1.0 (' + this.email + ')', 'Accept-Language': 'en' },
         signal: AbortSignal.timeout(8000),
       });
       if (!response.ok) fail(503, 'Address lookup is temporarily unavailable. Manual entry is available.');

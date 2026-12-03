@@ -9,6 +9,8 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:intl/intl.dart';
 import 'package:pointer_interceptor/pointer_interceptor.dart';
 
@@ -222,6 +224,26 @@ class _ContractorJobsBrowserState extends State<ContractorJobsBrowser> {
   int _cameraRevision = 0;
   final _scroll = ScrollController();
   double _cardExtent = 300;
+  double? _mobileMapHeight;
+  bool _draggingSheet = false;
+
+  double get _defaultMapHeight {
+    final selected = _selected != null;
+    final viewportHeight = MediaQuery.sizeOf(context).height;
+    return (viewportHeight * .48 + (selected ? 80 : 0))
+        .clamp(selected ? 380.0 : 320.0, selected ? 560.0 : 480.0);
+  }
+
+  void _resizeSheet(double delta) => setState(() {
+    _mobileMapHeight = ((_mobileMapHeight ?? _defaultMapHeight) + delta)
+        .clamp(170.0, 560.0);
+  });
+
+  void _toggleSheet() => setState(() {
+    _mobileMapHeight = (_mobileMapHeight ?? _defaultMapHeight) > 170
+        ? 170
+        : null;
+  });
   Position? _position;
   bool _locating = false;
   String? _locationMessage;
@@ -331,6 +353,56 @@ class _ContractorJobsBrowserState extends State<ContractorJobsBrowser> {
         (id) => _select(id, scroll: true),
       );
     }
+    if (!kIsWeb) {
+      final position = _position;
+      final current = position == null
+          ? null : LatLng(position.latitude, position.longitude);
+      final points = <LatLng>[
+        if (current != null) current,
+        for (final job in pinned)
+          LatLng(job.property.pin!.latitude, job.property.pin!.longitude),
+      ];
+      final pin = _selected?.property.pin;
+      final focus = pin == null ? null : LatLng(pin.latitude, pin.longitude);
+      return FlutterMap(
+        key: ValueKey((_tab, _selectedId, _cameraRevision, position?.timestamp,
+          points.isEmpty ? null : points.first)),
+        options: MapOptions(
+          initialCenter: focus ?? points.firstOrNull ?? const LatLng(20, 0),
+          initialZoom: focus != null ? 16 : points.isEmpty ? 2 : 12,
+          initialCameraFit: focus == null && _showAllPins &&
+                  points.toSet().length > 1
+              ? CameraFit.bounds(bounds: LatLngBounds.fromPoints(points),
+                  padding: const EdgeInsets.all(36), maxZoom: 15)
+              : null,
+        ),
+        children: [
+          TileLayer(urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+            userAgentPackageName: 'com.example.eden_frontend'),
+          MarkerLayer(markers: [
+            if (current != null)
+              Marker(point: current, width: 36, height: 36,
+                child: const Tooltip(message: 'Your location',
+                  child: Icon(Icons.my_location, color: Colors.blue))),
+            for (final job in pinned)
+              Marker(
+                point: LatLng(job.property.pin!.latitude, job.property.pin!.longitude),
+                width: 48, height: 48,
+                child: IconButton(
+                  tooltip: job.service.label,
+                  onPressed: () => _select(job.id, scroll: true),
+                  icon: Icon(Icons.location_on,
+                    size: _selectedId == job.id ? 36 : 28,
+                    color: Colors.red.shade700),
+                ),
+              ),
+          ]),
+          const Align(alignment: Alignment.bottomRight,
+            child: ColoredBox(color: Colors.white,
+              child: Text('© OpenStreetMap contributors'))),
+        ],
+      );
+    }
     return FutureBuilder<Map<String, dynamic>>(
       future: _config,
       builder: (context, config) {
@@ -382,20 +454,16 @@ class _ContractorJobsBrowserState extends State<ContractorJobsBrowser> {
     final text = Theme.of(context).textTheme;
     final money = NumberFormat.simpleCurrency(name: 'CAD');
     final desktop = EdenDesktopLayout.enabled(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if(!desktop)...[
-          _mapPanel(jobs,selected,text),
-          const SizedBox(height:EdenSpacing.screen),
-        ],
-        Row(
+    final header = Row(
           children: [
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Find your next job', style: text.titleLarge),
+                  Text(
+                    'Find your next job',
+                    style: desktop ? text.titleLarge : text.headlineMedium,
+                  ),
                   Text(
                     widget.available
                         ? 'One-time jobs · all cities and services'
@@ -415,10 +483,8 @@ class _ContractorJobsBrowserState extends State<ContractorJobsBrowser> {
               icon: const Icon(Icons.refresh),
             ),
           ],
-        ),
-        AdminJobUpdatesBanner(jobs:widget.jobs,onOpen:widget.onOpen),
-        const SizedBox(height: EdenSpacing.screen),
-        SingleChildScrollView(
+        );
+    final tabs = SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           child: Row(
             children: [
@@ -435,6 +501,23 @@ class _ContractorJobsBrowserState extends State<ContractorJobsBrowser> {
                       }} (${contractorTabJobs(widget.jobs, tab, widget.available).length})',
                     ),if(contractorTabJobs(widget.jobs,tab,widget.available).any((job)=>job.hasUnreadAdminUpdate))const Padding(padding:EdgeInsets.only(left:EdenSpacing.sm),child:Icon(Icons.notification_important_outlined,color:EdenDarkColors.accent))]),
                     selected: _tab == tab,
+                    selectedColor: desktop
+                        ? null
+                        : const Color(0xFF81D73F),
+                    backgroundColor: desktop ? null : Colors.white,
+                    showCheckmark: desktop ? null : false,
+                    shape: desktop
+                        ? null
+                        : RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                    side: desktop
+                        ? null
+                        : BorderSide(
+                            color: _tab == tab
+                                ? const Color(0xFF81D73F)
+                                : const Color(0xFFE1E7DE),
+                          ),
                     onSelected: (_) => setState(() {
                       _tab = tab;
                       _showAllPins = true;
@@ -445,22 +528,44 @@ class _ContractorJobsBrowserState extends State<ContractorJobsBrowser> {
                 ),
             ],
           ),
-        ),
-        const SizedBox(height: EdenSpacing.screen),
-        if (desktop)
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(flex: 3, child: _mapPanel(jobs, selected, text)),
-              const SizedBox(width: EdenSpacing.section),
-              Expanded(
-                flex: 2,
-                child: _cardsPanel(jobs, selected, text, money),
-              ),
-            ],
-          )
-        else ...[
-          _cardsPanel(jobs, selected, text, money),
+        );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        header,
+        AdminJobUpdatesBanner(jobs:widget.jobs,onOpen:widget.onOpen),
+        const SizedBox(height:EdenSpacing.screen),
+        if(desktop)...[
+          tabs,
+          const SizedBox(height:EdenSpacing.screen),
+          Row(crossAxisAlignment:CrossAxisAlignment.start,children:[
+            Expanded(flex:3,child:_mapPanel(jobs,selected,text)),
+            const SizedBox(width:EdenSpacing.section),
+            Expanded(flex:2,child:_cardsPanel(jobs,selected,text,money)),
+          ]),
+        ] else ...[
+          _mapPanel(jobs,selected,text),
+          Container(key:const Key('mobile-job-sheet'),padding:const EdgeInsets.all(16),decoration:BoxDecoration(color:EdenDarkColors.surface,borderRadius:const BorderRadius.vertical(top:Radius.circular(24)),border:Border.all(color:EdenDarkColors.outline)),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+            GestureDetector(
+              key: const Key('job-sheet-handle'),
+              onVerticalDragStart: (_) => setState(() => _draggingSheet = true),
+              onVerticalDragUpdate: (event) => _resizeSheet(event.delta.dy),
+              onVerticalDragEnd: (_) => setState(() => _draggingSheet = false),
+              onVerticalDragCancel: () => setState(() => _draggingSheet = false),
+              child: Center(child: TextButton(
+                onPressed: _toggleSheet,
+                child: Text((_mobileMapHeight ?? _defaultMapHeight) > 170
+                    ? 'Expand jobs' : 'Expand map'),
+              )),
+            ),
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Text('Your jobs', style: text.titleLarge),
+            ),
+            tabs,
+            const SizedBox(height:16),
+            _cardsPanel(jobs,selected,text,money),
+          ])),
         ],
         if (selected != null) ...[
           const SizedBox(height: EdenSpacing.screen),
@@ -487,7 +592,13 @@ class _ContractorJobsBrowserState extends State<ContractorJobsBrowser> {
                           const SizedBox(height: EdenSpacing.sm),
                           Text(selected.status.label, style: text.bodySmall),
                           const SizedBox(height: EdenSpacing.screen),
-                          Text(selected.amountLabel),
+                          Text(
+                            selected.amountLabel,
+                            style: text.headlineMedium?.copyWith(
+                              color: const Color(0xFF356B19),
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
                           ProjectRequestDetails(
                             answers: selected.project,
                             showPrivate: selected.status != JobStatus.searching,
@@ -540,11 +651,11 @@ class _ContractorJobsBrowserState extends State<ContractorJobsBrowser> {
             borderRadius: BorderRadius.circular(EdenRadius.card),
             child: AnimatedContainer(
               key: const Key('contractor-jobs-map'),
-              duration: const Duration(milliseconds: 280),
+              duration: _draggingSheet ? Duration.zero : const Duration(milliseconds: 280),
               curve: Curves.easeOutCubic,
               height: EdenDesktopLayout.enabled(context)
                   ? (selected == null ? 430 : 500)
-                  : (MediaQuery.sizeOf(context).height * .48 + (selected == null ? 0 : 80)).clamp(selected == null ? 320.0 : 380.0,selected == null ? 480.0 : 560.0),
+                  : _mobileMapHeight ?? _defaultMapHeight,
               color: EdenDarkColors.surface,
               child: _map(jobs),
             ),

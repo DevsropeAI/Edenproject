@@ -77,7 +77,7 @@ export function Dashboard({ data, section, search, result, mapData, mapError, ma
   return (
     <div className="shell">
       <aside>
-        <a className="brand" href="/">Eden <span>Admin</span></a>
+        <a className="brand" href="/">Quality Copilot <span>Admin</span></a>
         <nav aria-label="Operations">
           {Object.keys(data).map(name => (
             <a key={name} href={'/?section=' + encodeURIComponent(name)} aria-current={name === section ? 'page' : undefined}>

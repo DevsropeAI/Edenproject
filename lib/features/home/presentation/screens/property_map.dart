@@ -13,10 +13,16 @@ class PropertyMap extends StatefulWidget {
     required this.initial,
     this.editable = false,
     this.locateOnOpen = false,
+    this.initialZoom = 14,
+    this.followPin = true,
+    this.destination,
   });
   final LatLng initial;
   final bool editable;
   final bool locateOnOpen;
+  final double initialZoom;
+  final bool followPin;
+  final LatLng? destination;
 
   @override
   State<PropertyMap> createState() => _PropertyMapState();
@@ -103,6 +109,7 @@ class _PropertyMapState extends State<PropertyMap> {
     super.didUpdateWidget(oldWidget);
     if (!widget.editable && oldWidget.initial != widget.initial) {
       _pin = widget.initial;
+      if (!widget.followPin) return;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && _ready) {
           // GPS updates preserve the user's current zoom level.
@@ -141,7 +148,7 @@ class _PropertyMapState extends State<PropertyMap> {
                 options: MapOptions(
                   onMapReady: _onMapReady,
                   initialCenter: _pin,
-                  initialZoom: 14,
+                  initialZoom: widget.initialZoom,
                   maxZoom: 19,
                   onTap: widget.editable
                       ? (_, point) => _selectPin(point)
@@ -155,6 +162,14 @@ class _PropertyMapState extends State<PropertyMap> {
                   ),
                   MarkerLayer(
                     markers: [
+                      if (widget.destination case final destination?)
+                        Marker(
+                          point: destination,
+                          width: 44,
+                          height: 44,
+                          child: const Icon(Icons.home, size: 32,
+                            semanticLabel: 'Service destination'),
+                        ),
                       if (_hasPin)
                         Marker(
                           point: _pin,
@@ -227,7 +242,7 @@ class _PropertyMapState extends State<PropertyMap> {
       return google.GoogleMap(
         initialCameraPosition: google.CameraPosition(
           target: google.LatLng(_pin.latitude, _pin.longitude),
-          zoom: 14,
+          zoom: widget.initialZoom,
         ),
         minMaxZoomPreference: const google.MinMaxZoomPreference(null, 19),
         onMapCreated: (controller) {

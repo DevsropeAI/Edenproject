@@ -9,6 +9,7 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/widgets/glass_controls.dart';
+import '../../../../core/widgets/desktop_workspace.dart';
 import '../../marketplace.dart';
 
 class AdminJobUpdatesBanner extends StatelessWidget {
@@ -34,7 +35,7 @@ class AdminJobUpdatesBanner extends StatelessWidget {
               children: [
                 const Icon(
                   Icons.notification_important_outlined,
-                  color: EdenDarkColors.accent,
+                  color: EdenDarkColors.highlight,
                 ),
                 const SizedBox(width: EdenSpacing.sm),
                 Expanded(
@@ -390,12 +391,25 @@ class _AdminUpdateDialogState extends ConsumerState<_AdminUpdateDialog> {
           ),
       ],
     );
+    final mobile = !EdenDesktopLayout.enabled(context);
+    final reviewLater = TextButton(
+      onPressed: busy ? null : () => Navigator.pop(context, false),
+      child: const Text('Review later'),
+    );
+    final reject = OutlinedButton(
+      onPressed: busy ? null : () => decide('reject'),
+      child: const Text('Reject and leave job'),
+    );
+    final approve = FilledButton(
+      onPressed: busy ? null : () => decide('approve'),
+      child: const Text('Approve changes'),
+    );
     return AlertDialog(
       constraints: const BoxConstraints(maxWidth: 900),
       title: Text('Review admin changes · Job #${booking.id}'),
       content: SizedBox(
         width: 800,
-        height: MediaQuery.sizeOf(context).height * .6,
+        height: MediaQuery.sizeOf(context).height * (mobile ? .44 : .6),
         child: SingleChildScrollView(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -403,6 +417,19 @@ class _AdminUpdateDialogState extends ConsumerState<_AdminUpdateDialog> {
               const Text(
                 'Approval applies these changes to your job. Your recorded progress, chat and work photos stay intact. The budget is an estimate, not a payment or final price.',
               ),
+              if (mobile) ...[
+                const SizedBox(height: EdenSpacing.gap),
+                DecoratedBox(
+                decoration: BoxDecoration(
+                  color: EdenDarkColors.highlight.withValues(alpha: .24),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: const Padding(
+                  padding: EdgeInsets.all(12),
+                  child: Text('Your current job details stay in effect until you approve.'),
+                ),
+                ),
+              ],
               const SizedBox(height: EdenSpacing.screen),
               for (final change in changes)
                 Padding(
@@ -417,11 +444,48 @@ class _AdminUpdateDialogState extends ConsumerState<_AdminUpdateDialog> {
                           style: Theme.of(context).textTheme.titleMedium,
                         ),
                         const SizedBox(height: EdenSpacing.sm),
-                        const Text('Current'),
-                        content(change.$1, change.$2),
-                        const Divider(),
-                        const Text('Proposed'),
-                        content(change.$1, change.$3),
+                        Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: Theme.of(context).colorScheme.surfaceContainerLow,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Text(
+                                'Current',
+                                style: Theme.of(context).textTheme.labelLarge,
+                              ),
+                              const SizedBox(height: 8),
+                              content(change.$1, change.$2),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFEAF6DF),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: const Color(0xFFD5EAC5),
+                            ),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Text(
+                                'Proposed',
+                                style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                                  color: const Color(0xFF356B19),
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              content(change.$1, change.$3),
+                            ],
+                          ),
+                        ),
                       ],
                     ),
                   ),
@@ -436,20 +500,12 @@ class _AdminUpdateDialogState extends ConsumerState<_AdminUpdateDialog> {
           ),
         ),
       ),
-      actions: [
-        TextButton(
-          onPressed: busy ? null : () => Navigator.pop(context, false),
-          child: const Text('Review later'),
-        ),
-        OutlinedButton(
-          onPressed: busy ? null : () => decide('reject'),
-          child: const Text('Reject and leave job'),
-        ),
-        FilledButton(
-          onPressed: busy ? null : () => decide('approve'),
-          child: const Text('Approve changes'),
-        ),
-      ],
+      actions: mobile
+          ? [SizedBox(width: 800, child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [approve, const SizedBox(height: 8), reject, reviewLater],
+            ))]
+          : [reviewLater, reject, approve],
     );
   }
 }

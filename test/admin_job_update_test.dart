@@ -238,6 +238,7 @@ void main() {
       expect(find.byKey(const Key('admin-job-updates-banner')), findsOneWidget);
       await tester.tap(find.text('Snow Removal #1 · Review update'));
       expect(opened, 1);
+      await tester.ensureVisible(find.text('Active (1)'));
       await tester.tap(find.text('Active (1)'));
       await tester.pumpAndSettle();
       expect(find.byTooltip('Job updated by admin'), findsOneWidget);

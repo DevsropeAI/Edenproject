@@ -12,6 +12,7 @@ import '../../../../core/network/api_client.dart';
 import '../../../auth/providers/auth_provider.dart';
 import 'property_map.dart';
 import 'google_marketplace_canvas.dart';
+import '../../../../core/widgets/desktop_workspace.dart';
 
 class ContractorLocationSharing extends ConsumerStatefulWidget {
   const ContractorLocationSharing({
@@ -140,7 +141,7 @@ class _ContractorLocationSharingState
         setState(() {
           _sharing = _hasSharedLocation;
           _notice = _hasSharedLocation
-              ? 'Location access is temporarily unavailable. Check browser permission. Eden will retry.'
+              ? 'Location access is temporarily unavailable. Check browser permission. Quality Copilot will retry.'
               : 'Location permission was denied. Allow location access and try again.';
         });
       }
@@ -191,6 +192,18 @@ class _ContractorLocationSharingState
         ],
         OutlinedButton.icon(
           onPressed: _busy ? null : (_sharing ? _stop : _start),
+          style: EdenDesktopLayout.enabled(context)
+              ? null
+              : OutlinedButton.styleFrom(
+                  minimumSize: const Size(double.infinity, 52),
+                  foregroundColor: const Color(0xFF151B16),
+                  backgroundColor: _sharing
+                      ? Colors.white
+                      : const Color(0xFF81D73F),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
           icon: const Icon(Icons.my_location),
           label: Text(
             _sharing ? 'Stop sharing location' : 'Share live location',
@@ -211,9 +224,12 @@ class _ContractorLocationSharingState
 
 /// Displays already-uploaded GPS. It does not start another location stream.
 class SharedJourneyMap extends StatefulWidget {
-  const SharedJourneyMap({super.key, required this.position, this.destination});
+  const SharedJourneyMap({super.key, required this.position, this.destination,
+    this.positionLabel = 'Your shared position', this.focusOnArrival = false});
   final LatLng position;
   final LatLng? destination;
+  final String positionLabel;
+  final bool focusOnArrival;
   @override
   State<SharedJourneyMap> createState() => _SharedJourneyMapState();
 }
@@ -224,7 +240,14 @@ class _SharedJourneyMapState extends State<SharedJourneyMap> {
       .then((value) => Map<String, dynamic>.from(jsonDecode(value) as Map));
   @override
   Widget build(BuildContext context) {
-    if (!kIsWeb) return PropertyMap(initial: widget.position);
+    if (!kIsWeb) {
+      return PropertyMap(
+        initial: widget.position,
+        initialZoom: widget.focusOnArrival ? 16 : 14,
+        followPin: !widget.focusOnArrival,
+        destination: widget.focusOnArrival ? widget.destination : null,
+      );
+    }
     return SizedBox(
       height: 300,
       child: FutureBuilder<Map<String, dynamic>>(
@@ -241,12 +264,13 @@ class _SharedJourneyMapState extends State<SharedJourneyMap> {
           return GoogleMarketplaceCanvas(
             config: snapshot.requireData,
             initialLocation: (latitude: widget.position.latitude, longitude: widget.position.longitude),
+            initialZoom: widget.focusOnArrival ? 16 : null,
             onSelected: (_) {},
             markers: [
               {
                 'id': 'self',
                 'kind': 'contractor',
-                'title': 'Your shared position',
+                'title': widget.positionLabel,
                 'online': true,
                 'latitude': widget.position.latitude,
                 'longitude': widget.position.longitude,
@@ -346,11 +370,43 @@ class _CustomerTrackingMapState extends ConsumerState<CustomerTrackingMap> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(status),
+        if (EdenDesktopLayout.enabled(context))
+          Text(status)
+        else
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: location != null
+                  ? const Color(0xFFEAF6DF)
+                  : const Color(0xFFFFF6DC),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  location != null
+                      ? Icons.location_on_outlined
+                      : Icons.info_outline,
+                  color: location != null
+                      ? const Color(0xFF356B19)
+                      : const Color(0xFF806000),
+                ),
+                const SizedBox(width: 10),
+                Expanded(child: Text(status)),
+              ],
+            ),
+          ),
         if (mapCenter != null) ...[
           const SizedBox(height: 8),
           if (location == null) const Text('Map shows the service property.'),
-          PropertyMap(initial: mapCenter),
+          if (location != null)
+            SharedJourneyMap(
+              position: location,
+              destination: widget.propertyPin,
+              positionLabel: 'Contractor location',
+              focusOnArrival: true,
+            )
+          else PropertyMap(initial: mapCenter),
         ],
       ],
     );

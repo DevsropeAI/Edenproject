@@ -184,7 +184,7 @@ class _WalkingScreenState extends ConsumerState<WalkingScreen>
       if (mounted) {
         setState(
           () => _error =
-              '${apiError(e)} Unsent points remain in memory; Eden will retry.',
+              '${apiError(e)} Unsent points remain in memory; Quality Copilot will retry.',
         );
       }
     } finally {

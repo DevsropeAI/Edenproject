@@ -13,7 +13,7 @@ String apiError(Object error) {
     final data = error.response?.data;
     if (data is Map && data['message'] is String)
       return data['message'] as String;
-    return 'Could not reach Eden. Check your connection and try again.';
+    return 'Could not reach Quality Copilot. Check your connection and try again.';
   }
   return 'Something went wrong. Please try again.';
 }

@@ -151,7 +151,7 @@ Future<T?> showCustomerDialog<T>({
       final useDark = dark ?? _customerTheme(ref);
       return useDark
           ? Theme(
-              data: EdenDarkTheme.data,
+              data: EdenDarkTheme.forContext(context),
               child: Builder(builder: builder),
             )
           : builder(context);
@@ -195,7 +195,7 @@ class MarketPage extends StatelessWidget {
   final bool showWorkspace;
 
   Widget _darkPage(BuildContext context) => Theme(
-    data: EdenDarkTheme.data,
+    data: EdenDarkTheme.forContext(context),
     child: Scaffold(
       extendBody: true,
       appBar: AppBar(title: Text(title), actions: actions),
@@ -277,7 +277,7 @@ class MarketPage extends StatelessWidget {
 
   Widget _standardPage(BuildContext context,bool useDark) => useDark
       ? _darkPage(context)
-      : Scaffold(
+      : Theme(data:EdenDarkTheme.forContext(context),child:Scaffold(
           backgroundColor: const Color(0xFFF6F8F5),
           appBar: AppBar(title: Text(title), actions: actions),
           bottomNavigationBar: nav == null
@@ -319,7 +319,7 @@ class MarketPage extends StatelessWidget {
               ),
             ),
           ),
-        );
+        ));
 }
 
 class MarketBanner extends StatelessWidget {
@@ -330,7 +330,12 @@ class MarketBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) =>
-      Theme.of(context).brightness == Brightness.dark
+      !EdenDesktopLayout.enabled(context)
+      ? GlassCard(solid:true,child:Row(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          Container(padding:const EdgeInsets.all(12),decoration:BoxDecoration(color:EdenDarkColors.accent.withValues(alpha:.15),borderRadius:BorderRadius.circular(12)),child:Icon(icon,color:EdenDarkColors.accentInk)),
+          const SizedBox(width:12),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(title,style:Theme.of(context).textTheme.titleLarge),const SizedBox(height:6),Text(subtitle,style:Theme.of(context).textTheme.bodySmall)])),
+        ]))
+      : Theme.of(context).brightness == Brightness.dark
       ? GlassCard(
           blur: true,
           child: Column(
@@ -409,13 +414,13 @@ class MarketCard extends StatelessWidget {
           elevation: raised ? 2 : 0,
           shadowColor: EdenDarkColors.cardShadow,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
+            borderRadius: BorderRadius.circular(EdenDesktopLayout.enabled(context) ? 20 : 16),
             side: BorderSide(color: raised ? EdenDarkColors.cardOutline : EdenDarkColors.outline),
           ),
           clipBehavior: Clip.antiAlias,
           child: Container(
             width: double.infinity,
-            padding: const EdgeInsets.all(20),
+            padding: EdgeInsets.all(EdenDesktopLayout.enabled(context) ? 20 : 16),
             child: _contents(),
           ),
         );
@@ -525,6 +530,7 @@ class PropertiesScreen extends ConsumerWidget {
     );
   }
   Widget _propertyCard(BuildContext context, WidgetRef ref, Property property) => MarketCard(
+            raised: !EdenDesktopLayout.enabled(context),
             children: [
               MarketHeading(property.name),
               Text(property.fullAddress),
@@ -1088,7 +1094,7 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
   Future<void> _pickSchedule() async {
     final now = DateTime.now();
     final day = await showDatePicker(
-      builder: (_, child) => Theme(data: EdenDarkTheme.data, child: child!),
+      builder: (_, child) => Theme(data: EdenDarkTheme.forContext(context), child: child!),
       context: context,
       initialDate: _scheduled ?? now,
       firstDate: DateUtils.dateOnly(now),
@@ -1196,7 +1202,21 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
             ),
             OutlinedButton.icon(
               onPressed: _pickSchedule,
-              icon: const Icon(Icons.schedule),
+              style: EdenDesktopLayout.enabled(context)
+                  ? null
+                  : OutlinedButton.styleFrom(
+                      minimumSize: const Size(double.infinity, 52),
+                      foregroundColor: const Color(0xFF151B16),
+                      side: const BorderSide(color: Color(0xFFD5DED1)),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+              icon: Icon(
+                EdenDesktopLayout.enabled(context)
+                    ? Icons.schedule
+                    : Icons.calendar_today_outlined,
+              ),
               label: Text(
                 _scheduled == null
                     ? 'Choose service date'
@@ -1284,6 +1304,11 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
             solid: true,
             children: [
               const MarketHeading('Project request'),
+              if (!EdenDesktopLayout.enabled(context))
+                Text(
+                  'Tell us about your project and preferred budget.',
+                  style: Theme.of(context).textTheme.bodyMedium,
+                ),
               ProjectRequestFields(draft: _request!),
               if(configuration.hasValue&&!settingsSupported)const Text('Update the backend to enable project requests before submitting.'),
               if (_submitError != null) Text(_submitError!),
@@ -1346,6 +1371,16 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
                           if (mounted) setState(() => _submitting = false);
                         }
                       },
+                style: EdenDesktopLayout.enabled(context)
+                    ? null
+                    : FilledButton.styleFrom(
+                        minimumSize: const Size(double.infinity, 52),
+                        backgroundColor: const Color(0xFF81D73F),
+                        foregroundColor: const Color(0xFF151B16),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
                 child: Text(_submitting ? 'Submitting…' : 'Submit request'),
               ),
             ],
@@ -1484,10 +1519,10 @@ class BookingListScreen extends ConsumerWidget {
           (!booking.declined &&
               (booking.status != JobStatus.searching || available || booking.dispatchStatus == 'assigned')),
     );
-    if (contractor && kIsWeb) {
+    if (contractor) {
       final options = ref.watch(accountOptionsProvider);
       return MarketPage(
-        title: 'Eden Contractor', dark: true,
+        title: 'Quality Copilot Contractor', dark: true,
         darkNavigation: const ContractorNavigation(index: 0),
         children: [
           if (options.hasValue && options.asData?.value['contractorOfferDetails'] != true)
@@ -1502,6 +1537,10 @@ class BookingListScreen extends ConsumerWidget {
             onOpen: (job) => context.push('/job-details/${job.id}'),
           ),
           const WalkingEntry(), const _ContractorShortcuts(),
+          if (!kIsWeb)
+            const MarketCard(children: [
+              ExpansionTile(title: Text('Map filters'), children: [MarketplaceMap()]),
+            ]),
           MarketCard(children: [ModeSwitchTile(contractor: true, area: area)]),
         ],
       );
@@ -1523,7 +1562,7 @@ class BookingListScreen extends ConsumerWidget {
       );
     }
     return MarketPage(
-      title: contractor ? 'Eden Contractor' : 'My bookings',
+      title: contractor ? 'Quality Copilot Contractor' : 'My bookings',
       nav: contractor ? null : 1,
       dark: true,
       darkNavigation: contractor
@@ -1557,12 +1596,13 @@ class BookingListScreen extends ConsumerWidget {
             'Follow service progress and review finished work.',
             Icons.receipt_long_outlined,
           ),
+        if (contractor) const MarketCard(children: [MarketplaceMap()]),
         if (visible.isEmpty)
           if (contractor)
             EmptyState(
               icon: Icons.inbox_outlined,
               message: available
-                  ? 'New requests that match your primary service and city will appear here.'
+                  ? 'New job offers will appear here.'
                   : 'You are offline. Turn on availability to see new jobs.',
               action: TextButton(
                 onPressed: () => ref.read(bookingsProvider.notifier).refresh(),
@@ -1644,7 +1684,6 @@ class BookingListScreen extends ConsumerWidget {
           ],
         if (contractor) ...[
           const WalkingEntry(),
-          const MarketCard(children: [MarketplaceMap()]),
           const _ContractorShortcuts(),
           MarketCard(children: [ModeSwitchTile(contractor: true, area: area)]),
         ],
@@ -1825,7 +1864,7 @@ class _JobCard extends StatelessWidget {
                 ),
                 Text(
                   booking.isBudgetRequest || booking.total == null ? booking.amountLabel : _money.format(booking.total),
-                  style: EdenTypography.amount.copyWith(fontSize: 18),
+                  style: EdenDesktopLayout.enabled(context) ? EdenTypography.amount.copyWith(fontSize:18) : text.titleMedium,
                 ),
               ],
             ),
@@ -2006,9 +2045,51 @@ class BookingDetailsScreen extends ConsumerWidget {
               label: booking.status.label,
               status: _bookingStatus(booking.status),
             ),
-            Text(bookingDateLabel(booking)),
-            Text(booking.isBudgetRequest || booking.total == null ? booking.amountLabel : '${_money.format(booking.total)} CAD'),
-            if (booking.bookingType == 'long_term') Text(booking.dispatchStatus == 'pending_admin' ? 'Long-term request · awaiting Eden assignment' : 'Long-term request · assigned by Eden'),
+            if (EdenDesktopLayout.enabled(context)) ...[
+              Text(bookingDateLabel(booking)),
+              Text(booking.isBudgetRequest || booking.total == null ? booking.amountLabel : '${_money.format(booking.total)} CAD'),
+            ] else ...[
+              Row(
+                children: [
+                  const Icon(
+                    Icons.calendar_today_outlined,
+                    size: 18,
+                    color: Color(0xFF687568),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(child: Text(bookingDateLabel(booking))),
+                ],
+              ),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF0F7EA),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: const Color(0xFFDCEAD3)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      booking.isBudgetRequest ? 'Customer budget' : 'Booking amount',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      booking.isBudgetRequest || booking.total == null
+                          ? booking.amountLabel
+                          : '${_money.format(booking.total)} CAD',
+                      style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                        color: const Color(0xFF356B19),
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+            if (booking.bookingType == 'long_term') Text(booking.dispatchStatus == 'pending_admin' ? 'Long-term request · awaiting Quality Copilot assignment' : 'Long-term request · assigned by Quality Copilot'),
             if (booking.recurring) const Text('Weekly service requested'),
             if (booking.property.pin case final pin?)
               if (contractor)
@@ -2033,7 +2114,13 @@ class BookingDetailsScreen extends ConsumerWidget {
                   ),
                 ),
               ),
-            ProjectRequestDetails(answers:booking.project,showPrivate:!contractor||booking.status!=JobStatus.searching,showCall:false),
+            ProjectRequestDetails(
+              answers: booking.project,
+              showPrivate: !contractor || booking.status != JobStatus.searching,
+              showCall: contractor && !EdenDesktopLayout.enabled(context) &&
+                  [JobStatus.accepted, JobStatus.enRoute, JobStatus.arrived,
+                    JobStatus.working, JobStatus.submitted].contains(booking.status),
+            ),
             JobRequirements(booking),
             if (booking.status != JobStatus.searching &&
                 booking.status != JobStatus.cancelled)
@@ -2043,7 +2130,28 @@ class BookingDetailsScreen extends ConsumerWidget {
         if (!contractor && booking.status == JobStatus.enRoute)
           MarketCard(
             children: [
-              const Text('Your contractor is on the way'),
+              if (EdenDesktopLayout.enabled(context))
+                const Text('Your contractor is on the way')
+              else
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFEAF6DF),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Row(
+                    children: [
+                      Icon(
+                        Icons.local_shipping_outlined,
+                        color: Color(0xFF356B19),
+                      ),
+                      SizedBox(width: 12),
+                      Expanded(
+                        child: Text('Your contractor is on the way'),
+                      ),
+                    ],
+                  ),
+                ),
               CustomerTrackingMap(
                 key: ValueKey(booking.id),
                 bookingId: booking.id,
@@ -2080,6 +2188,11 @@ class BookingDetailsScreen extends ConsumerWidget {
           MarketCard(
             children: [
               MarketHeading('Work photos'),
+              if (!EdenDesktopLayout.enabled(context))
+                Text(
+                  'Before and after service evidence',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
               for (final (label, bytes) in [
                 ('Before', booking.before),
                 ('After', booking.after),
@@ -2101,13 +2214,50 @@ class BookingDetailsScreen extends ConsumerWidget {
               if (contractor &&
                   booking.status == JobStatus.arrived &&
                   booking.before == null)
-                const Text('Add a before photo to start work.'),
+                if (EdenDesktopLayout.enabled(context))
+                  const Text('Add a before photo to start work.')
+                else
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFFF6DC),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Row(
+                      children: [
+                        Icon(Icons.info_outline, color: Color(0xFF806000)),
+                        SizedBox(width: 10),
+                        Expanded(
+                          child: Text('Add a before photo to start work.'),
+                        ),
+                      ],
+                    ),
+                  ),
               if (contractor &&
                   booking.status == JobStatus.working &&
                   booking.after == null)
-                const Text('Add an after photo to submit the job.'),
+                if (EdenDesktopLayout.enabled(context))
+                  const Text('Add an after photo to submit the job.')
+                else
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFFF6DC),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Row(
+                      children: [
+                        Icon(Icons.info_outline, color: Color(0xFF806000)),
+                        SizedBox(width: 10),
+                        Expanded(
+                          child: Text('Add an after photo to submit the job.'),
+                        ),
+                      ],
+                    ),
+                  ),
               if (contractor && booking.status == JobStatus.arrived)
                 OutlinedButton.icon(
+                  style:!EdenDesktopLayout.enabled(context)?OutlinedButton.styleFrom(minimumSize:const Size(double.infinity,88)):null,
                   onPressed: () =>
                       _pickPhoto(context, ref, booking, before: true),
                   icon: const Icon(Icons.add_a_photo_outlined),
@@ -2115,6 +2265,7 @@ class BookingDetailsScreen extends ConsumerWidget {
                 ),
               if (contractor && booking.status == JobStatus.working)
                 OutlinedButton.icon(
+                  style:!EdenDesktopLayout.enabled(context)?OutlinedButton.styleFrom(minimumSize:const Size(double.infinity,88)):null,
                   onPressed: () =>
                       _pickPhoto(context, ref, booking, before: false),
                   icon: const Icon(Icons.add_a_photo_outlined),
@@ -2268,6 +2419,8 @@ class BookingDetailsScreen extends ConsumerWidget {
           if (booking.status == JobStatus.enRoute)
             MarketCard(
               children: [
+                if (!EdenDesktopLayout.enabled(context))
+                  const MarketHeading('Live location sharing'),
                 ContractorLocationSharing(
                   key: ValueKey(booking.id),
                   bookingId: booking.id,
@@ -2342,6 +2495,29 @@ class BookingDetailsScreen extends ConsumerWidget {
         MarketCard(
           children: [
             MarketHeading('Service progress'),
+            if (!EdenDesktopLayout.enabled(context))
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF0F7EA),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.timeline_outlined,
+                      color: Color(0xFF356B19),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        booking.status.label,
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             if (booking.status == JobStatus.cancelled)
               const StatusChip(label: 'Cancelled')
             else
@@ -2842,6 +3018,21 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       if (sent && mounted && _message.text.trim() == message) _message.clear();
     }
 
+    if(!EdenDesktopLayout.enabled(context)){
+      return CustomerBookingUpdateReader(booking:booking,enabled:!widget.contractor,child:Theme(data:EdenDarkTheme.forContext(context),child:Builder(builder:(context)=>Scaffold(
+        appBar:AppBar(title:Text(booking.service.label)),
+        body:SafeArea(child:Column(children:[
+          Container(width:double.infinity,padding:const EdgeInsets.symmetric(horizontal:16,vertical:12),decoration:const BoxDecoration(color:EdenDarkColors.surface,border:Border(bottom:BorderSide(color:EdenDarkColors.outline))),child:Text('Booking #${booking.id} · ${booking.status.label}',style:Theme.of(context).textTheme.bodySmall)),
+          Expanded(child:booking.messages.isEmpty?const Center(child:Text('No messages yet.')):ListView(reverse:true,padding:const EdgeInsets.all(16),children:[
+            for(final message in booking.messages.reversed)Align(alignment:message.contractor==widget.contractor?Alignment.centerRight:Alignment.centerLeft,child:Container(margin:const EdgeInsets.only(bottom:12),constraints:BoxConstraints(maxWidth:MediaQuery.sizeOf(context).width*.78),padding:const EdgeInsets.all(12),decoration:BoxDecoration(color:message.contractor==widget.contractor?const Color(0xFFE4F5D5):Colors.white,border:Border.all(color:message.contractor==widget.contractor?const Color(0xFFD5EAC5):const Color(0xFFE1E7DE)),borderRadius:BorderRadius.circular(16)),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[if(message.text.isNotEmpty)Text(message.text),if(message.image case final image?)DemoImage(image)]))),
+          ])),
+          Container(padding:const EdgeInsets.all(12),decoration:const BoxDecoration(color:EdenDarkColors.surface,border:Border(top:BorderSide(color:EdenDarkColors.outline))),child:Row(crossAxisAlignment:CrossAxisAlignment.end,children:[
+            Expanded(child:TextField(controller:_message,minLines:1,maxLines:4,onSubmitted:(_)=>send(),decoration:InputDecoration(hintText:'Type a message…',prefixIcon:IconButton(tooltip:'Attach photo',icon:const Icon(Icons.attach_file),onPressed:()async{final bytes=await selectDemoImage(context);if(mounted&&bytes!=null)send(bytes);})))),
+            const SizedBox(width:8),IconButton.filled(onPressed:send,tooltip:'Send',style:IconButton.styleFrom(backgroundColor:const Color(0xFF81D73F),foregroundColor:const Color(0xFF151B16),minimumSize:const Size(48,48),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(14))),icon:const Icon(Icons.send_outlined)),
+          ])),
+        ])),
+      ))));
+    }
     return CustomerBookingUpdateReader(booking: booking, enabled: !widget.contractor, child: MarketPage(
       title: 'Messages',
       dark: true,
@@ -2920,6 +3111,8 @@ class ProfileScreen extends ConsumerWidget {
       authenticated: (user) => user,
       orElse: () => null,
     );
+    final mobile = !EdenDesktopLayout.enabled(context);
+    final photo = user == null ? null : ref.watch(accountImageProvider('profile')).value;
     return MarketPage(
       title: 'Profile & settings',
       dark: true,
@@ -2928,22 +3121,59 @@ class ProfileScreen extends ConsumerWidget {
           : const CustomerNavigation(index: 3),
       nav: contractor ? null : 2,
       children: [
-        MarketBanner(
-          user?.name ?? 'Eden profile',
-          contractor ? 'Contractor view' : 'Customer view',
-          Icons.person_outline,
-        ),
+        if (EdenDesktopLayout.enabled(context))
+          MarketBanner(
+            user?.name ?? 'Quality Copilot profile',
+            contractor ? 'Contractor view' : 'Customer view',
+            Icons.person_outline,
+          )
+        else
+          GlassCard(
+            solid: true,
+            raised: true,
+            child: Row(
+              children: [
+                CircleAvatar(
+                  radius: 28,
+                  backgroundColor: const Color(0xFFEAF6DF),
+                  backgroundImage: photo == null ? null : MemoryImage(photo),
+                  child: photo != null ? null : const Icon(
+                    Icons.person_outline,
+                    color: Color(0xFF356B19),
+                    size: 28,
+                  ),
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        user?.name ?? 'Quality Copilot profile',
+                        style: Theme.of(context).textTheme.titleLarge,
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        contractor ? 'Contractor view' : 'Customer view',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
         MarketCard(
           children: [
             if (user != null) ...[
-              if (ref.watch(accountImageProvider('profile')).value
-                  case final photo?)
+              if (!mobile && photo != null)
                 CircleAvatar(radius: 28, backgroundImage: MemoryImage(photo)),
               Text(user.email),
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 leading: const Icon(Icons.edit_outlined),
                 title: const Text('Edit profile'),
+                trailing: mobile ? const Icon(Icons.chevron_right) : null,
                 onTap: () => context.push('/profile/edit'),
               ),
             ],
@@ -2952,6 +3182,8 @@ class ProfileScreen extends ConsumerWidget {
                 contentPadding: EdgeInsets.zero,
                 leading: const Icon(Icons.verified_user_outlined),
                 title: const Text('Verification documents'),
+                subtitle: mobile ? Text(ref.watch(contractorVerificationProvider).value ?? 'View verification status') : null,
+                trailing: mobile ? const Icon(Icons.chevron_right) : null,
                 onTap: () => context.push('/verification'),
               ),
             if (registration.phone.isNotEmpty) Text(registration.phone),
@@ -2959,6 +3191,10 @@ class ProfileScreen extends ConsumerWidget {
               Text(registration.area),
             if (contractor && registration.service.isNotEmpty)
               Text(registration.service),
+            if (mobile && contractor) ...[
+              const Divider(),
+              const MarketHeading('Work & activity', compact: true),
+            ],
             if (!contractor) const Divider(),
             if (!contractor)
               const ListTile(
@@ -2985,8 +3221,10 @@ class ProfileScreen extends ConsumerWidget {
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => context.push('/account/${section.name}'),
               ),
-            if (!contractor) const Divider(),
-            if (!contractor)
+            if (!contractor || mobile) const Divider(),
+            if (mobile)
+              const MarketHeading('Preferences & help', compact: true)
+            else if (!contractor)
               const ListTile(
                 contentPadding: EdgeInsets.zero,
                 title: Text('Preferences & help'),
@@ -3020,7 +3258,7 @@ class ProfileScreen extends ConsumerWidget {
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => context.push('/integration-demo'),
               ),
-            if (!contractor) const Divider(),
+            if (!contractor || mobile) const Divider(),
             ModeSwitchTile(contractor: contractor, area: registration.area),
             ListTile(
               contentPadding: EdgeInsets.zero,
@@ -3959,7 +4197,7 @@ class ProfileScreen extends ConsumerWidget {
 //               (booking.status != JobStatus.searching || available)),
 //     );
 //     return MarketPage(
-//       title: contractor ? 'Eden Contractor' : 'My bookings',
+//       title: contractor ? 'Quality Copilot Contractor' : 'My bookings',
 //       nav: contractor ? null : 1,
 //       dark: true,
 //       darkNavigation: contractor ? null : const CustomerNavigation(index: 1),
@@ -4673,7 +4911,7 @@ class ProfileScreen extends ConsumerWidget {
 //       nav: contractor ? null : 2,
 //       children: [
 //         MarketBanner(
-//           user?.name ?? 'Eden profile',
+//           user?.name ?? 'Quality Copilot profile',
 //           contractor ? 'Contractor view' : 'Customer view',
 //           Icons.person_outline,
 //         ),

@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 
 import 'features/home/marketplace.dart';
 import 'features/home/presentation/screens/demo_settings_screen.dart';
@@ -58,14 +59,15 @@ class EdenApp extends ConsumerWidget {
       if (message != null)
         _messenger.currentState?.showSnackBar(SnackBar(content: Text(message)));
     });
-    return MaterialApp.router(
+    final router=ref.watch(appRouterProvider);
+    return LayoutBuilder(builder:(context,constraints)=>MaterialApp.router(
       scaffoldMessengerKey: _messenger,
-      title: 'Eden',
-      theme: AppTheme.lightTheme,
+      title: 'Quality Copilot',
+      theme: !kIsWeb||constraints.maxWidth<1100 ? EdenDarkTheme.mobileData : AppTheme.lightTheme,
       darkTheme: EdenDarkTheme.data,
       themeMode: ThemeMode.light,
-      routerConfig: ref.watch(appRouterProvider),
+      routerConfig: router,
       debugShowCheckedModeBanner: false,
-    );
+    ));
   }
 }

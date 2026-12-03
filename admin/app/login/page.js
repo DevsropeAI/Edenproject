@@ -12,7 +12,7 @@ export default async function Login({ searchParams }) {
             <path d="M9 21v-8h6v8" />
           </svg>
         </div>
-        <h1 id="admin-login-title">Eden Admin</h1>
+        <h1 id="admin-login-title">Quality Copilot Admin</h1>
         <p className="admin-login__intro">Sign in to manage the marketplace.</p>
         {error && (
           <p className="admin-login__error" role="alert">

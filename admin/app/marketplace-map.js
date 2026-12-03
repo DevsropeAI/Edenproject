@@ -95,7 +95,7 @@ export default function MarketplaceMap({ data, search='', contractors:walkingCon
     const key=JSON.stringify([query,filters]);
     if(visible.length&&viewKey.current!==key){mapRef.current.fitBounds(visible.map(m=>[m.latitude,m.longitude]),{maxZoom:14,padding:[45,45]});viewKey.current=key;}
     if(loggedMarkerCount.current!==visible.length){mapDiagnostic('info','map-markers-rendered',{markerCount:visible.length});loggedMarkerCount.current=visible.length;}
-    } catch(error){mapDiagnostic('error','map-markers-failed',{...mapFailureDetails(error),markerCount:visible.length});setError('Map locations could not be drawn. Check the browser Console for Eden Maps diagnostics.');}
+    } catch(error){mapDiagnostic('error','map-markers-failed',{...mapFailureDetails(error),markerCount:visible.length});setError('Map locations could not be drawn. Check the browser Console for Quality Copilot Maps diagnostics.');}
   },[ready,visible,data.config,query,filters]);
   const focusWorker=worker=>{
     setSelected(worker.id);const marker=data.markers.find(m=>m.id===worker.id);

@@ -276,7 +276,7 @@ class VerificationScreen extends ConsumerWidget {
       children: [
         const MarketBanner(
           'Verification documents',
-          'Upload your ID and insurance. Eden reviews both documents before you can accept jobs.',
+          'Upload your ID and insurance. Quality Copilot reviews both documents before you can accept jobs.',
           Icons.verified_user_outlined,
         ),
         MarketCard(
@@ -610,7 +610,7 @@ class VerificationScreen extends ConsumerWidget {
 //       children: [
 //         const MarketBanner(
 //           'Verification documents',
-//           'Upload your ID and insurance. Eden reviews both documents before you can accept jobs.',
+//           'Upload your ID and insurance. Quality Copilot reviews both documents before you can accept jobs.',
 //           Icons.verified_user_outlined,
 //         ),
 //         MarketCard(

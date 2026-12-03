@@ -13,7 +13,7 @@ void main() {
       await tester.tap(find.text('Long-term / recurring'));
       await tester.pumpAndSettle();
       expect(value, 'long_term');
-      expect(find.textContaining('Eden will assign'), findsOneWidget);
+      expect(find.textContaining('Quality Copilot will assign'), findsOneWidget);
       await tester.tap(find.text('One-time service'));
       await tester.pumpAndSettle();
       expect(value, 'one_time');

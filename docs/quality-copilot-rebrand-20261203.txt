@@ -1,0 +1,56 @@
+Quality Copilot rebrand and yellow accents — 3 December 2026
+
+Visible branding updated from Eden to Quality Copilot across Flutter screens, auth/error/help text, desktop sidebar, admin headings/login/browser metadata, diagnostic labels, reset-email subject/body, new Stripe checkout product descriptions and future seed text. Geocoding User-Agent now identifies QualityCopilot. Web/PWA title and install metadata, Android launcher label, Apple display names, Windows captions/product descriptions and Linux window captions were updated. App icons were not redesigned.
+
+Compatibility: internal Dart class names/package imports, bundle/application IDs, binary names, database name, API URLs, environment keys (EDEN_*), stored session keys, Stripe metadata/idempotency keys and existing coupon codes remain unchanged. No integration contract was renamed. No migrations, database/seed commands, account changes or deployments were run.
+
+Historical/stored content was not rewritten. Existing service descriptions or consent-policy wording stored in the database can still contain the old name. Already-accepted consent wording must not be silently changed. Existing provider-side email sender display names or historical Stripe records may also retain old branding; configuration/history requires separate review. Modified seed scripts apply new wording on fresh inserts only, not existing rows.
+
+Yellow remains secondary: highlighted Explore services / Manage properties actions, unread-update accents, contractor admin-update icon and admin Save changes button. Primary actions stay green; backgrounds stay white; text on yellow is dark. Navigation callbacks and business logic remain unchanged.
+
+Validation: 79 Flutter tests passed (1 existing browser-only test skipped); 150 backend/loader tests passed (1 existing database integration test skipped); admin production build passed. Web JSON, Android XML and Apple plist display metadata validated. Native platform packages were not built; new launcher names require rebuilt installed apps. Real-browser/PWA installation appearance still needs review.
+
+Manual review: hot restart Flutter and restart backend/admin. Review login/registration, desktop sidebar, mobile page titles, customer/contractor details, notifications and yellow secondary actions at phone/desktop widths. Build new web assets for updated browser/PWA names; installed PWAs may retain cached install labels until updated/reinstalled. Keep the existing API URL/env configuration. Backend and admin redeploy separately from the Flutter web ZIP.
+
+Files currently changed for this rebrand follow-up:
+admin/app/dashboard.js
+admin/app/globals.css
+admin/app/layout.js
+admin/app/login/page.js
+admin/app/map-diagnostics.mjs
+admin/app/marketplace-map.js
+admin/app/page.js
+android/app/src/main/AndroidManifest.xml
+backend/geocoding.mjs
+backend/init-db.mjs
+backend/payments.mjs
+backend/scripts/seed-services.mjs
+backend/scripts/seed-walking.mjs
+backend/start.mjs
+ios/Runner/Info.plist
+lib/app.dart
+lib/core/config/app_config.dart
+lib/core/widgets/desktop_workspace.dart
+lib/core/widgets/glass_controls.dart
+lib/features/auth/data/repositories/auth_repository.dart
+lib/features/auth/presentation/screens/account_form_screen.dart
+lib/features/auth/presentation/screens/onboarding_screen.dart
+lib/features/home/presentation/screens/admin_job_update.dart
+lib/features/home/presentation/screens/booking_arrangement_picker.dart
+lib/features/home/presentation/screens/booking_location.dart
+lib/features/home/presentation/screens/customer_desktop_overview.dart
+lib/features/home/presentation/screens/customer_home_screen.dart
+lib/features/home/presentation/screens/explore_services_screen.dart
+lib/features/home/presentation/screens/integration_demo_screen.dart
+lib/features/home/presentation/screens/marketplace_screens.dart
+lib/features/home/presentation/screens/profile_tools.dart
+lib/features/home/presentation/screens/walking_screen.dart
+linux/runner/my_application.cc
+macos/Runner/Info.plist
+test/booking_arrangement_picker_test.dart
+web/google_maps_loader.js
+web/index.html
+web/manifest.json
+windows/runner/Runner.rc
+windows/runner/main.cpp
+docs/quality-copilot-rebrand-20261203.txt
