@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart' as google;
 
@@ -328,6 +330,10 @@ class _GoogleMarkersState extends State<_GoogleMarkers> {
   Widget build(BuildContext context) => _markerError != null
       ? Center(child: Text(_markerError!))
       : google.GoogleMap(
+          // Claim map drags before the surrounding page's scroll recognizer.
+          gestureRecognizers: <Factory<OneSequenceGestureRecognizer>>{
+            Factory<OneSequenceGestureRecognizer>(EagerGestureRecognizer.new),
+          },
           webGestureHandling: google.WebGestureHandling.greedy,
           initialCameraPosition: google.CameraPosition(
             target: google.LatLng(

@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:geolocator/geolocator.dart';
@@ -240,6 +241,10 @@ class _PropertyMapState extends State<PropertyMap> {
         return const Center(child: CircularProgressIndicator());
       }
       return google.GoogleMap(
+        webGestureHandling: google.WebGestureHandling.greedy,
+        gestureRecognizers: <Factory<OneSequenceGestureRecognizer>>{
+          Factory<OneSequenceGestureRecognizer>(EagerGestureRecognizer.new),
+        },
         initialCameraPosition: google.CameraPosition(
           target: google.LatLng(_pin.latitude, _pin.longitude),
           zoom: widget.initialZoom,
