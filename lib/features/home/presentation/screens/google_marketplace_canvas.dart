@@ -328,6 +328,7 @@ class _GoogleMarkersState extends State<_GoogleMarkers> {
   Widget build(BuildContext context) => _markerError != null
       ? Center(child: Text(_markerError!))
       : google.GoogleMap(
+          webGestureHandling: google.WebGestureHandling.greedy,
           initialCameraPosition: google.CameraPosition(
             target: google.LatLng(
               widget.initialLocation?.latitude ?? (widget.markers.isEmpty ? 0 : (widget.markers.first['latitude'] as num).toDouble()),
