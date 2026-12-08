@@ -74,6 +74,8 @@ test('a reopened job excludes the departing contractor, hides prior work, and re
   const list = user => marketplace({ method: 'GET', path: '/api/bookings', user, run: async () => [row] });
   const workUser = { ...contractor, area: 'Lahore', service: 'Snow removal' };
   assert.deepEqual(await list(workUser), []);
+  assert.deepEqual(await list({ ...workUser, id: 'next-worker' }), []);
+  row.dispatch_status='assigned'; row.assigned_contractor_id='next-worker';
   const [offer] = await list({ ...workUser, id: 'next-worker' });
   assert.equal(offer.status, 'searching');
   assert.equal(offer.assignmentHistory, undefined);

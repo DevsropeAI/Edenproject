@@ -1,4 +1,5 @@
 import { openDatabase } from './db.mjs';
+import {createBookingMailer} from './booking-emails.mjs';
 import { configureDatabase } from './local-setup.mjs';
 import { createApi } from './server.mjs';
 import { createWalking } from './walking.mjs';
@@ -19,6 +20,7 @@ if (Boolean(EDEN_SMTP_URL) !== Boolean(EDEN_EMAIL_FROM)) {
   throw new Error('Configure both EDEN_SMTP_URL and EDEN_EMAIL_FROM to enable password reset.');
 }
 const mail = EDEN_SMTP_URL ? nodemailer.createTransport(EDEN_SMTP_URL) : null;
+const bookingMailer=mail?createBookingMailer(mail,EDEN_EMAIL_FROM,process.env.EDEN_CUSTOMER_APP_URL):null;
 
 const { STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, EDEN_PAYMENT_RETURN_URL } = process.env;
 const paymentConfig = [STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, EDEN_PAYMENT_RETURN_URL];
@@ -45,17 +47,24 @@ const [largeJobsVersions] = largeJobsMigrationTables.length
   ? await db.execute("SELECT version FROM schema_migrations WHERE version='004_large_jobs_dispatch'")
   : [[]];
 const largeJobsDispatch = largeJobsVersions.length === 1;
+const [categoryVersions] = migrationTables.length
+  ? await db.execute("SELECT version FROM schema_migrations WHERE version='005_service_categories'") : [[]];
+const [notificationVersions]=migrationTables.length?await db.execute("SELECT version FROM schema_migrations WHERE version='006_admin_notifications'"):[[]];
 const [walkingVersions]=migrationTables.length?await db.execute("SELECT version FROM schema_migrations WHERE version='003_walking_shifts'"):[[]];
 const walking=walkingVersions.length&&process.env.EDEN_ENABLE_WALKING!=='false'?createWalking(db):undefined;
 const server = createApi({
   db,
   structuredAddresses,
   servicesPricing: pricingVersions.length===1,
+  serviceCategories: categoryVersions.length === 1,
+  adminNotifications: notificationVersions.length === 1,
   largeJobsDispatch,
   walking,
   payments,
   origins: (process.env.EDEN_ORIGINS ?? '').split(',').map(origin => origin.trim()),
   adminKey: process.env.EDEN_ADMIN_KEY,
+  sendBookingQuotation: bookingMailer?.quotation,
+  sendContractorAssignment: bookingMailer?.assignment,
   phoneVerification: createPhoneVerification(process.env),
   sendPasswordReset: mail ? (email, code) => mail.sendMail({
     from: EDEN_EMAIL_FROM, to: email, subject: 'Reset your Quality Copilot password',

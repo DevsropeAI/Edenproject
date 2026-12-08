@@ -1,5 +1,63 @@
 import { readFile } from 'node:fs/promises';
 
+export async function runAdminNotificationsMigration(db) {
+  const c=await db.getConnection();let locked=false;
+  const version='006_admin_notifications';
+  try {
+    const [[lock]]=await c.query("SELECT GET_LOCK(CONCAT(DATABASE(), ':eden-migrations'), 20) AS acquired");
+    if(lock.acquired!==1)throw new Error('Could not acquire migration lock.');
+    locked=true;
+    if(await versionApplied(c,version))return {version,status:'skipped'};
+    if(!await tableExists(c,'schema_migrations'))throw new Error('The existing migration registry is required.');
+    if(!await tableExists(c,'admin_notifications'))await c.query(`CREATE TABLE IF NOT EXISTS admin_notifications (
+      id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+      dedupe_key CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+      entity_type VARCHAR(20) NOT NULL,target_id VARCHAR(64) NOT NULL,section VARCHAR(32) NOT NULL,
+      title VARCHAR(180) NOT NULL,message VARCHAR(300) NOT NULL,
+      created_at TIMESTAMP(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),read_at TIMESTAMP(6) NULL DEFAULT NULL,
+      UNIQUE KEY uq_admin_notification_event (dedupe_key),
+      KEY idx_admin_notification_unread (read_at,id),KEY idx_admin_notification_target (entity_type,target_id)
+    ) ENGINE=InnoDB`);
+    const [columns]=await c.query('SHOW COLUMNS FROM admin_notifications');
+    for(const name of ['id','dedupe_key','entity_type','target_id','section','title','message','created_at','read_at'])
+      if(!columns.some(column=>column.Field===name))throw new Error('Notification table is incomplete: '+name);
+    const [indexes]=await c.query('SHOW INDEX FROM admin_notifications');
+    if(!indexes.some(index=>index.Key_name==='uq_admin_notification_event'&&Number(index.Non_unique)===0))throw new Error('Notification event uniqueness is required.');
+    await c.execute('INSERT IGNORE INTO schema_migrations (version) VALUES (?)',[version]);
+    return {version,status:'applied'};
+  } finally {try{if(locked)await c.query("SELECT RELEASE_LOCK(CONCAT(DATABASE(), ':eden-migrations'))");}finally{c.release();}}
+}
+
+export async function runServiceCategoriesMigration(db) {
+  const c = await db.getConnection();
+  let locked = false;
+  const version = '005_service_categories';
+  try {
+    const [[lock]] = await c.query("SELECT GET_LOCK(CONCAT(DATABASE(), ':eden-migrations'), 20) AS acquired");
+    if (lock.acquired !== 1) throw new Error('Could not acquire migration lock.');
+    locked = true;
+    if (await versionApplied(c, version)) return { version, status: 'skipped' };
+    if (!await versionApplied(c, '002_services_pricing')) throw new Error('Migration 002 is required first.');
+    if (!await tableExists(c, 'service_categories')) {
+      await c.query(`CREATE TABLE IF NOT EXISTS service_categories (
+        id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+        name VARCHAR(80) NOT NULL, UNIQUE KEY uq_service_categories_name (name)
+      ) ENGINE=InnoDB`);
+    }
+    const [[column]] = await c.execute("SELECT COUNT(*) AS n FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='services' AND COLUMN_NAME='category_id'");
+    if (!Number(column.n)) await c.query('ALTER TABLE services ADD COLUMN category_id INT UNSIGNED NULL DEFAULT NULL');
+    const [types] = await c.execute("SELECT TABLE_NAME, COLUMN_TYPE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND ((TABLE_NAME='services' AND COLUMN_NAME='category_id') OR (TABLE_NAME='service_categories' AND COLUMN_NAME='id'))");
+    if (types.length !== 2 || types[0].COLUMN_TYPE !== types[1].COLUMN_TYPE) throw new Error('Category foreign key types differ.');
+    const [[foreign]] = await c.execute("SELECT COUNT(*) AS n FROM information_schema.TABLE_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE() AND TABLE_NAME='services' AND CONSTRAINT_NAME='fk_services_category'");
+    if (!Number(foreign.n)) await c.query('ALTER TABLE services ADD CONSTRAINT fk_services_category FOREIGN KEY (category_id) REFERENCES service_categories(id)');
+    await c.execute('INSERT IGNORE INTO schema_migrations (version) VALUES (?)', [version]);
+    return { version, status: 'applied' };
+  } finally {
+    try { if (locked) await c.query("SELECT RELEASE_LOCK(CONCAT(DATABASE(), ':eden-migrations'))"); }
+    finally { c.release(); }
+  }
+}
+
 // Importing this module never applies a migration. Application is explicitly gated.
 export async function addressesReady(db) {
   const [rows] = await db.execute(

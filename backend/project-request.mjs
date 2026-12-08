@@ -4,7 +4,7 @@ const fail=(status,message)=>{throw Object.assign(new Error(message),{status});}
 export const projectTypes=['Deck building','Fence installation','Hardscaping','Paver installation','Driveway construction','Walkway construction','Retaining wall','Landscaping','Other'];
 export const projectServices=['Construction service','Installation','Repair','Maintenance','Other'];
 export const projectStatuses=['Ready to hire','Thinking, consultation first','Planning and budgeting','Just researching'];
-export const projectStarts=['Within a week','Within a month','Within 3 months','Flexible'];
+export const projectStarts=['As soon as possible','Within a week','Within a month','Within 3 months','Flexible'];
 export function pricingMode(value=process.env.PRICING_MODE??'customer_budget'){
   if(!['customer_budget','calculated_quote'].includes(value))throw new Error('PRICING_MODE must be customer_budget or calculated_quote.');
   return value;
@@ -44,7 +44,7 @@ export function createRequestStore(db,withPricingColumns){
         if(!p||!s)fail(404,'Property or service unavailable.');
         const property={...(typeof p.details==='string'?JSON.parse(p.details):p.details),id:p.id,...(p.city_id!=null?{cityId:p.city_id}:{})};
         const details={...validated,...schedule,...answers,pricingMode:'customer_budget',bookingType,recurring:false,property,service:s.id,serviceTitle:s.title,total:null};
-        const dispatch=bookingType==='long_term'?'pending_admin':'open';
+        const dispatch='pending_admin';
         const [result]=withPricingColumns?await c.execute('INSERT INTO bookings (customer_id,details,service_category,quoted_total_cents,currency,dispatch_status) VALUES (?,?,?,?,?,?)',[user.id,JSON.stringify(details),s.service_category,null,'CAD',dispatch]):await c.execute('INSERT INTO bookings (customer_id,details) VALUES (?,?)',[user.id,JSON.stringify(details)]);
         await c.commit();return {...details,id:result.insertId,status:'searching',version:0,dispatch_status:dispatch};
       }catch(error){await c.rollback();throw error;}finally{c.release();}
@@ -63,6 +63,7 @@ export function createRequestStore(db,withPricingColumns){
         const schedule=bookingSchedule(input);
         const overrides={...(d.propertyOverrides??{}),notes:input.propertyNotes.trim(),measurements:propertyMeasurements(input.measurements,d.property.measurements)};
         const next={...d,...answers,...schedule,notes:input.notes.trim(),property:{...d.property,...overrides},propertyOverrides:overrides};
+        if (next.customerQuotation) next.customerQuotation={...next.customerQuotation,status:'superseded',supersededAt:new Date().toISOString()};
         if(preview){await c.commit();return {totalCents:null,estimatedBudgetCents:answers.estimatedBudgetCents,currency:'CAD'};}
         const [r]=await c.execute("UPDATE bookings SET details=?,version=version+1 WHERE id=? AND version=? AND status='searching' AND contractor_id IS NULL",[JSON.stringify(next),id,row.version]);
         if(!r.affectedRows)fail(409,'The booking changed. Refresh and try again.');

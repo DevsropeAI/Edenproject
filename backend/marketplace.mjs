@@ -39,12 +39,6 @@ export function image(value) {
 
 const parse = value => typeof value === 'string' ? JSON.parse(value) : value;
 const property = row => ({ ...parse(row.details), id: row.id });
-// Public offers are global. Service specialties and work-city are profile data,
-// not eligibility filters. Explicit long-term requests require admin assignment.
-function matchesOffer(details, user) {
-  return details.bookingType !== 'long_term' && !details.releasedBy?.includes(user.id);
-}
-
 function offerDetails(row) {
   const details = parse(row.details);
   if (row.status !== 'searching' || row.current_property == null) return details;
@@ -56,7 +50,8 @@ const currentPropertyJoin = `LEFT JOIN properties p ON p.owner = b.customer_id
   AND p.id = JSON_UNQUOTE(JSON_EXTRACT(b.details, '$.property.id'))`;
 
 const booking = (row, audience) => {
-  const { location, releasedBy, assignmentHistory, adminUpdate,adminUpdateHistory,adminUpdateReads,adminOneTimeReview, ...details } = parse(row.details);
+  const { location, releasedBy, assignmentHistory, assignmentEmail, adminUpdate,adminUpdateHistory,adminUpdateReads,adminOneTimeReview, customerQuotation, quotationHistory, ...details } = parse(row.details);
+  if (audience?.role !== 'contractor' && customerQuotation) details.customerQuotation=customerQuotation;
   const adminUpdateNotice=audience?.role==='contractor'&&adminUpdate?.id&&!['completed','cancelled'].includes(row.status)&&adminUpdate.status!=='withdrawn'
     ? {id:adminUpdate.id,number:adminUpdate.number,createdAt:adminUpdate.createdAt,unread:adminUpdateReads?.[audience.id]!==adminUpdate.id}:null;
   if(audience?.role==='contractor'&&row.contractor_id===audience.id&&adminUpdate?.status==='pending'&&adminUpdate.contractorId===audience.id&&!['completed','cancelled'].includes(row.status)){
@@ -189,12 +184,10 @@ export async function marketplace({ method, path, user, run, first, read, addres
           .filter(row => !parse(row.details).customerDeleted).map(booking);
       }
       const records = await run(`SELECT b.*, p.details AS current_property${addressStore ? ', p.city_id AS current_city_id' : ''}, customer.name AS customer_name FROM bookings b
-        ${currentPropertyJoin} LEFT JOIN users customer ON customer.id=b.customer_id WHERE b.contractor_id = ? OR (b.dispatch_status = 'assigned' AND b.assigned_contractor_id = ? AND b.contractor_id IS NULL AND b.status = 'searching') OR
-        (b.status = 'searching' AND b.dispatch_status IN ('open', 'pending_admin') AND COALESCE(JSON_UNQUOTE(JSON_EXTRACT(b.details, '$.bookingType')), 'one_time') <> 'long_term' AND b.customer_id <> ? AND NOT EXISTS (SELECT 1 FROM preferences p WHERE p.user_id = ? AND JSON_UNQUOTE(JSON_EXTRACT(p.details, '$.available')) = 'false') AND NOT EXISTS (
-          SELECT 1 FROM declined_jobs d WHERE d.booking_id = b.id AND d.contractor_id = ?))
-        ORDER BY b.id DESC`, user.id, user.id, user.id, user.id, user.id);
-      return records.filter(row => row.contractor_id === user.id || (row.dispatch_status === 'assigned' && row.assigned_contractor_id === user.id) ||
-        (row.status === 'searching' && row.customer_id !== user.id && ['open','pending_admin'].includes(row.dispatch_status ?? 'open') && matchesOffer(offerDetails(row), user))).map(row => {
+        ${currentPropertyJoin} LEFT JOIN users customer ON customer.id=b.customer_id
+        WHERE b.contractor_id = ? OR (b.dispatch_status='assigned' AND b.assigned_contractor_id=? AND b.contractor_id IS NULL AND b.status='searching')
+        ORDER BY b.id DESC`,user.id,user.id);
+      return records.filter(row => row.contractor_id === user.id || (row.dispatch_status === 'assigned' && row.assigned_contractor_id === user.id)).map(row => {
         const job = booking({ ...row, details: offerDetails(row) }, user);
         if (row.contractor_id !== user.id) {
           const location = job.property;
@@ -256,13 +249,9 @@ export async function marketplace({ method, path, user, run, first, read, addres
     if (!row) error(404, 'Booking unavailable.');
     const customer = user.role === 'customer' && row.customer_id === user.id;
     const assigned = user.role === 'contractor' && row.contractor_id === user.id;
-    const available = user.role === 'contractor' && !await first("SELECT 1 FROM preferences WHERE user_id = ? AND JSON_UNQUOTE(JSON_EXTRACT(details, '$.available')) = 'false'", user.id);
     let details = offerDetails(row);
-    const offered = user.role === 'contractor' && row.customer_id && row.customer_id !== user.id &&
-      row.status === 'searching' && (row.dispatch_status ?? 'open') !== 'rejected' &&
-      (row.dispatch_status === 'assigned'
-        ? row.assigned_contractor_id === user.id
-        : ['open','pending_admin'].includes(row.dispatch_status ?? 'open') && available && matchesOffer(details, user));
+    const offered = user.role === 'contractor' && row.status === 'searching' && row.contractor_id == null &&
+      row.dispatch_status === 'assigned' && row.assigned_contractor_id === user.id;
     let status = row.status;
     let contractor = row.contractor_id;
     if(body.action==='read-admin-update'){
@@ -296,8 +285,8 @@ export async function marketplace({ method, path, user, run, first, read, addres
     }
     if (offered && body.action === 'decline') {
       if (row.dispatch_status === 'assigned') {
-        const nextDispatch = details.bookingType === 'long_term' ? 'pending_admin' : 'open';
-        const result = await run("UPDATE bookings SET dispatch_status = ?, assigned_contractor_id = NULL, assigned_at = NULL, admin_note = CONCAT(COALESCE(admin_note, ''), ' [Declined by contractor]') WHERE id = ? AND dispatch_status = 'assigned' AND contractor_id IS NULL AND assigned_contractor_id = ?", nextDispatch, id, user.id);
+        const nextDispatch = 'pending_admin';
+        const result = await run("UPDATE bookings SET dispatch_status = ?, assigned_contractor_id = NULL, assigned_at = NULL, version = version + 1, admin_note = CONCAT(COALESCE(admin_note, ''), ' [Declined by contractor]') WHERE id = ? AND dispatch_status = 'assigned' AND contractor_id IS NULL AND assigned_contractor_id = ? AND version = ?", nextDispatch, id, user.id, row.version);
         if (!result.affectedRows) error(409, 'The assignment changed. Refresh and try again.');
       } else {
         await run('INSERT IGNORE INTO declined_jobs (booking_id, contractor_id) VALUES (?, ?)', id, user.id);
@@ -422,7 +411,7 @@ export async function marketplace({ method, path, user, run, first, read, addres
       ];
     }
     const reopened = ['release','cancel'].includes(body.action) && status === 'searching' && contractor == null;
-    const nextDispatch = reopened ? (details.bookingType === 'long_term' ? 'pending_admin' : 'open') : row.dispatch_status;
+    const nextDispatch = reopened ? 'pending_admin' : row.dispatch_status;
     const resetDispatch = reopened ? `, dispatch_status = '${nextDispatch}', assigned_contractor_id = NULL, assigned_at = NULL` : '';
     // Read acknowledgements do not invalidate an admin's edit form. Preserve
     // the latest per-contractor read markers if one arrived during this action.

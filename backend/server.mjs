@@ -10,6 +10,10 @@ import { createGeocoding } from './geocoding.mjs';
 import { createAddressStore } from './addresses.mjs';
 import { createPricing } from './pricing.mjs';
 import { catalogAdmin, contractorServices } from './catalog-routes.mjs';
+import { categoryAdmin } from './service-categories.mjs';
+import { createCustomerQuotations } from './customer-quotations.mjs';
+import {createAdminNotifications} from './admin-notifications.mjs';
+import {createAssignmentEmails} from './assignment-emails.mjs';
 import { mapData, markerConfig } from './map-data.mjs';
 import { createServer } from 'node:http';
 import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
@@ -57,6 +61,7 @@ const digest = value => createHash('sha256').update(value).digest('hex');
 const token = () => randomBytes(32).toString('hex');
 const dummyHash = hashPassword('unused');
 
+const requestBodies=new WeakMap();
 async function readJson(req, limit = 16384) {
   let length = 0;
   const chunks = [];
@@ -67,7 +72,7 @@ async function readJson(req, limit = 16384) {
   }
   try {
     const body = JSON.parse(Buffer.concat(chunks).toString());
-    if (body && typeof body === 'object' && !Array.isArray(body)) return body;
+    if (body && typeof body === 'object' && !Array.isArray(body)) {requestBodies.set(req,body);return body;}
   } catch {}
   fail(400, 'Send a JSON object.');
 }
@@ -77,10 +82,14 @@ export function createApi({
   origins = [],
   adminKey,
   sendPasswordReset,
+  sendBookingQuotation,
+  sendContractorAssignment,
   phoneVerification,
   payments,
   structuredAddresses = false,
   servicesPricing = false,
+  serviceCategories = false,
+  adminNotifications = false,
   largeJobsDispatch = false,
   walking,
   geocoding = createGeocoding(),
@@ -92,6 +101,9 @@ export function createApi({
   const pricing = servicesPricing ? createPricing(db) : null;
   const requestStore=createRequestStore(db,servicesPricing);
   const bookingUpdates=createAdminBookingUpdates(db);
+  const quotations=createCustomerQuotations(db,sendBookingQuotation);
+  const assignmentEmails=createAssignmentEmails(db,sendContractorAssignment);
+  const notifications=adminNotifications?createAdminNotifications(db):null;
   const userById = id => first('SELECT * FROM users WHERE id = ?', id);
   const publicUser = ({ id, email, name, phone, role, customer, contractor, area, service, city_id }) => ({
     id, email, name, phone, role, area, service, cityId: city_id ?? null,
@@ -110,12 +122,81 @@ export function createApi({
     if (++attempt.count > 25) fail(429, 'Try again in a minute.');
   }
 
+  async function registerAccount(body, adminCreated = false) {
+      const { email, password } = credentials(body, true);
+      const { role } = body;
+      if (!roles.has(role)) fail(400, 'Choose an account role.');
+      if(body.workPin!=null&&role!=='contractor')fail(400,'Work-location pins are for contractor accounts.');
+      const workPin=body.workPin==null?null:validateWorkPin(body.workPin);
+      const name = field(body, 'name', 100);
+      const phone = field(body, 'phone', 35);
+      if (phone.replace(/\D/g, '').length < 7) fail(400, 'Enter a valid phone number.');
+      const catalog = role === 'contractor' && pricing ? await run('SELECT id, title FROM services WHERE active = 1 ORDER BY title') : null;
+      const { area, service } = role === 'contractor' ? contractorDetails(workPin?{...body,area:typeof body.area==='string'&&body.area.trim()?body.area:'Pinned work location'}:body, catalog?.map(row => row.title) ?? services) : { area: '', service: '' };
+      const serviceIds = body.serviceIds ?? [];
+      if (!Array.isArray(serviceIds) || serviceIds.length > 50 || serviceIds.some(id => typeof id !== 'string' || !id.length || id.length > 20) || new Set(serviceIds).size !== serviceIds.length) fail(400, 'Choose valid additional services.');
+      if (serviceIds.length && role !== 'contractor') fail(400, 'Additional services are for contractor accounts.');
+      if (serviceIds.length && !pricing) fail(503, 'Additional services are awaiting the services database update.');
+      if (serviceIds.some(id => !catalog?.some(row => row.id === id))) fail(400, 'A selected service is unavailable.');
+      if (body.workCity != null && role !== 'contractor') fail(400, 'Work city is for contractor accounts.');
+      if (body.workCity != null && !addressStore) fail(503, 'City selection is awaiting the database update. Enter the service area manually.');
+      if (phoneVerification && !adminCreated) {
+        const code = field(body, 'phoneCode', 10);
+        if (!/^\+[1-9]\d{7,14}$/.test(phone) || !/^\d{4,10}$/.test(code) || !await phoneVerification.check(phone, code)) {
+          fail(400, 'Enter a valid SMS verification code.');
+        }
+      }
+      try {
+        if (body.workCity != null || serviceIds.length || workPin) {
+          const connection = await db.getConnection();
+          try {
+            await connection.beginTransaction();
+            const transactionRun = async (sql, ...args) => (await connection.execute(sql, args))[0];
+            const transactionFirst = async (sql, ...args) => (await transactionRun(sql, ...args))[0];
+            const cityId = body.workCity != null ? await createAddressStore(transactionRun, transactionFirst).city(body.workCity) : null;
+            for (const id of [...serviceIds].sort()) {
+              if (!await transactionFirst('SELECT id FROM services WHERE id = ? AND active = 1 FOR UPDATE', id)) fail(400, 'A selected service is unavailable.');
+            }
+            const userId = token();
+            if (body.workCity != null) await transactionRun(`
+              INSERT INTO users (id, email, password, name, phone, role, customer, contractor, area, service, city_id)
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            `, userId, email, hashPassword(password), name, phone, role,
+            Number(role === 'customer'), Number(role === 'contractor'), area, service, cityId);
+            else await transactionRun(`
+              INSERT INTO users (id, email, password, name, phone, role, customer, contractor, area, service)
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            `, userId, email, hashPassword(password), name, phone, role, Number(role === 'customer'), Number(role === 'contractor'), area, service);
+            for (const id of serviceIds) await transactionRun('INSERT INTO contractor_services (user_id, service_id) VALUES (?, ?)', userId, id);
+            if(workPin)await saveWorkPin(transactionRun,userId,workPin);
+            await connection.commit();
+          } catch (error) {
+            await connection.rollback();
+            throw error;
+          } finally {
+            connection.release();
+          }
+        } else await run(`
+          INSERT INTO users (id, email, password, name, phone, role, customer, contractor, area, service)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `, token(), email, hashPassword(password), name, phone, role, Number(role === 'customer'), Number(role === 'contractor'), area, service);
+      } catch (error) {
+        if (error.code === 'ER_DUP_ENTRY') fail(409, 'An account already uses this email.');
+        throw error;
+      }
+      return { registered: true };
+  }
+
   async function route(req, path) {
     const method = req.method;
     if (method === 'POST' && path === '/api/payments/webhook' && payments) return payments.webhook(req, run, first);
     if (method === 'GET' && path === '/api/health') return { status: 'ok' };
     if (method === 'GET' && path === '/api/map-config') return markerConfig;
     if (method === 'GET' && path === '/api/services') {
+      if (serviceCategories) return run(`SELECT s.id,s.title,s.price_cents AS priceCents,s.service_category,
+        s.short_description AS description,s.image_url AS imageUrl,s.estimated_duration_minutes AS durationMinutes,
+        s.minimum_price_cents AS minimumPriceCents,s.currency,s.category_id AS categoryId,c.name AS categoryName
+        FROM services s LEFT JOIN service_categories c ON c.id=s.category_id WHERE s.active=1 ORDER BY c.name,s.title`);
       if (pricing) return run(`SELECT id,title,price_cents AS priceCents,service_category,
         short_description AS description,image_url AS imageUrl,estimated_duration_minutes AS durationMinutes,
         minimum_price_cents AS minimumPriceCents,currency FROM services WHERE active=1 ORDER BY title`);
@@ -185,69 +266,7 @@ export function createApi({
     }
     if (method === 'POST' && path === '/api/auth/register') {
       limitAuth(req);
-      const body = await readJson(req);
-      const { email, password } = credentials(body, true);
-      const { role } = body;
-      if (!roles.has(role)) fail(400, 'Choose an account role.');
-      if(body.workPin!=null&&role!=='contractor')fail(400,'Work-location pins are for contractor accounts.');
-      const workPin=body.workPin==null?null:validateWorkPin(body.workPin);
-      const name = field(body, 'name', 100);
-      const phone = field(body, 'phone', 35);
-      if (phone.replace(/\D/g, '').length < 7) fail(400, 'Enter a valid phone number.');
-      const catalog = role === 'contractor' && pricing ? await run('SELECT id, title FROM services WHERE active = 1 ORDER BY title') : null;
-      const { area, service } = role === 'contractor' ? contractorDetails(workPin?{...body,area:typeof body.area==='string'&&body.area.trim()?body.area:'Pinned work location'}:body, catalog?.map(row => row.title) ?? services) : { area: '', service: '' };
-      const serviceIds = body.serviceIds ?? [];
-      if (!Array.isArray(serviceIds) || serviceIds.length > 50 || serviceIds.some(id => typeof id !== 'string' || !id.length || id.length > 20) || new Set(serviceIds).size !== serviceIds.length) fail(400, 'Choose valid additional services.');
-      if (serviceIds.length && role !== 'contractor') fail(400, 'Additional services are for contractor accounts.');
-      if (serviceIds.length && !pricing) fail(503, 'Additional services are awaiting the services database update.');
-      if (serviceIds.some(id => !catalog?.some(row => row.id === id))) fail(400, 'A selected service is unavailable.');
-      if (body.workCity != null && role !== 'contractor') fail(400, 'Work city is for contractor accounts.');
-      if (body.workCity != null && !addressStore) fail(503, 'City selection is awaiting the database update. Enter the service area manually.');
-      if (phoneVerification) {
-        const code = field(body, 'phoneCode', 10);
-        if (!/^\+[1-9]\d{7,14}$/.test(phone) || !/^\d{4,10}$/.test(code) || !await phoneVerification.check(phone, code)) {
-          fail(400, 'Enter a valid SMS verification code.');
-        }
-      }
-      try {
-        if (body.workCity != null || serviceIds.length || workPin) {
-          const connection = await db.getConnection();
-          try {
-            await connection.beginTransaction();
-            const transactionRun = async (sql, ...args) => (await connection.execute(sql, args))[0];
-            const transactionFirst = async (sql, ...args) => (await transactionRun(sql, ...args))[0];
-            const cityId = body.workCity != null ? await createAddressStore(transactionRun, transactionFirst).city(body.workCity) : null;
-            for (const id of [...serviceIds].sort()) {
-              if (!await transactionFirst('SELECT id FROM services WHERE id = ? AND active = 1 FOR UPDATE', id)) fail(400, 'A selected service is unavailable.');
-            }
-            const userId = token();
-            if (body.workCity != null) await transactionRun(`
-              INSERT INTO users (id, email, password, name, phone, role, customer, contractor, area, service, city_id)
-              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            `, userId, email, hashPassword(password), name, phone, role,
-            Number(role === 'customer'), Number(role === 'contractor'), area, service, cityId);
-            else await transactionRun(`
-              INSERT INTO users (id, email, password, name, phone, role, customer, contractor, area, service)
-              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            `, userId, email, hashPassword(password), name, phone, role, Number(role === 'customer'), Number(role === 'contractor'), area, service);
-            for (const id of serviceIds) await transactionRun('INSERT INTO contractor_services (user_id, service_id) VALUES (?, ?)', userId, id);
-            if(workPin)await saveWorkPin(transactionRun,userId,workPin);
-            await connection.commit();
-          } catch (error) {
-            await connection.rollback();
-            throw error;
-          } finally {
-            connection.release();
-          }
-        } else await run(`
-          INSERT INTO users (id, email, password, name, phone, role, customer, contractor, area, service)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        `, token(), email, hashPassword(password), name, phone, role, Number(role === 'customer'), Number(role === 'contractor'), area, service);
-      } catch (error) {
-        if (error.code === 'ER_DUP_ENTRY') fail(409, 'An account already uses this email.');
-        throw error;
-      }
-      return { registered: true };
+      return registerAccount(await readJson(req));
     }
     if (method === 'POST' && path === '/api/auth/login') {
       limitAuth(req);
@@ -274,8 +293,27 @@ export function createApi({
       const activity=/^\/api\/admin\/contractors\/([a-f0-9]{64})\/activity$/.exec(path);
       if(method==='GET'&&activity)return contractorActivity(run,activity[1]);
       if(method==='GET'&&path==='/api/admin/live-journeys')return liveJourneys(run);
+      if(path==='/api/admin/notifications'&&method==='GET')return notifications
+        ? notifications.list(new URL(req.url,'http://localhost').searchParams.get('before'))
+        : {enabled:false,items:[],counts:{},unread:0,hasMore:false,snapshotId:0};
+      if(path==='/api/admin/notifications/read'&&method==='POST') {
+        if(!notifications)fail(503,'Notification history is awaiting migration 006.');
+        return notifications.read(await readJson(req));
+      }
+      if(method==='GET'&&path==='/api/admin/contractor-registration-options') {
+        return {services:await run('SELECT id,title FROM services WHERE active=1 ORDER BY title'),browserMapConfig:browserMapConfig()};
+      }
+      if(method==='POST'&&path==='/api/admin/contractors') {
+        const body=await readJson(req);
+        if(body.role!=null&&body.role!=='contractor')fail(400,'This form creates contractor accounts only.');
+        if(!body.workPin)fail(400,'Choose the contractor work location on the map.');
+        if(typeof body.phone!=='string'||!/^\+?[0-9][0-9 ()-]*$/.test(body.phone.trim())||!/^\d{7,15}$/.test(body.phone.replace(/\D/g,'')))fail(400,'Enter a phone number with 7 to 15 digits.');
+        return registerAccount({...body,role:'contractor'},true);
+      }
       if (pricing) {
-        const response=await catalogAdmin({path,method,read:()=>readJson(req),run,db});
+        const categoryResponse = await categoryAdmin({path,method,read:()=>readJson(req),run,enabled:serviceCategories});
+        if (categoryResponse !== undefined) return categoryResponse;
+        const response=await catalogAdmin({path,method,read:()=>readJson(req),run,db,categoriesEnabled:serviceCategories});
         if(response!==undefined)return response;
       }
       if (method === 'GET' && path === '/api/admin/dashboard') {
@@ -315,19 +353,21 @@ export function createApi({
             FROM bookings ORDER BY id DESC`)).map(row => {
               const d=typeof row.details==='string'?JSON.parse(row.details):row.details??{};
               return ({
-              id: String(row.id), title: 'Booking #' + row.id,
+              id: String(row.id), title: (d.serviceTitle ?? row.service ?? 'Booking') + ' #' + row.id,
               detail: row.service + ' · ' +(d.pricingMode==='customer_budget'?'Customer budget: CAD '+(d.estimatedBudgetCents/100).toFixed(2):row.total==null?'Price not provided':'CAD '+row.total), status: row.status,
-              version:row.version??0,bookingType:d.bookingType??'one_time',assigned:!!row.contractor_id,adminReviewed:d.adminOneTimeReview?.reviewed===true,
-              request:{...adminProject(d),service:d.service,serviceTitle:d.serviceTitle,property:d.property,notes:d.notes,scheduledDate:d.scheduledDate??d.date,bookingType:d.bookingType??'one_time',adminUpdate:d.adminUpdate??null,adminUpdateHistory:d.adminUpdateHistory??[]},
+              version:row.version??0,bookingType:d.bookingType??'one_time',assigned:!!row.contractor_id || !!row.assigned_contractor_id,customerQuotation:d.customerQuotation??null,
+              assignmentEmailStatus:d.assignmentEmail?.status??null,
+              request:{...adminProject(d),service:d.service,serviceTitle:d.serviceTitle,property:d.property,notes:d.notes,scheduledDate:d.scheduledDate??d.date,bookingType:d.bookingType??'one_time',adminUpdate:d.adminUpdate??null,customerQuotation:d.customerQuotation??null,adminUpdateHistory:d.adminUpdateHistory??[]},
             });});
         return {
           Map: [],
-          Orders: orders,
-          OneTimeJobs: orders.filter(record=>record.bookingType!=='long_term'&&!record.adminReviewed),
+          Orders: orders.filter(record=>record.assigned),
+          OneTimeJobs: orders.filter(record=>record.bookingType!=='long_term'&&!record.assigned&&!['completed','cancelled'].includes(record.status)),
           Customers: accounts.filter(user => user.customer).map(record),
           Contractors: contractors,
           Payments: payments ? await payments.adminList(run) : [],
           Services: (await run('SELECT * FROM services ORDER BY id')).map(service => ({
+            ...(serviceCategories ? { categoryId: service.category_id, categoriesEnabled: true } : {}),
             id: service.id, title: service.title, detail: 'CAD ' + (service.price_cents / 100).toFixed(2),
             description: service.short_description ?? '', imageUrl: service.image_url ?? '', durationMinutes: service.estimated_duration_minutes ?? 60, minimumPriceCents: service.minimum_price_cents ?? 0, priceCents: service.price_cents, service_category: service.service_category ?? 'small', status: service.active ? 'Active' : 'Inactive',
           })),
@@ -339,13 +379,13 @@ export function createApi({
           LargeJobs: [], // Deprecated compatibility key; service categories no longer control dispatch.
           LongTermJobs: pricing ? (await run(`SELECT b.*, u.name AS customer_name, u.email AS customer_email
             FROM bookings b LEFT JOIN users u ON u.id=b.customer_id
-            WHERE b.status='searching' AND b.dispatch_status='pending_admin'
+            WHERE b.status='searching' AND b.contractor_id IS NULL AND b.assigned_contractor_id IS NULL
             AND JSON_UNQUOTE(JSON_EXTRACT(b.details, '$.bookingType'))='long_term' ORDER BY b.id DESC`)).map(row=>{
               const d=typeof row.details==='string'?JSON.parse(row.details):row.details;
               return {id:String(row.id),title:(d.serviceTitle??d.service)+' #'+row.id,
                 detail:[row.customer_name,row.customer_email].filter(Boolean).join(' · '),
                 address:d.property?.address??'',notes:d.notes??'',propertyNotes:d.property?.notes??'',measurements:d.property?.measurements??{},
-                ...adminProject(d),version:row.version??0,service:d.service,serviceTitle:d.serviceTitle,adminUpdate:d.adminUpdate??null,property:d.property,scheduledDate:d.scheduledDate??d.date,total:d.total,status:row.dispatch_status};
+                ...adminProject(d),version:row.version??0,service:d.service,serviceTitle:d.serviceTitle,adminUpdate:d.adminUpdate??null,customerQuotation:d.customerQuotation??null,property:d.property,scheduledDate:d.scheduledDate??d.date,total:d.total,status:row.status};
             }) : [],
           Support: await run(`SELECT support.id, support.description AS title, users.email AS detail, support.status
             FROM support JOIN users ON users.id = support.user_id ORDER BY support.created_at DESC, support.id DESC`),
@@ -387,8 +427,14 @@ export function createApi({
       }
       const orderUpdate=/^\/api\/admin\/orders\/(\d+)\/update$/.exec(path);
       const completeReview=/^\/api\/admin\/orders\/(\d+)\/complete-review$/.exec(path);
-      if(method==='POST'&&completeReview)return bookingUpdates.completeReview(Number(completeReview[1]),await readJson(req,6_000_000));
-      if(method==='POST'&&orderUpdate)return bookingUpdates.edit(Number(orderUpdate[1]),await readJson(req,6_000_000));
+      if(method==='POST'&&completeReview)return quotations.propose(Number(completeReview[1]),await readJson(req,6_000_000));
+      if(method==='POST'&&orderUpdate)return quotations.propose(Number(orderUpdate[1]),await readJson(req,6_000_000));
+      const resendQuotation=/^\/api\/admin\/orders\/(\d+)\/quotation-email$/.exec(path);
+      if(method==='POST'&&resendQuotation)return quotations.resend(Number(resendQuotation[1]));
+      if(method==='GET'&&path==='/api/admin/quotation-notifications') {
+        const rows=await run("SELECT id,details FROM bookings WHERE status='searching' AND contractor_id IS NULL AND assigned_contractor_id IS NULL AND JSON_UNQUOTE(JSON_EXTRACT(details,'$.customerQuotation.status')) IN ('approved','rejected') ORDER BY id DESC LIMIT 50");
+        return rows.map(row=>{const d=typeof row.details==='string'?JSON.parse(row.details):row.details;const q=d.customerQuotation;return {bookingId:row.id,bookingType:d.bookingType??'one_time',status:q.status,reviewedAt:q.reviewedAt};});
+      }
       const order = /^\/api\/admin\/orders\/(\d+)$/.exec(path);
       if (method === 'POST' && order) {
         const { status } = await readJson(req);
@@ -401,7 +447,15 @@ export function createApi({
         return { status };
       }
       const dispatch = /^\/api\/admin\/dispatch\/(\d+)$/.exec(path);
-      if (method === 'POST' && dispatch && pricing) return assignLongTerm(db,Number(dispatch[1]),await readJson(req));
+      if (method === 'POST' && dispatch && pricing) {
+        const id=Number(dispatch[1]);
+        const result=await assignLongTerm(db,id,await readJson(req));
+        let emailStatus;
+        try{emailStatus=await assignmentEmails.send(id);}catch{emailStatus='failed';}
+        return {...result,emailStatus};
+      }
+      const assignmentResend=/^\/api\/admin\/orders\/(\d+)\/assignment-email$/.exec(path);
+      if(method==='POST'&&assignmentResend)return {emailStatus:await assignmentEmails.send(Number(assignmentResend[1]))};
       const match = /^\/api\/admin\/(accounts|support)\/([a-f0-9]{64})$/.exec(path);
       if (method === 'POST' && match) {
         const { status } = await readJson(req);
@@ -520,8 +574,9 @@ export function createApi({
     }
     if (path === '/api/support' && method === 'POST') {
       const description = field(await readJson(req), 'description', 1000);
-      await run('INSERT INTO support (id, user_id, description) VALUES (?, ?, ?)', token(), user.id, description);
-      return { submitted: true };
+      const id=token();
+      await run('INSERT INTO support (id, user_id, description) VALUES (?, ?, ?)', id, user.id, description);
+      return { submitted: true, id };
     }
     if (path === '/api/support' && method === 'GET') {
       return await run('SELECT id, description, status FROM support WHERE user_id = ? ORDER BY created_at DESC, id DESC', user.id);
@@ -583,6 +638,8 @@ export function createApi({
       }
     }
     const updateReview=/^\/api\/bookings\/(\d+)\/admin-update$/.exec(path);
+    const quotationReview=/^\/api\/bookings\/(\d+)\/quotation$/.exec(path);
+    if(method==='POST'&&quotationReview)return quotations.review(user,Number(quotationReview[1]),await readJson(req));
     if(method==='POST'&&updateReview)return bookingUpdates.review(user,Number(updateReview[1]),await readJson(req));
     const result = await marketplace({ method, path, user, run, first, addressStore, pricing, requestStore, pricing_mode, read: () => readJson(req, 3_000_000) });
     if (result !== undefined) return result;
@@ -603,7 +660,12 @@ export function createApi({
       return;
     }
     try {
-      const result = await route(req, new URL(req.url, 'http://localhost').pathname);
+      const path=new URL(req.url,'http://localhost').pathname;
+      const result = await route(req,path);
+      if(notifications&&['POST','DELETE'].includes(req.method)) {
+        try{await notifications.mutation(path,req.method,requestBodies.get(req),result);}
+        catch(error){console.warn('Admin notification recording failed',error.code??error.name);}
+      }
       res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(result));
     } catch (error) {
       if (!error.status) console.error(error);

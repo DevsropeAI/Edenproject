@@ -1,8 +1,9 @@
 import { randomBytes } from 'node:crypto';
+import { validateCategory } from './service-categories.mjs';
 const fail = (status,message) => {throw Object.assign(new Error(message),{status});};
 const integer = (v,max=1000000) => Number.isInteger(v)&&v>=0&&v<=max;
 const str = (v,max=100) => typeof v==='string'&&v.trim().length>0&&v.length<=max;
-export async function catalogAdmin({path,method,read,run,db}) {
+export async function catalogAdmin({path,method,read,run,db,categoriesEnabled=false}) {
   const match=/^\/api\/admin\/(services|add-ons|pricing-rules|taxes|coupons)(?:\/([A-Za-z0-9_-]{1,40}))?$/.exec(path);
   if(!match)return undefined;
   const [,kind,id]=match;
@@ -11,6 +12,7 @@ export async function catalogAdmin({path,method,read,run,db}) {
   if(method!=='POST'||(!id&&kind!=='services'))return undefined;
   const b=await read();
   if(kind==='services') {
+    if (b.categoryId !== undefined && !categoriesEnabled) fail(503,'Service categories are awaiting database migration 005.');
     if(!['Active','Inactive'].includes(b.status)||!integer(b.priceCents)||b.priceCents<100)fail(400,'Check price and status.');
     if((!id||b.title!=null)&&!str(b.title,80))fail(400,'Enter a service name (up to 80 characters).');
     if(b.minimumPriceCents!=null&&!integer(b.minimumPriceCents))fail(400,'Invalid minimum price.');
@@ -18,7 +20,13 @@ export async function catalogAdmin({path,method,read,run,db}) {
     if(b.shortDescription!=null&&(typeof b.shortDescription!=='string'||b.shortDescription.length>300))fail(400,'Invalid description.');
     if(b.imageUrl!=null&&(typeof b.imageUrl!=='string'||b.imageUrl.length>500||b.imageUrl&&!/^https:\/\//.test(b.imageUrl)))fail(400,'Use an HTTPS image URL.');
     if(!id){
+      if (b.categoryId !== undefined) await validateCategory(b.categoryId, run);
       const serviceId='svc'+randomBytes(8).toString('hex');
+      if (b.categoryId !== undefined) {
+        await run(`INSERT INTO services (id,title,price_cents,active,short_description,image_url,estimated_duration_minutes,minimum_price_cents,currency,category_id)
+          VALUES (?,?,?,?,?,?,?,?,?,?)`,serviceId,b.title.trim(),b.priceCents,Number(b.status==='Active'),b.shortDescription??'',b.imageUrl||null,b.estimatedDurationMinutes??60,b.minimumPriceCents??0,'CAD',b.categoryId);
+        return {saved:true,id:serviceId};
+      }
       await run(`INSERT INTO services (id,title,price_cents,active,short_description,image_url,estimated_duration_minutes,minimum_price_cents,currency)
         VALUES (?,?,?,?,?,?,?,?,?)`,serviceId,b.title.trim(),b.priceCents,Number(b.status==='Active'),b.shortDescription??'',b.imageUrl||null,b.estimatedDurationMinutes??60,b.minimumPriceCents??0,'CAD');
       return {saved:true,id:serviceId};
@@ -28,6 +36,7 @@ export async function catalogAdmin({path,method,read,run,db}) {
     const execute=connection ? async(sql,...args)=>(await connection.execute(sql,args))[0] : run;
     try {
       if(connection)await connection.beginTransaction();
+      if (b.categoryId !== undefined) await validateCategory(b.categoryId, execute);
       if(b.title!=null){
         const [existing]=await execute('SELECT title FROM services WHERE id=? FOR UPDATE',id);
         if(!existing)fail(404,'Service unavailable.');
@@ -38,6 +47,7 @@ export async function catalogAdmin({path,method,read,run,db}) {
         short_description=COALESCE(?,short_description),image_url=COALESCE(?,image_url) WHERE id=?`,
         Number(b.status==='Active'),b.priceCents,b.title?.trim()??null,b.minimumPriceCents??null,b.estimatedDurationMinutes??null,b.shortDescription??null,b.imageUrl??null,id);
       if(!r.affectedRows)fail(404,'Service unavailable.');
+      if (b.categoryId !== undefined) await execute('UPDATE services SET category_id=? WHERE id=?', b.categoryId, id);
       if(connection)await connection.commit();
       return {saved:true};
     }catch(e){if(connection)await connection.rollback();throw e;}finally{connection?.release();}

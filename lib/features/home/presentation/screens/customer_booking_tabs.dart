@@ -175,7 +175,7 @@ class _CustomerBookingTabsState extends State<CustomerBookingTabs> {
         const SizedBox(height: EdenSpacing.gap),
         Text(switch (_tab) {
           CustomerBookingTab.newBookings =>
-            'Placed bookings waiting for contractor acceptance.',
+            'Requests awaiting admin review and contractor assignment.',
           CustomerBookingTab.inProgress =>
             'Accepted, on the way, working or awaiting your approval.',
           CustomerBookingTab.completed => 'Services that have been completed.',
@@ -273,7 +273,7 @@ class _CustomerBookingTabsState extends State<CustomerBookingTabs> {
             ),
             const SizedBox(height: EdenSpacing.gap),
             StatusChip(
-              label: booking.status.label,
+              label: booking.status == JobStatus.searching ? 'Awaiting admin assignment' : booking.status.label,
               status: switch (booking.status) {
                 JobStatus.searching => EdenStatus.pending,
                 JobStatus.completed => EdenStatus.complete,

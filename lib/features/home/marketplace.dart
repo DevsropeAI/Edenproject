@@ -233,7 +233,8 @@ class Booking {
     (version, notice) => notice.version > version ? notice.version : version,
   );
   bool get hasUnreadUpdates =>
-      latestCustomerNoticeVersion > customerNoticeReadVersion;
+      latestCustomerNoticeVersion > customerNoticeReadVersion ||
+      (project['customerQuotation'] is Map && (project['customerQuotation'] as Map)['status'] == 'pending');
 
   bool hasUnreadMessages(bool contractor) => messages
       .skip(contractor ? contractorRead : customerRead)
@@ -524,6 +525,9 @@ class Properties extends MarketplaceRecords<Property> {
 }
 
 class Bookings extends MarketplaceRecords<Booking> {
+  Future<bool> reviewQuotation(int id, String revisionId, String decision) => saveChange((api) async {
+    await api.post('$path/$id/quotation', data: {'revisionId': revisionId, 'decision': decision});
+  });
   Future<void> markAdminUpdateRead(int id,String revisionId)async{
     final account=ref.read(_marketplaceModeProvider);
     final response=await ref.read(apiClientProvider).post('$path/$id',data:{'action':'read-admin-update','revisionId':revisionId});

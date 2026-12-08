@@ -7,7 +7,7 @@ import {createApi} from './server.mjs';
 const worker={id:'worker',role:'contractor'};
 const details={pricingMode:'customer_budget',bookingType:'one_time',service:'snow',serviceTitle:'Snow Removal',estimatedBudgetCents:10000,contactName:'Example Customer',contactPhone:'+1 202-555-0147',purpose:'Example project',projectStatus:'Ready to hire',startTimeframe:'Flexible',notes:'Original notes',additionalComments:'Example comment',date:'2026-12-01T12:00:00Z',scheduledDate:'2026-12-01',property:{id:1,name:'Example home',address:'Example Street, Example City',notes:'Original gate',type:'House',size:'Standard',pin:{latitude:31,longitude:74},measurements:{driveway:'medium',walkway:'none',frontYard:false,backyard:false}},messages:[],total:null};
 function fixture(overrides={}){
-  let row={id:1,version:2,status:'accepted',customer_id:'owner',contractor_id:worker.id,dispatch_status:'open',details:structuredClone(details),...overrides};
+  let row={id:1,version:2,status:'accepted',customer_id:'owner',contractor_id:worker.id,dispatch_status:'assigned',assigned_contractor_id:worker.id,details:structuredClone(details),...overrides};
   const writes=[];
   const db={getConnection:async()=>{
     let next=structuredClone(row);
@@ -88,7 +88,7 @@ test('before/after acceptance highlights are private per contractor and viewing 
     await read(worker);assert.equal((await f.list(worker))[0].adminUpdateNotice.unread,false);
     assert.equal(f.row.details.adminUpdate.status,status==='searching'?'applied':'pending');
     if(status==='accepted')assert.equal(f.row.details.notes,'Original notes');
-    else assert.equal((await f.list({id:'second',role:'contractor'}))[0].adminUpdateNotice.unread,true);
+    else assert.deepEqual(await f.list({id:'second',role:'contractor'}),[]);
     await assert.rejects(read({id:'owner',role:'customer'}),{status:404});
     const next=await f.updates.edit(1,{version:f.row.version,patch:{notes:'Newer revision'}});
     assert.notEqual(next.revisionId,update.revisionId);assert.equal((await f.list(worker))[0].adminUpdateNotice.unread,true);
@@ -100,14 +100,14 @@ test('one-time admin panel includes short jobs before/after acceptance and Order
   rows.push({id:5,status:'searching',details:{...details,adminOneTimeReview:{reviewed:true}}});
   const api=createApi({adminKey:'test-admin',servicesPricing:true,db:{execute:async sql=>[sql.includes('FROM bookings')?(sql.includes("dispatch_status='pending_admin'")?[rows[1]]:rows):[]]}});
   const response=await new Promise(resolve=>api.emit('request',{method:'GET',url:'/api/admin/dashboard',headers:{authorization:'Bearer test-admin'},socket:{remoteAddress:'127.0.0.1'}},{setHeader(){},writeHead(status){this.status=status;return this;},end(value){resolve({status:this.status,body:JSON.parse(value)});}}));
-  assert.equal(response.status,200);assert.deepEqual(response.body.OneTimeJobs.map(row=>row.id),['1','3']);assert.equal(response.body.Orders.length,5);assert.equal(response.body.OneTimeJobs[1].assigned,true);assert.equal(response.body.Orders[4].adminReviewed,true);
+  assert.equal(response.status,200);assert.deepEqual(response.body.OneTimeJobs.map(row=>row.id),['1','5']);assert.equal(response.body.Orders.length,1);assert.equal(response.body.Orders[0].id,'3');
 });
 
 test('one-time review without edits clears only the admin queue and is idempotent',async()=>{
   const f=fixture({status:'searching',contractor_id:null});
   await f.updates.completeReview(1,{version:2,patch:{}});
   assert.equal(f.row.details.adminOneTimeReview.reviewed,true);assert.equal(f.row.details.adminUpdate,undefined);
-  assert.equal(f.row.status,'searching');assert.equal(f.row.contractor_id,null);assert.equal(f.row.dispatch_status,'open');assert.equal(f.row.details.estimatedBudgetCents,10000);
+  assert.equal(f.row.status,'searching');assert.equal(f.row.contractor_id,null);assert.equal(f.row.dispatch_status,'assigned');assert.equal(f.row.details.estimatedBudgetCents,10000);
   const [offer]=await f.list(worker);assert.equal(offer.id,1);assert.equal(offer.adminOneTimeReview,undefined);
   await f.updates.completeReview(1,{version:2,patch:{}});assert.equal(f.row.version,3);assert.equal(f.writes.length,1);
 });
@@ -168,13 +168,13 @@ test('authenticated admin edit works through the API and customers cannot review
   }
   const f=fixture({status:'searching',contractor_id:null});
   const api=createApi({db:{...f.db,execute:async sql=>sql.includes('FROM sessions')?[[{id:'owner',role:'customer'}]]:[[]]},adminKey:'test-admin'});
-  const saved=await post(api,'/api/admin/orders/1/update',{version:2,patch:{notes:'API edit'}},'test-admin');assert.equal(saved.status,200);assert.equal(f.row.details.notes,'API edit');
-  const reviewed=await post(api,'/api/admin/orders/1/complete-review',{version:3,patch:{}},'test-admin');assert.equal(reviewed.status,200);assert.equal(f.row.details.adminOneTimeReview.reviewed,true);
+  const saved=await post(api,'/api/admin/orders/1/update',{version:2,patch:{notes:'API edit'}},'test-admin');assert.equal(saved.status,200);assert.equal(f.row.details.notes,'Original notes');assert.equal(f.row.details.customerQuotation.patch.notes,'API edit');
+  const reviewed=await post(api,'/api/admin/orders/1/complete-review',{version:3,patch:{}},'test-admin');assert.equal(reviewed.status,200);assert.equal(f.row.details.customerQuotation.status,'pending');
   const forbidden=await post(api,'/api/bookings/1/admin-update',{revisionId:'test-revision',decision:'approve'},'test-session');assert.equal(forbidden.status,403);
 });
 
-test('approved one-time review stays out of the queue after API refresh and later Orders edits',async()=>{
-  const f=fixture({status:'searching',contractor_id:null});
+test('quotations keep a request in its queue through refresh and edits until admin assignment',async()=>{
+  const f=fixture({status:'searching',contractor_id:null,assigned_contractor_id:null});
   const db={...f.db,execute:async sql=>[sql.includes('FROM bookings')?[structuredClone(f.row)]:[]]};
   const api=createApi({db,adminKey:'example-admin'});
   const request=(method,path,body)=>{
@@ -184,11 +184,12 @@ test('approved one-time review stays out of the queue after API refresh and late
   };
   assert.equal((await request('GET','/api/admin/dashboard')).data.OneTimeJobs.length,1);
   const reviewed=await request('POST','/api/admin/orders/1/complete-review',{version:2,patch:{notes:'Reviewed request'}});
-  assert.equal(reviewed.status,200);assert.equal(reviewed.data.status,'reviewed');
+  assert.equal(reviewed.status,200);assert.equal(reviewed.data.status,'pending');
   for(let refresh=0;refresh<2;refresh++){
-    const response=await request('GET','/api/admin/dashboard');assert.equal(response.status,200);assert.deepEqual(response.data.OneTimeJobs,[]);assert.equal(response.data.Orders.length,1);assert.equal(response.data.Orders[0].adminReviewed,true);
+    const response=await request('GET','/api/admin/dashboard');assert.equal(response.status,200);assert.equal(response.data.OneTimeJobs.length,1);assert.equal(response.data.Orders.length,0);assert.equal(response.data.OneTimeJobs[0].request.customerQuotation.status,'pending');
   }
   await request('POST','/api/admin/orders/1/update',{version:3,patch:{notes:'Later Orders edit'}});
-  const response=await request('GET','/api/admin/dashboard');assert.deepEqual(response.data.OneTimeJobs,[]);assert.equal(response.data.Orders[0].request.notes,'Later Orders edit');
+  f.row.assigned_contractor_id=worker.id; f.row.dispatch_status='assigned';
+  const response=await request('GET','/api/admin/dashboard');assert.deepEqual(response.data.OneTimeJobs,[]);assert.equal(response.data.Orders[0].request.notes,'Original notes');assert.equal(response.data.Orders[0].request.customerQuotation.patch.notes,'Later Orders edit');
   assert.equal((await f.list(worker)).length,1);
 });

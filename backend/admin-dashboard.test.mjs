@@ -1,6 +1,52 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createApi } from './server.mjs';
+import {marketplace} from './marketplace.mjs';
+import {quotationLink} from '../admin/app/quotation-link.mjs';
+import {assignLongTerm} from './long-term-dispatch.mjs';
+
+test('quotation links open the correct request queue and focus its job',()=>{
+  for(const [bookingType,section] of [['one_time','OneTimeJobs'],['long_term','LongTermJobs']]) {
+    const link=new URL(quotationLink({bookingId:58,bookingType}),'https://admin.example.test');
+    assert.equal(link.searchParams.get('section'),section);
+    assert.equal(link.searchParams.get('search'),'#58');
+    assert.equal(link.hash,'#request-58');
+  }
+});
+
+test('requests stay in their origin queue until assigned and return there when declined',async()=>{
+  for(const bookingType of ['one_time','long_term']) {
+    const worker={id:'a'.repeat(64),role:'contractor'};
+    const row={id:58,status:'searching',version:0,customer_id:'owner',contractor_id:null,assigned_contractor_id:null,dispatch_status:'pending_admin',
+      details:{bookingType,service:'snow',property:{id:1},customerQuotation:{status:'pending'}}};
+    const dashboard=async()=> (await request('/api/admin/dashboard',async sql=>{
+      if(sql.includes('u.name AS customer_name'))return [bookingType==='long_term'&&!row.assigned_contractor_id?[row]:[]];
+      if(sql.includes('FROM bookings'))return [[row]];
+      return [[]];
+    },{servicesPricing:true})).body;
+    const queue=bookingType==='long_term'?'LongTermJobs':'OneTimeJobs';
+    for(const status of ['pending','rejected','approved']) {
+      row.details.customerQuotation.status=status;
+      const data=await dashboard();assert.equal(data[queue].length,1);assert.equal(data.Orders.length,0);
+    }
+    const connection={beginTransaction:async()=>{},commit:async()=>{},rollback:async()=>{},release(){},execute:async(sql,args)=>{
+      if(sql.startsWith('SELECT * FROM bookings'))return [[structuredClone(row)]];
+      if(sql.startsWith('SELECT id FROM users'))return [[{id:worker.id}]];
+      if(sql.startsWith('DELETE FROM declined_jobs'))return [{affectedRows:1}];
+      assert.match(sql,/assigned_contractor_id IS NULL/);
+      assert.equal(args.at(-1),row.version);
+      row.details=JSON.parse(args[0]);row.assigned_contractor_id=args[1];row.dispatch_status='assigned';row.version++;
+      return [{affectedRows:1}];
+    }};
+    for(let cycle=0;cycle<3;cycle++) {
+      await assignLongTerm({getConnection:async()=>connection},58,{action:'assign',contractorId:worker.id});
+      const assigned=await dashboard();assert.equal(assigned[queue].length,0);assert.equal(assigned.Orders.length,1);
+      await marketplace({method:'POST',path:'/api/bookings/58',user:worker,read:async()=>({action:'decline'}),first:async()=>structuredClone(row),
+        run:async(sql,...args)=>{assert.match(sql,/assigned_contractor_id = NULL/);assert.equal(args.at(-1),row.version);row.dispatch_status=args[0];row.assigned_contractor_id=null;row.version++;return {affectedRows:1};}});
+      const returned=await dashboard();assert.equal(returned[queue].length,1);assert.equal(returned.Orders.length,0);
+    }
+  }
+});
 
 async function request(path, execute, options = {}, token = 'test-admin') {
   const server = createApi({ db: { execute }, adminKey: 'test-admin', ...options });

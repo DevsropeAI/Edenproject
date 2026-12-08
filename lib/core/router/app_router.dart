@@ -46,6 +46,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       if (isPublic) return home;
       final customerOnly =
           path == '/customer-home' ||
+          path == '/customer-overview' ||
           path == '/explore-services' ||
           path == '/bookings' ||
           path.startsWith('/bookings/') ||
@@ -104,8 +105,12 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(path: '/explore-services', builder: (context, state) => const ExploreServicesScreen()),
       GoRoute(
-        path: '/customer-home',
+        path: '/customer-overview',
         builder: (context, state) => const CustomerHomeScreen(),
+      ),
+      GoRoute(
+        path: '/customer-home',
+        builder: (context, state) => const ExploreServicesScreen(isHome: true),
       ),
       GoRoute(
         path: '/contractor-home',

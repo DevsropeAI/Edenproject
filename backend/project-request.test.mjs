@@ -23,6 +23,7 @@ function fixture(){
   return {store:createRequestStore({getConnection:async()=>c},true),get saved(){return saved;},get commits(){return commits;},get rolls(){return rolls;}};
 }
 test('budget validation accepts integer cents and rejects every invalid required answer',()=>{
+  assert.equal(validateProject({...answers,startTimeframe:'As soon as possible'}).startTimeframe,'As soon as possible');
   assert.equal(validateProject(answers).estimatedBudgetCents,250025);
   for(const patch of [{contactName:'A'},{contactName:'a'.repeat(81)},{contactPhone:'123'},{contactPhone:'abc2025550147'},{contactPhone:'+1234567890123456'},{purpose:''},{purpose:'a'.repeat(501)},{projectStatus:'invalid'},{startTimeframe:'invalid'},{estimatedBudgetCents:0},{estimatedBudgetCents:1.2},{estimatedBudgetCents:100000001},{additionalComments:'a'.repeat(2001)}])assert.throws(()=>validateProject({...answers,...patch}),{status:400});
   assert.equal(pricingMode('customer_budget'),'customer_budget');assert.equal(pricingMode('calculated_quote'),'calculated_quote');assert.throws(()=>pricingMode('invalid'));
@@ -30,7 +31,7 @@ test('budget validation accepts integer cents and rejects every invalid required
 test('creation stores a budget snapshot without calling pricing or charging a total, with existing routing',async()=>{
   for(const bookingType of ['one_time','long_term']){
     const f=fixture();const result=await f.store.place({id:'owner',role:'customer'},{...answers,propertyId:1,service:'snow',scheduledDate:futureDay,utcOffsetMinutes:0,bookingType},{notes:'instructions',referencePhoto:null,messages:[]});
-    assert.equal(result.total,null);assert.equal(f.saved.args[3],null);assert.equal(result.estimatedBudgetCents,250025);assert.equal(result.contactPhone,answers.contactPhone);assert.equal(result.dispatch_status,bookingType==='long_term'?'pending_admin':'open');assert.equal(f.commits,1);assert.equal(result.breakdown,undefined);
+    assert.equal(result.total,null);assert.equal(f.saved.args[3],null);assert.equal(result.estimatedBudgetCents,250025);assert.equal(result.contactPhone,answers.contactPhone);assert.equal(result.dispatch_status,'pending_admin');assert.equal(f.commits,1);assert.equal(result.breakdown,undefined);
   }
 });
 test('budget editing changes answers and property instructions without requesting a quote',async()=>{
@@ -39,7 +40,7 @@ test('budget editing changes answers and property instructions without requestin
   await assert.rejects(f.store.edit(worker,1,{}),{status:403});
 });
 test('contractor list/map/accept/release preserve offer location access while protecting contacts and photos',async()=>{
-  const row={id:1,status:'searching',version:0,customer_id:'owner',contractor_id:null,dispatch_status:'open',details:detail,customer_name:answers.contactName};
+  const row={id:1,status:'searching',version:0,customer_id:'owner',contractor_id:null,dispatch_status:'assigned',assigned_contractor_id:worker.id,details:detail,customer_name:answers.contactName};
   const list=async r=>(await marketplace({method:'GET',path:'/api/bookings',user:worker,run:async()=>[r]}))[0];
   function noPrivate(value){const json=JSON.stringify(value);for(const privateValue of [answers.contactName,answers.contactPhone,answers.additionalComments,'private-photo','private-image','private notes'])assert.equal(json.includes(privateValue),false,privateValue);}
   const offer=await list(row);noPrivate(offer);assert.equal(offer.estimatedBudgetCents,250025);assert.equal(offer.purpose,answers.purpose);assert.deepEqual(offer.property.pin,property.pin);
@@ -63,7 +64,7 @@ test('admin order list, long-term queue and map receive all request answers; cap
     return new Promise(resolve=>api.emit('request',{method:'GET',url:path,headers:{authorization:'Bearer test-admin'},socket:{remoteAddress:'127.0.0.1'}},{setHeader(){},writeHead(status){this.status=status;return this;},end(value){resolve({status:this.status,body:JSON.parse(value)});}}));
   };
   const {status,body}=await request('/api/admin/dashboard');assert.equal(status,200);
-  assert.equal(body.Orders[0].request.contactPhone,answers.contactPhone);assert.equal(body.LongTermJobs[0].purpose,answers.purpose);assert.equal(body.LongTermJobs[0].estimatedBudgetCents,250025);
+  assert.deepEqual(body.Orders,[]);assert.equal(body.LongTermJobs[0].contactPhone,answers.contactPhone);assert.equal(body.LongTermJobs[0].purpose,answers.purpose);assert.equal(body.LongTermJobs[0].estimatedBudgetCents,250025);
   const map=await request('/api/admin/map');assert.equal(map.body.markers[0].details.contactName,answers.contactName);
   assert.equal((await request('/api/auth/options')).body.pricing_mode,'customer_budget');
   assert.equal((await request('/api/auth/options','calculated_quote')).body.pricing_mode,'calculated_quote');

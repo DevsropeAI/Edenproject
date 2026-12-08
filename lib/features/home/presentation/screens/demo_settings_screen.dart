@@ -189,6 +189,15 @@ class _DemoSettingsScreenState extends ConsumerState<DemoSettingsScreen> {
               const Text('Your preference is saved to your account.'),
               if (!contractor) ...[
                 const Divider(),
+                for (final booking in bookings)
+                  if (booking.project['customerQuotation'] is Map && (booking.project['customerQuotation'] as Map)['status'] == 'pending')
+                    ListTile(
+                      leading: const Icon(Icons.request_quote_outlined),
+                      title: const Text('Quotation ready for your review'),
+                      subtitle: Text('#${booking.id} · ${booking.service.label}'),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => context.push('/bookings/${booking.id}'),
+                    ),
                 const MarketHeading('Order updates'),
                 if (notices.isEmpty)
                   const Text('Booking updates will appear here.'),

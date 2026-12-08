@@ -105,6 +105,7 @@ export function createPricing(db) {
         if(input.expectedTotalCents!=null?(!Number.isInteger(input.expectedTotalCents)||input.expectedTotalCents!==totalCents):totalCents!==(row.quoted_total_cents??Math.round(details.total*100)))fail(409,'The quote changed. Review the latest total before saving.');
         const next={...details,...schedule,notes:input.notes.trim(),property:{...details.property,...overrides},propertyOverrides:overrides,total:totalCents/100,
           ...(breakdown?{breakdown}:{})};
+        if (next.customerQuotation) next.customerQuotation={...next.customerQuotation,status:'superseded',supersededAt:new Date().toISOString()};
         const [updated]=await c.execute("UPDATE bookings SET details=?,quoted_total_cents=?,version=version+1 WHERE id=? AND version=? AND status='searching' AND contractor_id IS NULL",[JSON.stringify(next),totalCents,id,row.version]);
         if(!updated.affectedRows)fail(409,'The booking changed. Refresh and try again.');
         await c.commit();return {...next,id,status:row.status,version:row.version+1,quoted_total_cents:totalCents,service_category:row.service_category,currency:row.currency};
@@ -121,7 +122,7 @@ export function createPricing(db) {
         if (input.expectedTotalCents != null && input.expectedTotalCents!==breakdown.totalCents) fail(409,'The quote changed. Review the updated total before booking.');
         const details={...validated,...schedule,bookingType,...(bookingType==='long_term'?{recurring:false}:{}),property,service:service.id,total:breakdown.totalCents/100,breakdown,
           options:{urgent:input.urgent===true,walkway:input.walkway===true,snowDepth:input.snowDepth??null,addOnIds:input.addOnIds??[]}};
-        const dispatchStatus = bookingType === 'long_term' ? 'pending_admin' : 'open';
+        const dispatchStatus = 'pending_admin';
         const [result]=await c.execute('INSERT INTO bookings (customer_id,details,service_category,quoted_total_cents,currency,dispatch_status) VALUES (?,?,?,?,?,?)',
           [user.id,JSON.stringify({...details,serviceTitle:service.title}),service.service_category,breakdown.totalCents,breakdown.currency,dispatchStatus]);
         if(breakdown.couponCode) {

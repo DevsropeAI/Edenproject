@@ -37,6 +37,7 @@ import 'booking_location.dart';
 import 'marketplace_map.dart';
 import 'contractor_jobs_browser.dart';
 import 'customer_booking_tabs.dart';
+import 'customer_quotation.dart';
 import 'customer_booking_update_reader.dart';
 import 'walking_screen.dart';
 
@@ -238,6 +239,7 @@ class MarketPage extends StatelessWidget {
                             EdenSpacing.control * 2,
                 ),
                 children: [
+                  const CustomerQuotationAlerts(),
                   for (final child in children)
                     Padding(
                       padding: const EdgeInsets.only(bottom: EdenSpacing.gap),
@@ -271,7 +273,7 @@ class MarketPage extends StatelessWidget {
           return Theme(data:EdenDarkTheme.data,child:EdenDesktopWorkspace(title:title,role:role,name:account.name,currentPath:path,
             maxWidth:dashboard?EdenDesktopLayout.contentWidth:EdenDesktopLayout.formWidth,
             actions:actions??const [],onBack:Navigator.of(context).canPop()?()=>context.pop():null,
-            onNavigate:(route){if(route!=path)context.go(route);},children:children));
+            onNavigate:(route){if(route!=path)context.go(route);},children:[const CustomerQuotationAlerts(),...children]));
         })
       : _standardPage(context,useDark);
 
@@ -310,6 +312,7 @@ class MarketPage extends StatelessWidget {
                   MediaQuery.sizeOf(context).width < 420 ? 16 : 24,
                 ),
                 children: [
+                  const CustomerQuotationAlerts(),
                   for (final child in children)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 16),
@@ -2034,6 +2037,7 @@ class BookingDetailsScreen extends ConsumerWidget {
       ],
       children: [
         if(contractor&&booking.hasPendingAdminUpdate)AdminJobUpdateNotice(booking:booking),
+        if (!contractor) CustomerQuotationCard(booking: booking),
         ContractorAdminUpdateReader(booking:booking,enabled:contractor,child:MarketBanner(
           booking.service.label,
           booking.property.fullAddress,

@@ -20,7 +20,7 @@ const details = {
 test('unaccepted contractors retain current offer locations without contact snapshots or photos', async () => {
   const offers = await marketplace({
     method: 'GET', path: '/api/bookings', user: contractor, addressStore: {},
-    run: async () => [{ id: 10, status: 'searching', version: 0, contractor_id: null, details }],
+    run: async () => [{ id: 10, status: 'searching', version: 0, contractor_id: null, dispatch_status:'assigned',assigned_contractor_id:contractor.id, details }],
   });
   assert.equal(offers.length, 1);
   const property = offers[0].property;
@@ -37,17 +37,17 @@ test('unaccepted contractors retain current offer locations without contact snap
   }
 });
 
-test('public offers cross city boundaries while saved address fields remain intact', async () => {
+test('assigned offers cross city boundaries while saved address fields remain intact', async () => {
   const request = {
     method: 'GET', path: '/api/bookings', addressStore: {},
-    run: async () => [{ id: 10, status: 'searching', contractor_id: null, details }],
+    run: async () => [{ id: 10, status: 'searching', contractor_id: null, dispatch_status:'assigned',assigned_contractor_id:contractor.id, details }],
   };
   assert.equal((await marketplace({ ...request, user: contractor })).length, 1);
   assert.equal((await marketplace({ ...request, user: { ...contractor, area: 'Lahore', city_id: 8 } })).length, 1);
   const legacyDetails = { ...details, property: { ...details.property, cityId: null } };
   assert.equal((await marketplace({
     ...request, user: { ...contractor, area: 'Lahore' },
-    run: async () => [{ id: 10, status: 'searching', contractor_id: null, details: legacyDetails }],
+    run: async () => [{ id: 10, status: 'searching', contractor_id: null, dispatch_status:'assigned',assigned_contractor_id:contractor.id, details: legacyDetails }],
   })).length, 1);
 });
 
@@ -58,11 +58,11 @@ test('offer location access stays unchanged for eligible and admin-assigned cont
     { id: 3, dispatch_status: 'assigned', assigned_contractor_id: contractor.id },
     { id: 4, dispatch_status: 'open' },
     { id: 5, dispatch_status: 'open', customer_id: contractor.id },
-  ].map(row => ({ status: 'searching', contractor_id: null, details: { ...details, propertyOverrides: { notes: 'Private gate' } }, ...row }));
+  ].map(row => ({ status: 'searching', contractor_id: null, dispatch_status:'assigned',assigned_contractor_id:contractor.id, details: { ...details, propertyOverrides: { notes: 'Private gate' } }, ...row }));
   const offers = await marketplace({
     method: 'GET', path: '/api/bookings', user: contractor, addressStore: {}, run: async () => rows,
   });
-  assert.deepEqual(offers.map(row => row.id), [1, 3, 4]);
+  assert.deepEqual(offers.map(row => row.id), [3]);
   for (const offer of offers) {
     assert.deepEqual(offer.property.pin, details.property.pin);
     assert.equal(offer.property.photo, null);

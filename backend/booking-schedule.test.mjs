@@ -63,7 +63,7 @@ test('legacy service edits preserve stored totals even when measurement details 
 
 test('accepting an offer retains booking-specific measurements over the saved property',async()=>{
   const response=await marketplace({method:'POST',path:'/api/bookings/1',user:{id:'worker',role:'contractor',area:'Lahore',service:'Snow removal'},read:async()=>({action:'accept'}),
-    first:async sql=>sql.startsWith('SELECT b.*')?{id:1,status:'searching',version:1,customer_id:'owner',contractor_id:null,
+    first:async sql=>sql.startsWith('SELECT b.*')?{id:1,status:'searching',version:1,customer_id:'owner',contractor_id:null,dispatch_status:'assigned',assigned_contractor_id:'worker',
       details:{service:'snow',property:{id:1,address:'Street, Lahore',measurements:{driveway:'large'}},propertyOverrides:{measurements:{driveway:'large'}}},
       current_property:{address:'Street, Lahore',measurements:{driveway:'medium'}}}:sql.includes('contractor_reviews')?{status:'Approved'}:undefined,
     run:async()=>({affectedRows:1})});

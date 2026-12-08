@@ -33,11 +33,11 @@ test('booking creation calculates the server price and uses the customer propert
   assert.equal(result.status, 'searching');
 });
 
-test('unassigned jobs retain offer address and property instructions while contact photos remain hidden', async () => {
+test('admin-assigned offers retain property details while contact photos remain hidden', async () => {
   const [offer] = await marketplace({
     method: 'GET', path: '/api/bookings', user: contractor,
     run: async () => [{
-      id: 10, status: 'searching', version: 0, contractor_id: null,
+      id: 10, status: 'searching', version: 0, contractor_id: null, dispatch_status:'assigned',assigned_contractor_id:contractor.id,
       details: offerDetails,
     }, {
       id: 11, status: 'searching', version: 0, contractor_id: null,
@@ -55,7 +55,7 @@ test('a stale job acceptance fails when another worker changed the row', async (
     method: 'POST', path: '/api/bookings/10', user: contractor,
     read: async () => ({ action: 'accept' }),
     first: async sql => sql.startsWith('SELECT b.*, p.details')
-      ? { status: 'searching', version: 2, customer_id: 'owner', details: offerDetails }
+      ? { status: 'searching', version: 2, customer_id: 'owner', dispatch_status:'assigned',assigned_contractor_id:contractor.id, details: offerDetails }
       : sql.includes('FROM contractor_reviews') ? { status: 'Approved' } : undefined,
     run: async (sql, details, status, contractor, id, version) => {
       assert.equal(status, 'accepted');
@@ -68,24 +68,24 @@ test('a stale job acceptance fails when another worker changed the row', async (
   await assert.rejects(() => marketplace(request), error => error.status === 409);
 });
 
-test('an available contractor can accept a public job outside their city and specialty', async () => {
+test('a contractor can accept their admin-assigned job outside their city and specialty', async () => {
   const result=await marketplace({
     method:'POST',path:'/api/bookings/10',user:{...contractor,area:'Ottawa',service:'Different service'},
     read:async()=>({action:'accept'}),
-    first:async sql=>sql.startsWith('SELECT b.*, p.details')?{id:10,status:'searching',version:0,customer_id:'owner',details:offerDetails}:sql.includes('contractor_reviews')?{status:'Approved'}:undefined,
+    first:async sql=>sql.startsWith('SELECT b.*, p.details')?{id:10,status:'searching',version:0,customer_id:'owner',dispatch_status:'assigned',assigned_contractor_id:contractor.id,details:offerDetails}:sql.includes('contractor_reviews')?{status:'Approved'}:undefined,
     run:async()=>({affectedRows:1}),
   });
   assert.equal(result.status,'accepted');
 });
 
-test('all public services are offered regardless of contractor specialty or work city', async () => {
+test('unassigned services are hidden regardless of contractor specialty or work city', async () => {
   const rows = ['snow', 'tree'].map((service, index) => ({
     id: index + 1, status: 'searching', contractor_id: null, details: { ...offerDetails, service },
   }));
   const user = { ...contractor, service: 'Snow Removal', additionalServices: ['tree'] };
   const offers = await marketplace({ method: 'GET', path: '/api/bookings', user, run: async () => rows });
-  assert.deepEqual(offers.map(row => row.service), ['snow', 'tree']);
-  assert.equal((await marketplace({ method: 'GET', path: '/api/bookings', user: { ...user, area: 'Ottawa', service:'Other', additionalServices:[] }, run: async () => rows })).length, 2);
+  assert.deepEqual(offers, []);
+  assert.equal((await marketplace({ method: 'GET', path: '/api/bookings', user: { ...user, area: 'Ottawa', service:'Other', additionalServices:[] }, run: async () => rows })).length, 0);
 });
 
 test('releasing an accepted job reopens it and removes prior chat from the next offer', async () => {
@@ -135,7 +135,7 @@ test('contractor milestones persist customer notices with the booking update', a
 
 test('a property address corrected after booking is used to match an open job', async () => {
   const row = {
-    id: 10, status: 'searching', version: 0, contractor_id: null,
+    id: 10, status: 'searching', version: 0, contractor_id: null, dispatch_status:'assigned',assigned_contractor_id:contractor.id,
     details: { ...offerDetails, property: { ...offerDetails.property, address: 'Gulberg 2' } },
     current_property: { ...offerDetails.property, address: '123 Maple Street, Toronto, ON' },
   };

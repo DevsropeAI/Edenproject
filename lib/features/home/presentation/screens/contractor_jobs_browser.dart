@@ -466,7 +466,7 @@ class _ContractorJobsBrowserState extends State<ContractorJobsBrowser> {
                   ),
                   Text(
                     widget.available
-                        ? 'One-time jobs · all cities and services'
+                        ? 'Jobs assigned to you by admin'
                         : 'Offline · assigned jobs stay visible',
                     style: text.bodySmall,
                   ),

@@ -62,7 +62,19 @@ function moneyCents(value) {
   return Number(whole)*100+Number(fraction.padEnd(2,'0'));
 }
 function serviceFields(form) {
-  return {title:form.get('title')};
+  return {title:form.get('title'), ...(form.has('categoryId') ? {categoryId:form.get('categoryId') ? Number(form.get('categoryId')) : null} : {})};
+}
+export async function saveServiceCategory(form) {
+  if(!validSession((await cookies()).get(sessionCookie)?.value))throw new Error('Admin sign-in required.');
+  const id = form.get('categoryId');
+  if(id && !/^\d+$/.test(id))throw new Error('Invalid category.');
+  const query = new URLSearchParams({section:'Services'});
+  try {
+    await adminRequest('/service-categories'+(id?'/'+id:''), {method:'POST',body:JSON.stringify({name:form.get('name')})});
+    query.set('result','saved');
+  } catch {query.set('result','error');}
+  revalidatePath('/');
+  redirect('/?'+query);
 }
 export async function createService(form) {
   if(!validSession((await cookies()).get(sessionCookie)?.value))throw new Error('Admin sign-in required.');
@@ -79,19 +91,49 @@ export async function dispatchJob(id, section, search, formData) {
   if (!/^\d+$/.test(id)) throw new Error('Invalid job.');
   const query=new URLSearchParams({section,search});
   try {
-    await adminRequest('/dispatch/'+id,{method:'POST',body:JSON.stringify({action:'assign',contractorId:formData.get('contractorId'),note:formData.get('note')})});
+    const assigned=await adminRequest('/dispatch/'+id,{method:'POST',body:JSON.stringify({action:'assign',contractorId:formData.get('contractorId'),note:formData.get('note')})});
+    query.set('email',assigned.emailStatus??'unavailable');
+    revalidatePath('/');
+    query.set('section','Orders');
+    query.set('search','#'+id);
     query.set('result','saved');
   }catch {query.set('result','error');}
   redirect('/?'+query);
 }
 
-export async function updateBookingRequest(id,version,patch,completeReview=false){
+export async function updateBookingRequest(id,version,patch,completeReview=false,quotationNote=''){
   if(!validSession((await cookies()).get(sessionCookie)?.value))return {ok:false,message:'Admin sign-in required.'};
   if(typeof id!=='string'||!/^\d+$/.test(id)||!Number.isSafeInteger(version))return {ok:false,message:'Refresh the job and try again.'};
   try{
-    const result=await adminRequest('/orders/'+id+(completeReview?'/complete-review':'/update'),{method:'POST',body:JSON.stringify({version,patch})});
-    if(completeReview&&result.status!=='reviewed')return {ok:false,message:'Review was not confirmed. Refresh and try again.'};
+    const result=await adminRequest('/orders/'+id+'/update',{method:'POST',body:JSON.stringify({version,patch,quotationNote})});
     revalidatePath('/');
-    return {ok:true,status:result.status,message:result.status==='reviewed'?'Review approved. This request is now in Orders.':result.status==='pending'?'Changes sent to the contractor for review. Existing details remain in effect.':result.status==='unchanged'?'No changes to save.':'Job details updated.'};
+    return {ok:true,status:result.status,message:'Quotation sent to the customer dashboard. '+(result.emailStatus==='sent'?'Email sent.':result.emailStatus==='unavailable'?'Email unavailable: configure SMTP.':'Email failed. You can retry email delivery.')};
   }catch(error){return {ok:false,message:error.message||'Could not save. Refresh the job and try again.'};}
+}
+export async function loadQuotationNotifications(){
+  if(!validSession((await cookies()).get(sessionCookie)?.value))return {ok:false};
+  try{return {ok:true,data:await adminRequest('/quotation-notifications')};}catch{return {ok:false};}
+}
+export async function loadAdminNotifications(before){
+  if(!validSession((await cookies()).get(sessionCookie)?.value))return {ok:false,message:'Admin sign-in required.'};
+  if(before!=null&&(!Number.isInteger(before)||before<1))return {ok:false,message:'Invalid notification page.'};
+  try{return {ok:true,data:await adminRequest('/notifications'+(before?'?before='+before:''))};}
+  catch{return {ok:false,message:'Could not load notifications. Please retry.'};}
+}
+export async function readAdminNotifications(body){
+  if(!validSession((await cookies()).get(sessionCookie)?.value))return {ok:false};
+  try{await adminRequest('/notifications/read',{method:'POST',body:JSON.stringify(body)});return {ok:true};}
+  catch{return {ok:false};}
+}
+export async function resendQuotation(id){
+  if(!validSession((await cookies()).get(sessionCookie)?.value))return {ok:false,message:'Admin sign-in required.'};
+  if(!/^\d+$/.test(String(id)))return {ok:false,message:'Invalid request.'};
+  try{const result=await adminRequest('/orders/'+id+'/quotation-email',{method:'POST'});return {ok:result.emailStatus==='sent',message:result.emailStatus==='sent'?'Email sent.':result.emailStatus==='unavailable'?'Email is not configured. Set EDEN_SMTP_URL and EDEN_EMAIL_FROM on the backend. The customer can still review this quotation in their dashboard.':'Email delivery failed. Check the SMTP provider settings. The dashboard quotation is still available.'};}
+  catch{return {ok:false,message:'Could not send quotation email.'};}
+}
+export async function resendAssignmentEmail(id){
+  if(!validSession((await cookies()).get(sessionCookie)?.value))return {ok:false,message:'Admin sign-in required.'};
+  if(!/^\d+$/.test(String(id)))return {ok:false,message:'Invalid request.'};
+  try{const result=await adminRequest('/orders/'+id+'/assignment-email',{method:'POST'});revalidatePath('/');return {ok:result.emailStatus==='sent',message:result.emailStatus==='sent'?'Assignment email sent.':result.emailStatus==='superseded'?'This assignment is no longer awaiting acceptance.':'Assignment saved, but email delivery failed or is unavailable.'};}
+  catch{return {ok:false,message:'Could not send the assignment email. Please retry.'};}
 }

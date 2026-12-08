@@ -28,7 +28,7 @@ void main() {
       await tester.pumpWidget(ProviderScope(overrides: [
         bookingsProvider.overrideWith(IdleBookings.new),
         serviceCatalogProvider.overrideWith((_)async=>{service:7500}),
-        serviceDetailsProvider.overrideWith((_)async=>[{'id':'custom','title':'Window Cleaning','description':'Windows'}]),
+        serviceDetailsProvider.overrideWith((_)async=>[{'id':'custom','title':'Window Cleaning','description':'Windows','categoryName':'Cleaning services'}]),
       ],child:MaterialApp.router(routerConfig:router)));
       await tester.pump(const Duration(milliseconds:500));
       expect(find.text('Window Cleaning'), findsNothing);
@@ -36,6 +36,7 @@ void main() {
       await tester.pump(const Duration(milliseconds:500));
       await tester.pump(const Duration(milliseconds:500));
       expect(find.text('Window Cleaning'),findsOneWidget);
+      expect(find.text('Cleaning services'),findsOneWidget);
       await tester.ensureVisible(find.text('Window Cleaning'));
       await tester.tap(find.text('Window Cleaning'));
       await tester.pump(const Duration(milliseconds:500));

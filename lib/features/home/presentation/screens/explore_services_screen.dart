@@ -35,7 +35,8 @@ IconData _mobileServiceIcon(Service service) {
 }
 
 class ExploreServicesScreen extends ConsumerWidget {
-  const ExploreServicesScreen({super.key});
+  const ExploreServicesScreen({super.key, this.isHome = false});
+  final bool isHome;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -59,9 +60,16 @@ class ExploreServicesScreen extends ConsumerWidget {
               'Home services',
         ),
     ];
+    String categoryFor(Service service) {
+      return details.where((row) => row['id'] == service.name)
+          .firstOrNull?['categoryName'] as String? ?? 'Other services';
+    }
+    final categories = services.map((entry) => categoryFor(entry.$1)).toSet().toList()
+      ..sort((a, b) => a == 'Other services' ? 1 : b == 'Other services' ? -1 : a.compareTo(b));
     return MarketPage(
       title: 'Explore services',
       dark: true,
+      darkNavigation: isHome ? const CustomerNavigation(index: 0) : null,
       children: [
         const MarketBanner(
           'What do you need done today?',
@@ -90,7 +98,8 @@ class ExploreServicesScreen extends ConsumerWidget {
               child: const Text('Refresh services'),
             ),
           ),
-        if (services.isNotEmpty)
+        for (final category in categories) ...[
+          Text(category, style: Theme.of(context).textTheme.titleLarge),
           LayoutBuilder(
             builder: (context, constraints) {
               final columns = EdenDesktopLayout.enabled(context)
@@ -110,6 +119,7 @@ class ExploreServicesScreen extends ConsumerWidget {
                     : 12.0,
                 children: [
                   for (final (service, icon, description) in services)
+                    if (categoryFor(service) == category)
                     SizedBox(
                       width: width,
                       child: GlassCard(
@@ -157,6 +167,12 @@ class ExploreServicesScreen extends ConsumerWidget {
               );
             },
           ),
+        ],
+        SecondaryButton(
+          onPressed: () => context.push('/customer-overview'),
+          icon: Icons.space_dashboard_outlined,
+          label: 'My dashboard',
+        ),
         SecondaryButton(
           highlight: true,
           onPressed: () => context.push('/properties'),
