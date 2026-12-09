@@ -1,3 +1,4 @@
+import '../../features/home/presentation/screens/customer_inspiration_home.dart';
 import '../../features/home/presentation/screens/explore_services_screen.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -47,6 +48,9 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       final customerOnly =
           path == '/customer-home' ||
           path == '/customer-overview' ||
+          path == '/service-search' ||
+          path == '/saved-ideas' ||
+          path.startsWith('/home-post/') ||
           path == '/explore-services' ||
           path == '/bookings' ||
           path.startsWith('/bookings/') ||
@@ -103,6 +107,9 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: '/register/contractor',
         builder: (context, state) => const ContractorRegisterScreen(),
       ),
+      GoRoute(path:'/service-search',builder:(context,state)=>const ServiceSearchScreen()),
+      GoRoute(path:'/saved-ideas',builder:(context,state)=>const SavedHomeScreen()),
+      GoRoute(path:'/home-post/:id',builder:(context,state)=>HomePostScreen(id:int.tryParse(state.pathParameters['id']??'')??0)),
       GoRoute(path: '/explore-services', builder: (context, state) => const ExploreServicesScreen()),
       GoRoute(
         path: '/customer-overview',
@@ -110,7 +117,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/customer-home',
-        builder: (context, state) => const ExploreServicesScreen(isHome: true),
+        builder: (context, state) => const CustomerInspirationHome(),
       ),
       GoRoute(
         path: '/contractor-home',

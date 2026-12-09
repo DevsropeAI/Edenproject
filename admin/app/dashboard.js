@@ -1,4 +1,5 @@
-import { updateStatus, createService, dispatchJob, saveServiceCategory } from './actions';
+import ServiceImageInput from './service-image-input';
+import { updateStatus, createService, dispatchJob } from './actions';
 import { DocumentPreview } from './document-preview';
 import MarketplaceMap from './marketplace-map';
 import ProjectAnswers from './project-answers';
@@ -31,7 +32,7 @@ function Record({ section, search, record,services,serviceCategories }) {
 
   return (
     <article className={`record${requestSection?' record--order':''}${section==='Services'?' record--service':''}`} id={'record-'+record.id}>
-      <div><h3>{record.title}</h3><p>{record.detail}</p>{requestSection&&<p>{record.bookingType==='long_term'?'Long-term request':'One-time job'}{record.request?.adminUpdate?.status==='pending'?' · Contractor review pending':''}</p>}</div>
+      <div><h3>{record.title}</h3>{section==='Services'&&<a className="service-questions-link" href={"/services/"+record.id+"/questions"}>Manage booking questions</a>}{section!=='Services'&&<p>{record.detail}</p>}{requestSection&&<p>{record.bookingType==='long_term'?'Long-term request':'One-time job'}{record.request?.adminUpdate?.status==='pending'?' · Contractor review pending':''}</p>}</div>
       {requestSection&&record.request&&<details open={section==='OneTimeJobs'||undefined}><summary>Request details</summary><ProjectAnswers data={record.request}/><BookingEditor key={`${record.id}-${record.version}`} record={record} services={services} reviewQueue={section==='OneTimeJobs'}/></details>}
       {section==='Orders'&&<AssignmentEmailStatus record={record}/>}
       {section === 'Verification' && <DocumentPreview record={record} />}
@@ -53,8 +54,7 @@ function Record({ section, search, record,services,serviceCategories }) {
       ) : options?.length ? (
         <form action={updateStatus.bind(null, section, search)} className="record-actions">
           <input type="hidden" name="type" value={types[section] ?? 'accounts'} />
-          {section === 'Services' && <ServiceFields record={record} categories={serviceCategories} />}
-          {section === 'Services' && <label>Price (CAD) <input name="price" type="number" min="1" max="10000" step="0.01" required defaultValue={record.priceCents / 100} /></label>}
+          {section === 'Services' && <ServiceFields record={record} />}
           <input type="hidden" name="id" value={record.id} />
           <label className={section==='Services'?'service-status':'record-status'}>{section==='Services'&&<span>Status</span>}<select key={record.status} name="status" aria-label={'Status for ' + record.title} defaultValue={section === 'Payments' ? options[0] : record.status}>
             {options.map(status => <option key={status} disabled={status === 'Pending'}>{status}</option>)}
@@ -91,6 +91,8 @@ export function Dashboard({ data, section, search, result, mapData, mapError, ma
               <MenuNoticeBadge section={name}/>
             </a>
           ))}
+          <a href="/content/ideas">Home photo posts</a>
+          <a href="/content/blogs">Home blogs</a>
         </nav>
       </aside>
       <main>
@@ -115,14 +117,9 @@ export function Dashboard({ data, section, search, result, mapData, mapError, ma
           {result==='saved'&&deliveryStatus&&<p role="status">{deliveryStatus==='sent'?'The contractor assignment email was sent.':deliveryStatus==='superseded'?'The job assignment has already progressed.':'The contractor was assigned, but the assignment email was not delivered. You can retry it below.'}</p>}
           {result === 'error' && <p role="alert">Could not save. Check the record and try again.</p>}
           {section === 'Services' && <>
-            {serviceCategories ? <details className="service-create category-manager"><summary>Manage categories</summary>
-              <form action={saveServiceCategory} className="record-actions"><label>Category name<input name="name" minLength={2} maxLength={80} required placeholder="For example, Outdoor & Garden"/></label><button type="submit">Add category</button></form>
-              {serviceCategories.map(category=><form key={category.id} action={saveServiceCategory} className="record-actions"><input type="hidden" name="categoryId" value={category.id}/><label>Category name<input name="name" minLength={2} maxLength={80} required defaultValue={category.name}/></label><button type="submit">Save category</button></form>)}
-              {!serviceCategories.length && <p>Create a category, then assign services to it below.</p>}
-            </details> : <p>Categories will be available after database migration 005.</p>}
           <details className="service-create"><summary>Add service</summary>
             <p>Active services appear in customer booking and contractor service selection.</p>
-            <form action={createService} className="service-fields"><ServiceFields categories={serviceCategories}/><label>Base price (CAD)<input name="price" type="number" min="1" max="10000" step="0.01" required /></label><label>Status<select name="status"><option>Active</option><option>Inactive</option></select></label><button type="submit">Create service</button></form>
+            <form action={createService} className="service-fields"><ServiceFields/><label>Status<select name="status"><option>Active</option><option>Inactive</option></select></label><button type="submit">Create service</button></form>
           </details></>}
           {section==='Map'&&mapData&&<MarketplaceMap data={mapData} search={search} contractors={data.Contractors} mapKey={mapKey} mapId={mapId}/>}
           {section==='Map'&&mapError&&<p role="alert">Could not load the map. Check that the backend is running, then <a href="/?section=Map">try again</a>.</p>}
@@ -137,10 +134,10 @@ export function Dashboard({ data, section, search, result, mapData, mapError, ma
 
 
 
-function ServiceFields({record,categories}) {
+function ServiceFields({record}) {
   return <div className="service-fields service-fields--identity">
+    <label>Picture<ServiceImageInput imageUrl={record?.imageUrl?.startsWith('/api/') ? record.imageUrl.replace('/api/service-images/','/service-images/') : record?.imageUrl}/></label>
     <label>Service name<input name="title" maxLength={80} required defaultValue={record?.title ?? ''}/></label>
-    {categories && <label>Category<select name="categoryId" defaultValue={record?.categoryId ?? ''}><option value="">Other services</option>{categories.map(category=><option key={category.id} value={category.id}>{category.name}</option>)}</select></label>}
 
   </div>;
 }

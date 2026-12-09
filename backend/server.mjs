@@ -1,3 +1,6 @@
+import {createHomeContent} from './home-content.mjs';
+import {questionSchema,saveQuestions,defaultQuestions} from './service-questions.mjs';
+import {saveServiceImage,readServiceImage} from './service-images.mjs';
 import {browserMapConfig} from './browser-map-config.mjs';
 import {contractorActivity} from './contractor-activity.mjs';
 import {liveJourneys} from './live-journeys.mjs';
@@ -100,6 +103,7 @@ export function createApi({
   const addressStore = structuredAddresses ? createAddressStore(run, first) : null;
   const pricing = servicesPricing ? createPricing(db) : null;
   const requestStore=createRequestStore(db,servicesPricing);
+  const homeContent=createHomeContent(run);
   const bookingUpdates=createAdminBookingUpdates(db);
   const quotations=createCustomerQuotations(db,sendBookingQuotation);
   const assignmentEmails=createAssignmentEmails(db,sendContractorAssignment);
@@ -289,6 +293,11 @@ export function createApi({
         const result=await walking.route({method,path,admin:true,body:method==='POST'?await readJson(req):{},params:new URL(req.url,'http://localhost').searchParams});
         if(result!==undefined)return result;
       }
+      if(path.startsWith('/api/admin/home-content'))return homeContent.route({path,method,admin:true,read:()=>readJson(req,300000)});
+      const questionAdmin=/^\/api\/admin\/services\/([A-Za-z0-9]{1,20})\/questions$/.exec(path);
+      if(questionAdmin&&method==='GET')return {...await questionSchema(run,questionAdmin[1]),defaults:defaultQuestions};
+      if(questionAdmin&&method==='POST')return saveQuestions(run,questionAdmin[1],await readJson(req,100000));
+      if(method==='POST'&&path==='/api/admin/service-images')return saveServiceImage((await readJson(req,3_000_000)).image);
       if(method==='GET'&&path==='/api/admin/map') return {...await mapData(run,{role:'admin'}),browserMapConfig:browserMapConfig()};
       const activity=/^\/api\/admin\/contractors\/([a-f0-9]{64})\/activity$/.exec(path);
       if(method==='GET'&&activity)return contractorActivity(run,activity[1]);
@@ -478,6 +487,9 @@ export function createApi({
       WHERE sessions.token = ? AND sessions.expires > ? AND users.blocked = 0
     `, session, Date.now());
     if (!user) fail(401, 'Sign in to continue.');
+    if(path.startsWith('/api/home-content')||path==='/api/home-saved')return homeContent.route({path,method,user,read:()=>readJson(req)});
+    const questionRead=/^\/api\/services\/([A-Za-z0-9]{1,20})\/questions$/.exec(path);
+    if(questionRead&&method==='GET'){if(user.role!=='customer')fail(403,'Switch to customer mode.');return questionSchema(run,questionRead[1]);}
     if(walking&&path.startsWith('/api/walking/'))return walking.route({method,path,user,body:method==='POST'?await readJson(req,100000):{}});
     if(pricing&&method==='GET'&&path==='/api/contractor/map') {
       const offers=await marketplace({method:'GET',path:'/api/bookings',user,run,first,addressStore,pricing});
@@ -661,6 +673,11 @@ export function createApi({
     }
     try {
       const path=new URL(req.url,'http://localhost').pathname;
+      if(req.method==='GET'&&path.startsWith('/api/service-images/')){
+        const file=await readServiceImage(path);
+        if(!file)fail(404,'Service image not found.');
+        res.writeHead(200,{'Content-Type':file.type,'Cache-Control':'public, max-age=31536000, immutable','X-Content-Type-Options':'nosniff'}).end(file.bytes);return;
+      }
       const result = await route(req,path);
       if(notifications&&['POST','DELETE'].includes(req.method)) {
         try{await notifications.mutation(path,req.method,requestBodies.get(req),result);}

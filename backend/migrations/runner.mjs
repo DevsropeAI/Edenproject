@@ -447,3 +447,47 @@ export async function runLargeJobsDispatchMigration(db) {
     }
   }
 }
+
+export async function runServiceQuestionsMigration(db) {
+  const c=await db.getConnection();let locked=false;
+  const version='007_service_questions';
+  try {
+    const [[lock]]=await c.query("SELECT GET_LOCK(CONCAT(DATABASE(), ':eden-migrations'), 20) AS acquired");
+    if(lock.acquired!==1)throw new Error('Could not acquire migration lock.');
+    locked=true;
+    if(await versionApplied(c,version))return {version,status:'skipped'};
+    if(!await tableExists(c,'schema_migrations'))throw new Error('The migration registry is required.');
+    if(!await tableExists(c,'service_questionnaires'))await c.query(`CREATE TABLE IF NOT EXISTS service_questionnaires (
+      service_id VARCHAR(20) CHARACTER SET ascii COLLATE ascii_bin NOT NULL PRIMARY KEY,
+      version INT UNSIGNED NOT NULL DEFAULT 1,
+      questions JSON NOT NULL,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+    ) ENGINE=InnoDB`);
+    const [columns]=await c.query('SHOW COLUMNS FROM service_questionnaires');
+    for(const name of ['service_id','version','questions','updated_at'])if(!columns.some(x=>x.Field===name))throw new Error('Questionnaire table is incomplete: '+name);
+    await c.execute('INSERT INTO schema_migrations (version) VALUES (?)',[version]);
+    return {version,status:'applied'};
+  }finally{try{if(locked)await c.query("SELECT RELEASE_LOCK(CONCAT(DATABASE(), ':eden-migrations'))");}finally{c.release();}}
+}
+
+export async function runHomeContentMigration(db){
+  const c=await db.getConnection();let locked=false;const version='008_home_content';
+  try{
+    const [[lock]]=await c.query("SELECT GET_LOCK(CONCAT(DATABASE(), ':eden-migrations'),20) AS acquired");
+    if(lock.acquired!==1)throw new Error('Could not acquire migration lock.');locked=true;
+    if(await versionApplied(c,version))return {version,status:'skipped'};
+    if(!await tableExists(c,'schema_migrations'))throw new Error('Migration registry is required.');
+    const sql=await readFile(new URL('./008_home_content.review.sql',import.meta.url),'utf8');
+    // These two explicit statements have no routines or statement splitting.
+    const content=sql.match(/CREATE TABLE IF NOT EXISTS home_content \([\s\S]*?\) ENGINE=InnoDB;/)?.[0];
+    const saved=sql.match(/CREATE TABLE IF NOT EXISTS home_saved_content \([\s\S]*?\) ENGINE=InnoDB;/)?.[0];
+    if(!content||!saved)throw new Error('Home-content migration definition is incomplete.');
+    if(!await tableExists(c,'home_content'))await c.query(content);
+    if(!await tableExists(c,'home_saved_content'))await c.query(saved);
+    for(const [table,names] of [['home_content',['id','kind','title','caption','cover_url','media','body','active','sort_order','created_at','updated_at']],['home_saved_content',['user_id','content_id','media_id','created_at']]]){
+      const [columns]=await c.query('SHOW COLUMNS FROM '+table);
+      for(const name of names)if(!columns.some(x=>x.Field===name))throw new Error(table+' is incomplete: '+name);
+    }
+    await c.execute('INSERT INTO schema_migrations (version) VALUES (?)',[version]);return {version,status:'applied'};
+  }finally{try{if(locked)await c.query("SELECT RELEASE_LOCK(CONCAT(DATABASE(), ':eden-migrations'))");}finally{c.release();}}
+}

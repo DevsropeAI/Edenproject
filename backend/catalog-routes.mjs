@@ -13,22 +13,22 @@ export async function catalogAdmin({path,method,read,run,db,categoriesEnabled=fa
   const b=await read();
   if(kind==='services') {
     if (b.categoryId !== undefined && !categoriesEnabled) fail(503,'Service categories are awaiting database migration 005.');
-    if(!['Active','Inactive'].includes(b.status)||!integer(b.priceCents)||b.priceCents<100)fail(400,'Check price and status.');
+    if(!['Active','Inactive'].includes(b.status)||(b.priceCents!==undefined&&(!integer(b.priceCents)||b.priceCents<100)))fail(400,'Check price and status.');
     if((!id||b.title!=null)&&!str(b.title,80))fail(400,'Enter a service name (up to 80 characters).');
     if(b.minimumPriceCents!=null&&!integer(b.minimumPriceCents))fail(400,'Invalid minimum price.');
     if(b.estimatedDurationMinutes!=null&&(!integer(b.estimatedDurationMinutes,14400)||b.estimatedDurationMinutes<1))fail(400,'Invalid duration.');
     if(b.shortDescription!=null&&(typeof b.shortDescription!=='string'||b.shortDescription.length>300))fail(400,'Invalid description.');
-    if(b.imageUrl!=null&&(typeof b.imageUrl!=='string'||b.imageUrl.length>500||b.imageUrl&&!/^https:\/\//.test(b.imageUrl)))fail(400,'Use an HTTPS image URL.');
+    if(b.imageUrl!=null&&(typeof b.imageUrl!=='string'||b.imageUrl.length>500||b.imageUrl&&!/^https:\/\//.test(b.imageUrl)&&!/^\/api\/service-images\/[a-f0-9]{64}\.(jpg|png|webp)$/.test(b.imageUrl)))fail(400,'Use an HTTPS image URL.');
     if(!id){
       if (b.categoryId !== undefined) await validateCategory(b.categoryId, run);
       const serviceId='svc'+randomBytes(8).toString('hex');
       if (b.categoryId !== undefined) {
         await run(`INSERT INTO services (id,title,price_cents,active,short_description,image_url,estimated_duration_minutes,minimum_price_cents,currency,category_id)
-          VALUES (?,?,?,?,?,?,?,?,?,?)`,serviceId,b.title.trim(),b.priceCents,Number(b.status==='Active'),b.shortDescription??'',b.imageUrl||null,b.estimatedDurationMinutes??60,b.minimumPriceCents??0,'CAD',b.categoryId);
+          VALUES (?,?,?,?,?,?,?,?,?,?)`,serviceId,b.title.trim(),b.priceCents??100,Number(b.status==='Active'),b.shortDescription??'',b.imageUrl||null,b.estimatedDurationMinutes??60,b.minimumPriceCents??0,'CAD',b.categoryId);
         return {saved:true,id:serviceId};
       }
       await run(`INSERT INTO services (id,title,price_cents,active,short_description,image_url,estimated_duration_minutes,minimum_price_cents,currency)
-        VALUES (?,?,?,?,?,?,?,?,?)`,serviceId,b.title.trim(),b.priceCents,Number(b.status==='Active'),b.shortDescription??'',b.imageUrl||null,b.estimatedDurationMinutes??60,b.minimumPriceCents??0,'CAD');
+        VALUES (?,?,?,?,?,?,?,?,?)`,serviceId,b.title.trim(),b.priceCents??100,Number(b.status==='Active'),b.shortDescription??'',b.imageUrl||null,b.estimatedDurationMinutes??60,b.minimumPriceCents??0,'CAD');
       return {saved:true,id:serviceId};
     }
     // Renaming a catalog entry also preserves legacy primary-service matching.
@@ -42,10 +42,10 @@ export async function catalogAdmin({path,method,read,run,db,categoriesEnabled=fa
         if(!existing)fail(404,'Service unavailable.');
         await execute('UPDATE users SET service=? WHERE contractor=1 AND LOWER(service)=LOWER(?)',b.title.trim(),existing.title);
       }
-      const r=await execute(`UPDATE services SET active=?,price_cents=?,title=COALESCE(?,title),
+      const r=await execute(`UPDATE services SET active=?,price_cents=COALESCE(?,price_cents),title=COALESCE(?,title),
         minimum_price_cents=COALESCE(?,minimum_price_cents),estimated_duration_minutes=COALESCE(?,estimated_duration_minutes),
         short_description=COALESCE(?,short_description),image_url=COALESCE(?,image_url) WHERE id=?`,
-        Number(b.status==='Active'),b.priceCents,b.title?.trim()??null,b.minimumPriceCents??null,b.estimatedDurationMinutes??null,b.shortDescription??null,b.imageUrl??null,id);
+        Number(b.status==='Active'),b.priceCents??null,b.title?.trim()??null,b.minimumPriceCents??null,b.estimatedDurationMinutes??null,b.shortDescription??null,b.imageUrl??null,id);
       if(!r.affectedRows)fail(404,'Service unavailable.');
       if (b.categoryId !== undefined) await execute('UPDATE services SET category_id=? WHERE id=?', b.categoryId, id);
       if(connection)await connection.commit();

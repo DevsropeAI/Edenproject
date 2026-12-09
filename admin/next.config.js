@@ -1,4 +1,5 @@
 /** @type {import('next').NextConfig} */
 module.exports = {
+  experimental: {serverActions: {bodySizeLimit: '4mb'}},
   allowedDevOrigins: ['192.168.1.5'],
 };

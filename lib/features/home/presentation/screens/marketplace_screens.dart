@@ -1,3 +1,4 @@
+import 'service_question_wizard.dart';
 import 'project_request_fields.dart';
 import 'admin_job_update.dart';
 import '../../../../core/widgets/desktop_workspace.dart';
@@ -1082,6 +1083,7 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
   Uint8List? _referencePhoto;
   final _coupon = TextEditingController();
   ProjectRequestDraft? _request;
+  Map<String,dynamic>? _questionDraft;
   bool _submitting = false;
   String? _submitError;
 
@@ -1312,7 +1314,7 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
                   'Tell us about your project and preferred budget.',
                   style: Theme.of(context).textTheme.bodyMedium,
                 ),
-              ProjectRequestFields(draft: _request!),
+
               if(configuration.hasValue&&!settingsSupported)const Text('Update the backend to enable project requests before submitting.'),
               if (_submitError != null) Text(_submitError!),
               if (configuration.hasError)
@@ -1331,7 +1333,7 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
                         configuration.hasError
                     ? null
                     : () async {
-                        if (!_request!.validate()) return;
+
                         if (_scheduled == null ||
                             _scheduled!.isBefore(
                               DateUtils.dateOnly(DateTime.now()),
@@ -1342,6 +1344,21 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
                           );
                           return;
                         }
+                        final project = await Navigator.of(context).push<Map<String,dynamic>>(
+                          MaterialPageRoute(builder:(_)=>ServiceQuestionWizard(
+                            serviceId:service.name,serviceName:service.label,
+                            initial:{..._request!.value,'contactEmail':account?.email??'',
+                              'postcode':property.structuredAddress['postalCode']??'',
+                              'projectAddress':property.address,
+                              'scheduledDate':serviceDateKey(_scheduled!),
+                              'bookingType':_bookingType,'notes':_notes.text.trim(),
+                              ...?_questionDraft,
+                              ...?(_questionDraft?['serviceAnswers'] as Map<String,dynamic>?),
+                            },
+                          )),
+                        );
+                        if(!mounted||project==null)return;
+                        _questionDraft=project;
                         setState(() {
                           _submitting = true;
                           _submitError = null;
@@ -1357,7 +1374,7 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
                                 false,
                                 bookingType: _bookingType,
                                 referencePhoto: _referencePhoto,
-                                project: _request!.value,
+                                project: project,
                               );
                           if (!mounted || !context.mounted) return;
                           if (placed) {

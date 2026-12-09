@@ -26,6 +26,7 @@ const projectStatuses = [
   'Thinking, consultation first',
   'Planning and budgeting',
   'Just researching',
+  'Project already in progress',
 ];
 const projectStarts = [
   'As soon as possible',
@@ -33,6 +34,8 @@ const projectStarts = [
   'Within a month',
   'Within 3 months',
   'Flexible',
+  'Within six months',
+  'Within a year',
 ];
 
 class ProjectRequestDraft {
@@ -157,7 +160,7 @@ class _ProjectRequestFieldsState extends State<ProjectRequestFields> {
       isExpanded: true,
       decoration: InputDecoration(labelText: label),
       items: [
-        for (final v in choices) DropdownMenuItem(value: v, child: Text(v,overflow:TextOverflow.ellipsis)),
+        for (final v in {...choices, if(value!=null)value}) DropdownMenuItem(value: v, child: Text(v,overflow:TextOverflow.ellipsis)),
       ],
       onChanged: change,
       validator: (v) => v == null ? 'Choose an option.' : null,
@@ -293,6 +296,9 @@ class ProjectRequestDetails extends StatelessWidget {
               padding: const EdgeInsets.only(bottom: EdenSpacing.sm),
               child: Text('${e.value}: ${value(e.key)}'),
             ),
+        if(showPrivate && answers['questionnaire'] is Map)
+          for(final answer in ((answers['questionnaire'] as Map)['answers'] as List? ?? []))
+            Padding(padding:const EdgeInsets.only(bottom:12),child:Text('${answer['label']}: ${answer['value'] is List ? (answer['value'] as List).join(', ') : answer['value'].toString().isEmpty ? 'Not provided' : answer['value']}')),
         if (showPrivate && showCall && answers['contactPhone'] is String)
           TextButton.icon(
             onPressed: () async {

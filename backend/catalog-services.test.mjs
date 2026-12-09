@@ -36,3 +36,21 @@ test('service creation endpoint rejects non-admin credentials',async()=>{
   const response=await new Promise(resolve=>api.emit('request',{method:'POST',url:'/api/admin/services',headers:{authorization:'Bearer contractor-session'},socket:{remoteAddress:'127.0.0.1'}},{setHeader(){},writeHead(status){this.status=status;return this;},end(){resolve(this.status);}}));
   assert.equal(response,401);
 });
+
+test('service image and status edits preserve the existing price when omitted',async()=>{
+  const calls=[];
+  await catalogAdmin({path:'/api/admin/services/snow',method:'POST',read:async()=>({status:'Active',imageUrl:'/api/service-images/'+ 'a'.repeat(64)+'.jpg'}),run:async(sql,...args)=>{calls.push([sql,...args]);return {affectedRows:1};}});
+  assert.match(calls[0][0],/price_cents=COALESCE\(\?,price_cents\)/);
+  assert.equal(calls[0][2],null);
+  assert.equal(calls[0][7],'/api/service-images/'+'a'.repeat(64)+'.jpg');
+  assert.equal(calls[0][8],'snow');
+});
+test('service creation without a visible price uses the legacy-compatible internal default',async()=>{
+  let saved;
+  await catalogAdmin({path:'/api/admin/services',method:'POST',read:async()=>({title:'Invented Test Service',status:'Active'}),run:async(...args)=>{saved=args;return {affectedRows:1};}});
+  assert.equal(saved[3],100);
+});
+test('service image paths cannot refer to arbitrary local files',async()=>{
+  for(const imageUrl of ['/etc/passwd','/api/service-images/../secret','data:image/svg+xml,test'])
+    await assert.rejects(catalogAdmin({path:'/api/admin/services/snow',method:'POST',read:async()=>({...valid,imageUrl}),run:async()=>assert.fail('Unexpected write')}),{status:400});
+});

@@ -11,10 +11,6 @@ export default async function Page({ searchParams }) {
     const { LargeJobs: _retired, ...catalogDashboard } = dashboard;
     const data = { Map: [], ...catalogDashboard };
     let serviceCategories = null;
-    if (section === 'Services') {
-      try { serviceCategories = await adminRequest('/service-categories'); }
-      catch { /* Older databases retain the existing service editor. */ }
-    }
     let mapData = null;
     let mapError = false;
     if (section === 'Map') {

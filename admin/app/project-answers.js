@@ -7,6 +7,7 @@ export default function ProjectAnswers({data={}}){
     {data.property?.address&&<div><dt>Address</dt><dd>{data.property.address}</dd></div>}
     {data.notes&&<div><dt>Instructions</dt><dd>{data.notes}</dd></div>}
   </dl>
+  {data.questionnaire?.answers?.length>0&&<section><h4>Service questions</h4><dl className="request-facts">{data.questionnaire.answers.map(answer=><div key={answer.id}><dt>{answer.label}</dt><dd>{Array.isArray(answer.value)?answer.value.join(', '):answer.value||'Not provided'}</dd></div>)}</dl></section>}
   {data.contactPhone&&<a href={'tel:'+data.contactPhone.replace(/[ -]/g,'')}>Call customer</a>}
   {data.referencePhoto&&<img className="map-detail__photo" alt="Request reference" src={'data:image/jpeg;base64,'+data.referencePhoto}/>}
   {data.property?.photo&&<img className="map-detail__photo" alt="Property" src={'data:image/jpeg;base64,'+data.property.photo}/>}

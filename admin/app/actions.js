@@ -32,16 +32,17 @@ export async function updateStatus(section, search, formData) {
   if (!Object.hasOwn(formats, type) || typeof id !== 'string' || !formats[type].test(id)) {
     throw new Error('Invalid record.');
   }
-  const priceCents = type === 'services' ? moneyCents(price) : undefined;
+  const priceCents = type === 'services' && price != null ? moneyCents(price) : undefined;
   const query = new URLSearchParams({ section, search });
   try {
     await adminRequest('/' + type + '/' + id, { method: 'POST', body: JSON.stringify({ status, priceCents,
-      ...(type==='services'?serviceFields(formData):{}) }) });
+      ...(type==='services'?await serviceFields(formData):{}) }) });
     query.set('result', 'saved');
   } catch (error) {
     console.error(error);
     query.set('result', 'error');
   }
+  revalidatePath('/');
   redirect('/?' + query);
 }
 
@@ -61,8 +62,15 @@ function moneyCents(value) {
   const [whole,fraction='']=value.split('.');
   return Number(whole)*100+Number(fraction.padEnd(2,'0'));
 }
-function serviceFields(form) {
-  return {title:form.get('title'), ...(form.has('categoryId') ? {categoryId:form.get('categoryId') ? Number(form.get('categoryId')) : null} : {})};
+async function serviceFields(form) {
+  const file=form.get('image');
+  let imageUrl;
+  if(file && file.size){
+    if(file.size>2*1024*1024||!['image/jpeg','image/png','image/webp'].includes(file.type))throw new Error('Choose a JPEG, PNG or WebP under 2 MB.');
+    imageUrl=(await adminRequest('/service-images',{method:'POST',body:JSON.stringify({image:Buffer.from(await file.arrayBuffer()).toString('base64')})})).imageUrl;
+  }
+
+  return {title:form.get('title'),...(imageUrl?{imageUrl}:{}), ...(form.has('categoryId') ? {categoryId:form.get('categoryId') ? Number(form.get('categoryId')) : null} : {})};
 }
 export async function saveServiceCategory(form) {
   if(!validSession((await cookies()).get(sessionCookie)?.value))throw new Error('Admin sign-in required.');
@@ -80,9 +88,10 @@ export async function createService(form) {
   if(!validSession((await cookies()).get(sessionCookie)?.value))throw new Error('Admin sign-in required.');
   const query=new URLSearchParams({section:'Services'});
   try {
-    await adminRequest('/services',{method:'POST',body:JSON.stringify({...serviceFields(form),priceCents:moneyCents(form.get('price')),status:form.get('status')})});
+    await adminRequest('/services',{method:'POST',body:JSON.stringify({...await serviceFields(form),status:form.get('status')})});
     query.set('result','saved');
   } catch {query.set('result','error');}
+  revalidatePath('/');
   redirect('/?'+query);
 }
 
@@ -136,4 +145,26 @@ export async function resendAssignmentEmail(id){
   if(!/^\d+$/.test(String(id)))return {ok:false,message:'Invalid request.'};
   try{const result=await adminRequest('/orders/'+id+'/assignment-email',{method:'POST'});revalidatePath('/');return {ok:result.emailStatus==='sent',message:result.emailStatus==='sent'?'Assignment email sent.':result.emailStatus==='superseded'?'This assignment is no longer awaiting acceptance.':'Assignment saved, but email delivery failed or is unavailable.'};}
   catch{return {ok:false,message:'Could not send the assignment email. Please retry.'};}
+}
+
+export async function saveServiceQuestions(id,version,questions){
+  if(!validSession((await cookies()).get(sessionCookie)?.value))return {ok:false,message:'Admin sign-in required.'};
+  if(!/^[A-Za-z0-9]{1,20}$/.test(id))return {ok:false,message:'Invalid service.'};
+  try{const result=await adminRequest('/services/'+id+'/questions',{method:'POST',body:JSON.stringify({version,questions})});revalidatePath('/services/'+id+'/questions');return {ok:true,...result};}
+  catch(error){return {ok:false,message:error.message||'Could not save questions.'};}
+}
+
+export async function saveHomeContent(id,value){
+  if(!validSession((await cookies()).get(sessionCookie)?.value))return {ok:false,message:'Admin sign-in required.'};
+  if(id!=null&&(!Number.isSafeInteger(id)||id<1))return {ok:false,message:'Invalid content.'};
+  try{const result=await adminRequest('/home-content'+(id?'/'+id:''),{method:'POST',body:JSON.stringify(value)});revalidatePath('/content');return {ok:true,...result};}
+  catch(error){return {ok:false,message:error.message||'Could not save content.'};}
+}
+export async function uploadHomePhoto(form){
+  if(!validSession((await cookies()).get(sessionCookie)?.value))return {ok:false,message:'Admin sign-in required.'};
+  try{
+    const file=form.get('image');
+    if(!file||file.size>2*1024*1024||!['image/jpeg','image/png','image/webp'].includes(file.type))return {ok:false,message:'Choose a JPEG, PNG or WebP under 2 MB.'};
+    const result=await adminRequest('/service-images',{method:'POST',body:JSON.stringify({image:Buffer.from(await file.arrayBuffer()).toString('base64')})});return {ok:true,url:result.imageUrl};
+  }catch{return {ok:false,message:'Could not upload the picture. Please retry.'};}
 }

@@ -61,3 +61,6 @@ app.*.map.json
 /web/google_maps_config.js
 # Brud Code workspace history
 .brud/
+
+# Runtime service photographs are deployment data, not source code.
+/backend/data/service-images/

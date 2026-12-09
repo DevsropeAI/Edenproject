@@ -36,7 +36,14 @@ void main() {
       await tester.pump(const Duration(milliseconds:500));
       await tester.pump(const Duration(milliseconds:500));
       expect(find.text('Window Cleaning'),findsOneWidget);
-      expect(find.text('Cleaning services'),findsOneWidget);
+      expect(find.text('Cleaning services'),findsNothing);
+      await tester.enterText(find.byType(TextField), 'no matching service');
+      await tester.pump();
+      expect(find.text('Window Cleaning'), findsNothing);
+      expect(find.text('No matching services. Try another service name.'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), 'Window');
+      await tester.pump();
+      expect(find.text('Window Cleaning'), findsOneWidget);
       await tester.ensureVisible(find.text('Window Cleaning'));
       await tester.tap(find.text('Window Cleaning'));
       await tester.pump(const Duration(milliseconds:500));

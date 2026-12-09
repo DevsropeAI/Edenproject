@@ -112,7 +112,7 @@ class EdenDesktopWorkspace extends StatelessWidget {
             (Icons.person_outline, 'Profile & settings', '/profile'),
           ]
         : [
-            (Icons.space_dashboard_outlined, 'Overview', '/customer-home'),
+            (Icons.space_dashboard_outlined, 'Home', '/customer-home'),
             (Icons.receipt_long_outlined, 'Orders', '/bookings'),
             (Icons.grid_view_rounded, 'Explore services', '/explore-services'),
             (Icons.home_work_outlined, 'Properties', '/properties'),

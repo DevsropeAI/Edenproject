@@ -1,3 +1,4 @@
+import '../../../../core/config/app_config.dart';
 import '../../../../core/widgets/desktop_workspace.dart';
 
 import 'package:flutter/material.dart';
@@ -34,54 +35,61 @@ IconData _mobileServiceIcon(Service service) {
   return Icons.home_repair_service_outlined;
 }
 
-class ExploreServicesScreen extends ConsumerWidget {
+class ExploreServicesScreen extends ConsumerStatefulWidget {
   const ExploreServicesScreen({super.key, this.isHome = false});
   final bool isHome;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<ExploreServicesScreen> createState() =>
+      _ExploreServicesScreenState();
+}
+
+class _ExploreServicesScreenState extends ConsumerState<ExploreServicesScreen> {
+  String query = '';
+  @override
+  Widget build(BuildContext context) {
     final catalog = ref.watch(serviceCatalogProvider);
     final details =
         ref.watch(serviceDetailsProvider).value ??
         const <Map<String, dynamic>>[];
     final services = [
       for (final service in catalog.value?.keys ?? <Service>[])
-        (
-          service,
-          EdenDesktopLayout.enabled(context)
-              ? (service.isSnow
-                    ? Icons.ac_unit
-                    : Icons.home_repair_service_outlined)
-              : _mobileServiceIcon(service),
-          details
-                      .where((row) => row['id'] == service.name)
-                      .firstOrNull?['description']
-                  as String? ??
-              'Home services',
-        ),
+        if (service.label.toLowerCase().contains(query.toLowerCase()))
+          (
+            service,
+            EdenDesktopLayout.enabled(context)
+                ? (service.isSnow
+                      ? Icons.ac_unit
+                      : Icons.home_repair_service_outlined)
+                : _mobileServiceIcon(service),
+            details
+                        .where((row) => row['id'] == service.name)
+                        .firstOrNull?['description']
+                    as String? ??
+                'Home services',
+          ),
     ];
-    String categoryFor(Service service) {
-      return details.where((row) => row['id'] == service.name)
-          .firstOrNull?['categoryName'] as String? ?? 'Other services';
-    }
-    final categories = services.map((entry) => categoryFor(entry.$1)).toSet().toList()
-      ..sort((a, b) => a == 'Other services' ? 1 : b == 'Other services' ? -1 : a.compareTo(b));
     return MarketPage(
       title: 'Explore services',
       dark: true,
-      darkNavigation: isHome ? const CustomerNavigation(index: 0) : null,
+      darkNavigation: widget.isHome ? const CustomerNavigation(index: 0) : null,
       children: [
-        const MarketBanner(
-          'What do you need done today?',
-          'Book and manage services for your home.',
-          Icons.home_work_outlined,
-        ),
-        Builder(
-          builder: (context) => Text(
-            'Explore services',
-            style: Theme.of(context).textTheme.titleLarge,
+        TextField(
+          decoration: const InputDecoration(
+            hintText: 'Search services',
+            prefixIcon: Icon(Icons.search),
           ),
+          onChanged: (value) => setState(() => query = value.trim()),
         ),
+        if (!catalog.isLoading &&
+            !catalog.hasError &&
+            services.isEmpty &&
+            query.isNotEmpty)
+          const EmptyState(
+            icon: Icons.search_off,
+            action: SizedBox.shrink(),
+            message: 'No matching services. Try another service name.',
+          ),
         if (catalog.isLoading)
           const ShimmerBox(height: EdenSpacing.control * 2),
         if (catalog.hasError)
@@ -98,76 +106,74 @@ class ExploreServicesScreen extends ConsumerWidget {
               child: const Text('Refresh services'),
             ),
           ),
-        for (final category in categories) ...[
-          Text(category, style: Theme.of(context).textTheme.titleLarge),
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final columns = EdenDesktopLayout.enabled(context)
-                  ? (constraints.maxWidth / 280).floor().clamp(2, 4)
-                  : constraints.maxWidth < 300
-                  ? 1
-                  : 2;
-              final width =
-                  (constraints.maxWidth - EdenSpacing.screen * (columns - 1)) /
-                  columns;
-              return Wrap(
-                spacing: EdenDesktopLayout.enabled(context)
-                    ? EdenSpacing.screen
-                    : 12.0,
-                runSpacing: EdenDesktopLayout.enabled(context)
-                    ? EdenSpacing.screen
-                    : 12.0,
-                children: [
-                  for (final (service, icon, description) in services)
-                    if (categoryFor(service) == category)
-                    SizedBox(
-                      width: width,
-                      child: GlassCard(
-                        raised: true,
-                        child: InkWell(
-                          onTap: () =>
-                              context.push('/properties', extra: service),
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(
-                              minHeight: EdenSpacing.control,
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final columns = EdenDesktopLayout.enabled(context)
+                ? (constraints.maxWidth / 280).floor().clamp(2, 4)
+                : constraints.maxWidth < 300
+                ? 1
+                : 2;
+            final width =
+                (constraints.maxWidth - EdenSpacing.screen * (columns - 1)) /
+                columns;
+            return Wrap(
+              spacing: EdenDesktopLayout.enabled(context)
+                  ? EdenSpacing.screen
+                  : 12.0,
+              runSpacing: EdenDesktopLayout.enabled(context)
+                  ? EdenSpacing.screen
+                  : 12.0,
+              children: [
+                for (final (service, icon, _) in services)
+                  SizedBox(
+                    width: width,
+                    child: Material(
+                      color: Theme.of(context).colorScheme.surface,
+                      borderRadius: BorderRadius.circular(12),
+                      clipBehavior: Clip.antiAlias,
+                      child: InkWell(
+                        onTap: () =>
+                            context.push('/properties', extra: service),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            AspectRatio(
+                              aspectRatio: 1.25,
+                              child: _ServicePhoto(
+                                url:
+                                    details
+                                            .where(
+                                              (row) =>
+                                                  row['id'] == service.name,
+                                            )
+                                            .firstOrNull?['imageUrl']
+                                        as String? ??
+                                    '',
+                                icon: icon,
+                              ),
                             ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Container(
-                                  padding: const EdgeInsets.all(10),
-                                  decoration: BoxDecoration(
-                                    color: EdenDarkColors.accent.withValues(
-                                      alpha: .12,
-                                    ),
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                  child: Icon(
-                                    icon,
-                                    color: EdenDarkColors.accentInk,
-                                  ),
-                                ),
-                                const SizedBox(height: EdenSpacing.gap),
-                                Text(
+                            Padding(
+                              padding: const EdgeInsets.all(12),
+                              child: SizedBox(
+                                height: 52,
+                                child: Text(
                                   service.label,
-                                  style: Theme.of(context).textTheme.labelLarge,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Theme.of(context).textTheme.titleSmall
+                                      ?.copyWith(fontWeight: FontWeight.w600),
                                 ),
-                                const SizedBox(height: EdenSpacing.xs),
-                                Text(
-                                  description,
-                                  style: Theme.of(context).textTheme.bodySmall,
-                                ),
-                              ],
+                              ),
                             ),
-                          ),
+                          ],
                         ),
                       ),
                     ),
-                ],
-              );
-            },
-          ),
-        ],
+                  ),
+              ],
+            );
+          },
+        ),
         SecondaryButton(
           onPressed: () => context.push('/customer-overview'),
           icon: Icons.space_dashboard_outlined,
@@ -180,6 +186,31 @@ class ExploreServicesScreen extends ConsumerWidget {
           label: 'Manage properties',
         ),
       ],
+    );
+  }
+}
+
+class _ServicePhoto extends StatelessWidget {
+  const _ServicePhoto({required this.url, required this.icon});
+  final String url;
+  final IconData icon;
+  @override
+  Widget build(BuildContext context) {
+    Widget fallback() => ColoredBox(
+      color: EdenDarkColors.accent.withValues(alpha: .10),
+      child: Center(
+        child: Icon(icon, size: 44, color: EdenDarkColors.accentInk),
+      ),
+    );
+    if (url.isEmpty) return fallback();
+    final resolved = Uri.parse(AppConfig.apiBaseUrl).resolve(url).toString();
+    return Image.network(
+      resolved,
+      fit: BoxFit.cover,
+      errorBuilder: (_, error, stack) => fallback(),
+      loadingBuilder: (_, child, progress) => progress == null
+          ? child
+          : const Center(child: CircularProgressIndicator()),
     );
   }
 }
