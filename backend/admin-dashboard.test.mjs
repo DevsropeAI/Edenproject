@@ -5,12 +5,12 @@ import {marketplace} from './marketplace.mjs';
 import {quotationLink} from '../admin/app/quotation-link.mjs';
 import {assignLongTerm} from './long-term-dispatch.mjs';
 
-test('quotation links open the correct request queue and focus its job',()=>{
-  for(const [bookingType,section] of [['one_time','OneTimeJobs'],['long_term','LongTermJobs']]) {
+test('quotation links open the dedicated quotation panel and focus its request',()=>{
+  for(const [bookingType,section] of [['one_time','Quotations'],['long_term','Quotations']]) {
     const link=new URL(quotationLink({bookingId:58,bookingType}),'https://admin.example.test');
     assert.equal(link.searchParams.get('section'),section);
     assert.equal(link.searchParams.get('search'),'#58');
-    assert.equal(link.hash,'#request-58');
+    assert.equal(link.hash,'#quotation-58');
   }
 });
 

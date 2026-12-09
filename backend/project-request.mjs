@@ -23,7 +23,7 @@ export function validateProject(input,{dynamic=false}={}){
     projectStatus:choice('projectStatus',projectStatuses),startTimeframe:choice('startTimeframe',projectStarts),estimatedBudgetCents:input.estimatedBudgetCents,currency:'CAD',additionalComments:text('additionalComments',2000,0)};
 }
 export function publicProject(details){
-  const keys=['pricingMode','purpose','projectStatus','startTimeframe','estimatedBudgetCents','currency'];
+  const keys=['pricingMode','schedulePending','questionnaireOnly','purpose','projectStatus','startTimeframe','estimatedBudgetCents','currency','quotationLineItems'];
   return Object.fromEntries(keys.filter(k=>Object.hasOwn(details,k)).map(k=>[k,details[k]]));
 }
 export function adminProject(details){
@@ -33,13 +33,23 @@ export function createRequestStore(db,withPricingColumns){
   return {
     async place(user,input,validated){
       if(user.role!=='customer')fail(403,'Switch to customer mode.');
-      if(!Number.isInteger(input.propertyId)||typeof input.service!=='string'||input.service.length>20)fail(400,'Choose a valid property and service.');
-      const schedule=bookingSchedule(input);
+      if((input.questionnaireOnly!==true&&!Number.isInteger(input.propertyId))||typeof input.service!=='string'||input.service.length>20)fail(400,'Choose a valid property and service.');
+      const direct=input.questionnaireOnly===true;
+      if(direct&&input.questionnaireVersion===undefined)fail(400,'Complete the service questionnaire.');
+      const schedule=direct?{date:new Date().toISOString(),schedulePending:true}:bookingSchedule(input);
+      let requestLocation;
+      if(direct){
+        const location=input.requestLocation;
+        if(!location||typeof location.address!=='string'||location.address.trim().length<3||location.address.length>1000||!location.pin||typeof location.pin.latitude!=='number'||!Number.isFinite(location.pin.latitude)||Math.abs(location.pin.latitude)>90||typeof location.pin.longitude!=='number'||!Number.isFinite(location.pin.longitude)||Math.abs(location.pin.longitude)>180)fail(400,'Enter the project address and select its map pin.');
+        requestLocation={address:location.address.trim(),pin:{latitude:location.pin.latitude,longitude:location.pin.longitude}};
+      }
       let questionnaire;
       if(input.questionnaireVersion!==undefined){
         const schema=await questionSchema(async(sql,...args)=>(await db.execute(sql,args))[0],input.service);
         if(input.questionnaireVersion!==schema.version)fail(409,'The service questions changed. Return to the questions and review them again.');
         questionnaire=validateQuestionAnswers(schema,input.serviceAnswers);
+        const addressAnswer=questionnaire.answers.find(answer=>answer.id==='projectAddress');
+        if(direct&&addressAnswer&&addressAnswer.value!==requestLocation.address)fail(400,'The project address must match your location answer.');
       }
       const projected={...input};
       if(questionnaire)for(const answer of questionnaire.answers)if(['contactName','contactPhone','purpose','projectStatus','startTimeframe','additionalComments'].includes(answer.id)){const value=Array.isArray(answer.value)?answer.value.join(', '):answer.value;if(value)projected[answer.id]=value;}
@@ -49,11 +59,11 @@ export function createRequestStore(db,withPricingColumns){
       if(!withPricingColumns&&bookingType==='long_term')fail(503,'Long-term requests require the updated booking backend.');
       const c=await db.getConnection();
       try{await c.beginTransaction();
-        const [[p]]=await c.execute('SELECT * FROM properties WHERE id=? AND owner=?',[input.propertyId,user.id]);
+        const [[p]]=direct?[[{id:0,details:{name:'Project location',address:requestLocation.address,pin:requestLocation.pin,size:'',type:'',notes:''}}]]:await c.execute('SELECT * FROM properties WHERE id=? AND owner=?',[input.propertyId,user.id]);
         const [[s]]=await c.execute('SELECT * FROM services WHERE id=? AND active=1',[input.service]);
         if(!p||!s)fail(404,'Property or service unavailable.');
         const property={...(typeof p.details==='string'?JSON.parse(p.details):p.details),id:p.id,...(p.city_id!=null?{cityId:p.city_id}:{})};
-        const details={...validated,...schedule,...answers,...(questionnaire?{questionnaire}:{}),pricingMode:'customer_budget',bookingType,recurring:false,property,service:s.id,serviceTitle:s.title,total:null};
+        const details={...validated,...schedule,...answers,...(direct?{questionnaireOnly:true,requestKind:'service_request'}:{}),...(questionnaire?{questionnaire}:{}),pricingMode:'customer_budget',bookingType,recurring:false,property,service:s.id,serviceTitle:s.title,total:null};
         const dispatch='pending_admin';
         const [result]=withPricingColumns?await c.execute('INSERT INTO bookings (customer_id,details,service_category,quoted_total_cents,currency,dispatch_status) VALUES (?,?,?,?,?,?)',[user.id,JSON.stringify(details),s.service_category,null,'CAD',dispatch]):await c.execute('INSERT INTO bookings (customer_id,details) VALUES (?,?)',[user.id,JSON.stringify(details)]);
         await c.commit();return {...details,id:result.insertId,status:'searching',version:0,dispatch_status:dispatch};

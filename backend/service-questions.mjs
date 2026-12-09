@@ -23,7 +23,7 @@ export function validateQuestions(value){
     if(!item||typeof item.id!=='string'||!/^[A-Za-z][A-Za-z0-9_]{0,39}$/.test(item.id)||ids.has(item.id))fail(400,'Question IDs must be unique.');
     ids.add(item.id);
     if(['budget','contactPhone'].includes(item.id))fail(400,'Budget and phone are required system steps.');
-    if(['contactName','contactEmail'].includes(item.id)&&item.type!=='text')fail(400,'Contact questions must use text answers.');
+    if(['contactName','contactEmail','projectAddress'].includes(item.id)&&item.type!=='text')fail(400,'Contact questions must use text answers.');
     if(typeof item.label!=='string'||!item.label.trim()||item.label.length>500)fail(400,'Each question needs a title up to 500 characters.');
     if(!['text','radio','checkbox'].includes(item.type)||typeof item.required!=='boolean')fail(400,'Choose text, radio or checkboxes.');
     const options=item.type==='text'?[]:item.options;

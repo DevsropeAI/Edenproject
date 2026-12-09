@@ -1,3 +1,4 @@
+import QuotationPanel from './quotation-panel';
 import ServiceImageInput from './service-image-input';
 import { updateStatus, createService, dispatchJob } from './actions';
 import { DocumentPreview } from './document-preview';
@@ -32,7 +33,7 @@ function Record({ section, search, record,services,serviceCategories }) {
 
   return (
     <article className={`record${requestSection?' record--order':''}${section==='Services'?' record--service':''}`} id={'record-'+record.id}>
-      <div><h3>{record.title}</h3>{section==='Services'&&<a className="service-questions-link" href={"/services/"+record.id+"/questions"}>Manage booking questions</a>}{section!=='Services'&&<p>{record.detail}</p>}{requestSection&&<p>{record.bookingType==='long_term'?'Long-term request':'One-time job'}{record.request?.adminUpdate?.status==='pending'?' · Contractor review pending':''}</p>}</div>
+      <div><h3>{record.title}</h3>{section==='Services'&&<a className="service-questions-link" href={"/services/"+record.id+"/questions"}>Manage booking questions</a>}{section!=='Services'&&<p>{record.detail}</p>}{requestSection&&<p>{'Service request'}{record.request?.adminUpdate?.status==='pending'?' · Contractor review pending':''}</p>}</div>
       {requestSection&&record.request&&<details open={section==='OneTimeJobs'||undefined}><summary>Request details</summary><ProjectAnswers data={record.request}/><BookingEditor key={`${record.id}-${record.version}`} record={record} services={services} reviewQueue={section==='OneTimeJobs'}/></details>}
       {section==='Orders'&&<AssignmentEmailStatus record={record}/>}
       {section === 'Verification' && <DocumentPreview record={record} />}
@@ -76,7 +77,7 @@ export function Dashboard({ data, section, search, result, mapData, mapError, ma
     ['Customers', data.Customers.length],
     ['Contractors', data.Contractors.length],
     ['Open support requests', data.Support.filter(ticket => ticket.status !== 'Resolved').length],
-    ['Long-term requests', data.LongTermJobs?.length ?? 0],
+    ['Service requests', data.ServiceRequests?.length ?? 0],
   ];
 
   return (
@@ -87,8 +88,8 @@ export function Dashboard({ data, section, search, result, mapData, mapError, ma
         <nav aria-label="Operations">
           {Object.keys(data).map(name => (
             <a key={name} href={'/?section=' + encodeURIComponent(name)} aria-current={name === section ? 'page' : undefined}>
-              {name === 'LongTermJobs' ? 'Long-term requests' : name==='OneTimeJobs'?'One-time requests':name}
-              <MenuNoticeBadge section={name}/>
+              {name==='ServiceRequests'?'Service requests':name}
+              {name==='Quotations'?data.Quotations.filter(record=>!record.customerQuotation).length>0&&<span className="admin-menu-badge">{data.Quotations.filter(record=>!record.customerQuotation).length}</span>:<MenuNoticeBadge section={name}/>}
             </a>
           ))}
           <a href="/content/ideas">Home photo posts</a>
@@ -104,9 +105,9 @@ export function Dashboard({ data, section, search, result, mapData, mapError, ma
         </section>
         <section className="records">
           <div className="toolbar">
-            <h2>{section === 'LongTermJobs' ? 'Long-term requests' : section==='OneTimeJobs'?'One-time requests':section}</h2>
+            <h2>{section==='ServiceRequests'?'Service requests':section}</h2>
             {section==='Contractors'&&<a className="button-primary" href="/contractors/new">Add contractor</a>}
-            {section==='OneTimeJobs'&&<p>Review requests, send quotations for customer approval, then assign a contractor. Requests leave this queue only on assignment.</p>}
+            {section==='ServiceRequests'&&<p>Review requests, open Quotations to prepare a price, then assign a contractor. Requests leave this queue only on assignment.</p>}
             {section!=='Map'&&<form action="/" method="get" className="record-actions">
               <input type="hidden" name="section" value={section} />
               <label>Search <input key={section + ':' + search} type="search" name="search" defaultValue={search} /></label>
@@ -124,7 +125,7 @@ export function Dashboard({ data, section, search, result, mapData, mapError, ma
           {section==='Map'&&mapData&&<MarketplaceMap data={mapData} search={search} contractors={data.Contractors} mapKey={mapKey} mapId={mapId}/>}
           {section==='Map'&&mapError&&<p role="alert">Could not load the map. Check that the backend is running, then <a href="/?section=Map">try again</a>.</p>}
           {section!=='Map'&&!records.length && <p>No matching records.</p>}
-          {['LongTermJobs','OneTimeJobs'].includes(section) ? records.map(record => <LongTermRequest key={record.id} record={section==='OneTimeJobs'?{...record.request,id:record.id,title:record.title,version:record.version,status:record.status,detail:record.detail,address:record.request?.property?.address,customerQuotation:record.customerQuotation}:record} contractors={data.Contractors} services={data.Services} section={section} search={search}/>) : records.map(record=><Record key={section+record.id} section={section} search={search} record={record} services={data.Services} serviceCategories={serviceCategories}/>)}
+          {section==='Quotations'?<QuotationPanel records={records} services={data.Services}/>:['ServiceRequests','LongTermJobs','OneTimeJobs'].includes(section) ? records.map(record => <LongTermRequest key={record.id} record={section==='OneTimeJobs'?{...record.request,id:record.id,title:record.title,version:record.version,status:record.status,detail:record.detail,address:record.request?.property?.address,customerQuotation:record.customerQuotation}:record} contractors={data.Contractors} services={data.Services} section={section} search={search}/>) : records.map(record=><Record key={section+record.id} section={section} search={search} record={record} services={data.Services} serviceCategories={serviceCategories}/>)}
         </section>
       </main>
     </div></AdminNotificationRoot>
@@ -151,7 +152,7 @@ function LongTermRequest({record, contractors,services, section, search}) {
     <header className="request-heading"><div><span className="request-eyebrow">Awaiting assignment</span><h3>{record.title}</h3><p>{record.detail}</p></div><span className="request-number">#{record.id}</span></header>
     <div className="request-content"><section aria-label="Job information"><h4>Job information</h4><p className="request-address">{record.address}</p>
       <ProjectAnswers data={record}/>
-      <BookingEditor key={`${record.id}-${record.version}`} record={{id:record.id,version:record.version,status:record.status,request:record}} services={services}/>
+      <a className="button-primary" href={'/?'+new URLSearchParams({section:'Quotations',search:'#'+record.id})+'#quotation-'+record.id}>Prepare / view quotation</a>
       {record.customerQuotation&&<p role="status">Quotation {record.customerQuotation.status} · Email {record.customerQuotation.emailStatus}</p>}
       <dl className="request-facts">{facts.filter(([,value])=>value!=null&&value!=='').map(([label,value])=><div key={label}><dt>{label}</dt><dd>{String(value)}</dd></div>)}</dl>
       {(record.notes||record.propertyNotes)&&<div className="request-instructions"><h4>Instructions</h4>{record.notes&&<p>{record.notes}</p>}{record.propertyNotes&&<p>{record.propertyNotes}</p>}</div>}

@@ -19,8 +19,8 @@ const { EDEN_SMTP_URL, EDEN_EMAIL_FROM } = process.env;
 if (Boolean(EDEN_SMTP_URL) !== Boolean(EDEN_EMAIL_FROM)) {
   throw new Error('Configure both EDEN_SMTP_URL and EDEN_EMAIL_FROM to enable password reset.');
 }
-const mail = EDEN_SMTP_URL ? nodemailer.createTransport(EDEN_SMTP_URL) : null;
-const bookingMailer=mail?createBookingMailer(mail,EDEN_EMAIL_FROM,process.env.EDEN_CUSTOMER_APP_URL):null;
+const mail = EDEN_SMTP_URL ? nodemailer.createTransport({url:EDEN_SMTP_URL,connectionTimeout:8000,greetingTimeout:8000,socketTimeout:10000}) : null;
+const bookingMailer=mail?createBookingMailer(mail,EDEN_EMAIL_FROM,process.env.EDEN_ADMIN_EMAIL?.trim()||'info@qualitycopilot.ca'):null;
 
 const { STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, EDEN_PAYMENT_RETURN_URL } = process.env;
 const paymentConfig = [STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, EDEN_PAYMENT_RETURN_URL];
@@ -65,6 +65,7 @@ const server = createApi({
   adminKey: process.env.EDEN_ADMIN_KEY,
   sendBookingQuotation: bookingMailer?.quotation,
   sendContractorAssignment: bookingMailer?.assignment,
+  sendAdminDecision: bookingMailer?.decision,
   phoneVerification: createPhoneVerification(process.env),
   sendPasswordReset: mail ? (email, code) => mail.sendMail({
     from: EDEN_EMAIL_FROM, to: email, subject: 'Reset your Quality Copilot password',

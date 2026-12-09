@@ -64,3 +64,22 @@ test('contractors cannot review quotations or see any unassigned requests',async
   const [offer]=await marketplace({method:'GET',path:'/api/bookings',user:worker,run:async()=>[assigned]});
   assert.equal(offer.customerQuotation,undefined);assert.equal(offer.quotationHistory,undefined);
 });
+
+
+test('itemized quotations total integer cents and apply only after customer approval',async()=>{
+  const delivered=[];const f=fixture(async(_,email)=>delivered.push(email));
+  const items=[{name:'Example main service',priceCents:10001},{name:'Example additional work',priceCents:2599}];
+  await f.quotes.propose(1,{version:0,lineItems:items,quotationNote:'Example quotation'});
+  assert.equal(f.row.details.estimatedBudgetCents,10000);
+  assert.equal(f.row.details.customerQuotation.totalCents,12600);
+  assert.deepEqual(delivered[0].snapshot.quotationLineItems,items);
+  const revisionId=f.row.details.customerQuotation.id;
+  await f.quotes.review({id:'customer',role:'customer'},1,{revisionId,decision:'approve'});
+  assert.equal(f.row.details.estimatedBudgetCents,12600);
+  assert.deepEqual(f.row.details.quotationLineItems,items);
+  assert.deepEqual(f.row.details.messages,[{text:'Keep chat'}]);
+  assert.equal(f.row.details.notes,'Original');
+  const bad=fixture();
+  for(const lineItems of [[],[{name:' ',priceCents:100}],[{name:'Test',priceCents:0}],[{name:'Test',priceCents:1.2}],[{name:'Test',priceCents:100000000},{name:'More',priceCents:1}]])
+    await assert.rejects(bad.quotes.propose(1,{version:0,lineItems}),{status:400});
+});

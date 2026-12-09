@@ -1,8 +1,8 @@
 import {createHash} from 'node:crypto';
 const fail=(status,message)=>{throw Object.assign(new Error(message),{status});};
 const parse=v=>typeof v==='string'?JSON.parse(v):v??{};
-const sections=['Orders','OneTimeJobs','LongTermJobs','Verification','Support','Payments','Map'];
-const requestSection=(row,d)=>row.contractor_id||row.assigned_contractor_id?'Orders':d.bookingType==='long_term'?'LongTermJobs':'OneTimeJobs';
+const sections=['Orders','ServiceRequests','OneTimeJobs','LongTermJobs','Verification','Support','Payments','Map'];
+const requestSection=(row,d)=>row.contractor_id||row.assigned_contractor_id?'Orders':'ServiceRequests';
 
 export function createAdminNotifications(db) {
   const run=async(sql,...args)=>(await db.execute(sql,args))[0];
@@ -41,15 +41,17 @@ export function createAdminNotifications(db) {
   const source=`FROM admin_notifications n LEFT JOIN bookings b ON n.entity_type='booking' AND BINARY CAST(b.id AS CHAR)=BINARY n.target_id`;
   const sectionSql=`CASE WHEN n.entity_type='booking' AND b.id IS NOT NULL THEN
     CASE WHEN b.contractor_id IS NOT NULL OR b.assigned_contractor_id IS NOT NULL THEN 'Orders'
-      WHEN JSON_UNQUOTE(JSON_EXTRACT(b.details,'$.bookingType'))='long_term' THEN 'LongTermJobs' ELSE 'OneTimeJobs' END ELSE n.section END`;
+      ELSE 'ServiceRequests' END ELSE n.section END`;
   return {
     sync,
-    async list(before) {
+    async list(before,category='all') {
+      if(!['all','quotations','assignments','other'].includes(category))fail(400,'Invalid notification tab.');
+      const categorySql=category==='quotations'?"AND n.title LIKE 'Quotation %'":category==='assignments'?"AND (n.title LIKE 'Contractor %request #%' OR n.title LIKE 'Job assignment %')":category==='other'?"AND n.title NOT LIKE 'Quotation %' AND n.title NOT LIKE 'Contractor %request #%' AND n.title NOT LIKE 'Job assignment %'":'';
       if(before!=null&&!/^\d{1,10}$/.test(String(before)))fail(400,'Invalid notification page.');
       await sync();
       const [snapshot]=await run('SELECT COALESCE(MAX(id),0) AS id FROM admin_notifications');
       const items=await run(`SELECT n.id,n.entity_type AS entity,n.target_id AS targetId,n.title,n.message,n.created_at AS createdAt,n.read_at AS readAt,${sectionSql} AS section ${source}
-        WHERE n.id<=? ${before!=null?'AND n.id<?':''} ORDER BY n.id DESC LIMIT 11`,snapshot.id,...(before!=null?[Number(before)]:[]));
+        WHERE n.id<=? ${categorySql} ${before!=null?'AND n.id<?':''} ORDER BY n.id DESC LIMIT 11`,snapshot.id,...(before!=null?[Number(before)]:[]));
       const counts=await run(`SELECT ${sectionSql} AS section,COUNT(DISTINCT CONCAT(n.entity_type,':',n.target_id)) AS count ${source} WHERE n.read_at IS NULL GROUP BY ${sectionSql}`);
       const [total]=await run('SELECT COUNT(*) AS n FROM admin_notifications WHERE read_at IS NULL');
       return {enabled:true,items:items.slice(0,10),hasMore:items.length>10,snapshotId:snapshot.id,unread:Number(total.n),counts:Object.fromEntries(counts.map(row=>[row.section,Number(row.count)]))};
@@ -73,9 +75,9 @@ export function createAdminNotifications(db) {
         if(row)await record('quotation:'+body.revisionId+':'+result.status,'booking',row.id,requestSection(row,parse(row.details)),'Quotation '+result.status+' · Request #'+row.id,'The customer '+result.status+' the quotation.');
       }
       const booking=/^\/api\/bookings\/(\d+)(?:\/location)?$/.exec(path);
-      if(booking&&['decline','release','cancel'].includes(body?.action)) {
+      if(booking&&['accept','decline','release','cancel'].includes(body?.action)) {
         const [row]=await run('SELECT id,status,details,contractor_id,assigned_contractor_id,version FROM bookings WHERE id=?',Number(booking[1]));
-        if(row)await record('contractor-return:'+row.id+':'+row.version,'booking',row.id,requestSection(row,parse(row.details)),'Contractor '+(body.action==='decline'?'declined':'returned')+' request #'+row.id,'The request is back in its original panel for reassignment.');
+        if(row)await record('contractor-return:'+row.id+':'+row.version,'booking',row.id,requestSection(row,parse(row.details)),'Contractor '+(body.action==='accept'?'accepted':body.action==='decline'?'declined':'returned')+' request #'+row.id,body.action==='accept'?'The contractor accepted the assigned job. Open Orders to view it.':'The request is back in Service requests for reassignment.');
       }
       if(booking&&path.endsWith('/location')&&method==='POST') {
         const [row]=await run('SELECT contractor_id,assigned_at FROM bookings WHERE id=?',Number(booking[1]));

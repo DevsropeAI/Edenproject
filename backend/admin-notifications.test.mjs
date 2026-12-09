@@ -32,7 +32,7 @@ function fixture(){
   const rows=[],bookings=[],support=[],documents=[],payments=[];
   const section=row=>{
     const booking=bookings.find(b=>String(b.id)===row.targetId);
-    return row.entity==='booking'&&booking?(booking.contractor_id||booking.assigned_contractor_id?'Orders':booking.details.bookingType==='long_term'?'LongTermJobs':'OneTimeJobs'):row.section;
+    return row.entity==='booking'&&booking?(booking.contractor_id||booking.assigned_contractor_id?'Orders':'ServiceRequests'):row.section;
   };
   const db={execute:async(sql,args=[])=>{
     if(sql.startsWith('INSERT IGNORE INTO admin_notifications')){
@@ -45,7 +45,7 @@ function fixture(){
     if(sql.includes('FROM support'))return [support];
     if(sql.includes('FROM payment_orders'))return [payments];
     if(sql.startsWith('SELECT COALESCE(MAX'))return [[{id:rows.length}]];
-    if(sql.startsWith('SELECT n.id'))return [rows.filter(row=>row.id<=args[0]&&(args.length===1||row.id<args[1])).toReversed().slice(0,11).map(row=>({...row,section:section(row)}))];
+    if(sql.startsWith('SELECT n.id'))return [rows.filter(row=>row.id<=args[0]&&(args.length===1||row.id<args[1])&&(!sql.includes("AND n.title LIKE 'Quotation %'")||row.title.startsWith('Quotation '))&&(!sql.includes("AND (n.title LIKE 'Contractor %request #%'")||/^Contractor .*request #/.test(row.title))).toReversed().slice(0,11).map(row=>({...row,section:section(row)}))];
     if(sql.includes('COUNT(DISTINCT')){
       const counts=new Map();for(const row of rows.filter(row=>!row.readAt)){const key=section(row);if(!counts.has(key))counts.set(key,new Set());counts.get(key).add(row.entity+':'+row.targetId);}
       return [[...counts].map(([section,items])=>({section,count:items.size}))];
@@ -62,11 +62,11 @@ function fixture(){
 test('menu badges count distinct unread records and read state persists through synchronization',async()=>{
   const f=fixture();
   for(let id=1;id<=4;id++)f.bookings.push({id,status:'searching',details:{bookingType:id===4?'one_time':'long_term'}});
-  let data=await f.notifications.list();assert.equal(data.counts.LongTermJobs,3);assert.equal(data.counts.OneTimeJobs,1);
-  await f.notifications.read({section:'LongTermJobs',targets:['1','2'],throughId:data.snapshotId});
-  data=await f.notifications.list();assert.equal(data.counts.LongTermJobs,1);assert.equal(data.unread,2);assert.equal(f.rows.length,4);
+  let data=await f.notifications.list();assert.equal(data.counts.ServiceRequests,4);
+  await f.notifications.read({section:'ServiceRequests',targets:['1','2'],throughId:data.snapshotId});
+  data=await f.notifications.list();assert.equal(data.counts.ServiceRequests,2);assert.equal(data.unread,2);assert.equal(f.rows.length,4);
   f.bookings[2].assigned_contractor_id='worker';
-  data=await f.notifications.list();assert.equal(data.counts.Orders,1);assert.equal(data.counts.LongTermJobs,undefined);
+  data=await f.notifications.list();assert.equal(data.counts.Orders,1);assert.equal(data.counts.ServiceRequests,1);
 });
 test('history returns ten notifications per page without repeats and validates input',async()=>{
   const f=fixture();for(let i=0;i<23;i++)f.support.push({id:'support'+i,status:'Open'});
@@ -112,8 +112,27 @@ test('notification APIs require admin authentication and remain safely disabled 
   assert.equal((await call('customer')).status,401);assert.equal((await call('admin')).body.enabled,false);
 });
 test('notification links follow their panel and feed refresh preserves read status and page size',()=>{
-  assert.match(adminNotificationLink({section:'LongTermJobs',targetId:'58'}),/section=LongTermJobs.*#request-58$/);
+  assert.match(adminNotificationLink({section:'ServiceRequests',targetId:'58'}),/section=ServiceRequests.*#request-58$/);
   const previous={items:[{id:3,readAt:null},{id:2,readAt:null},{id:1,readAt:null}],hasMore:false};
   const result=mergeNotificationPage(previous,{items:[{id:4},{id:3,readAt:'read'}],hasMore:true},3);
   assert.deepEqual(result.items.map(item=>item.id),[4,3,2]);assert.equal(result.items[1].readAt,'read');assert.equal(result.hasMore,true);
+});
+
+
+test('quotation and assignment tabs paginate independently and link to current request panels',async()=>{
+  const f=fixture();
+  for(let id=1;id<=12;id++)f.bookings.push({id,status:'searching',details:{customerQuotation:{id:'quote-'+id,status:'approved'}}});
+  for(let id=13;id<=25;id++){
+    f.bookings.push({id,status:'accepted',contractor_id:'sample-worker',version:1,details:{}});
+    await f.notifications.mutation('/api/bookings/'+id,'POST',{action:'accept'},{status:'accepted'});
+  }
+  const quotes=await f.notifications.list(null,'quotations');
+  assert.equal(quotes.items.length,10);assert.equal(quotes.hasMore,true);
+  assert.ok(quotes.items.every(item=>item.title.startsWith('Quotation ')));
+  assert.equal((await f.notifications.list(quotes.items.at(-1).id,'quotations')).items.length,2);
+  const assignments=await f.notifications.list(null,'assignments');
+  assert.equal(assignments.items.length,10);assert.equal(assignments.hasMore,true);
+  assert.ok(assignments.items.every(item=>item.section==='Orders'&&item.title.startsWith('Contractor accepted')));
+  assert.equal((await f.notifications.list(assignments.items.at(-1).id,'assignments')).items.length,3);
+  await assert.rejects(f.notifications.list(null,'invalid'),{status:400});
 });

@@ -1,3 +1,4 @@
+import '../../features/home/presentation/screens/notification_inbox.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
@@ -265,11 +266,7 @@ class EdenDesktopWorkspace extends StatelessWidget {
                   ),
                 ),
               const SizedBox(width: EdenSpacing.screen),
-              IconButton(
-                onPressed: () => onNavigate('/settings/preferences'),
-                tooltip: 'Notification settings',
-                icon: const Icon(Icons.notifications_none_rounded),
-              ),
+              const NotificationInboxBell(),
               IconButton(
                 onPressed: () => onNavigate('/profile'),
                 tooltip: 'Profile',

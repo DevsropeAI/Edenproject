@@ -1,3 +1,12 @@
+import 'package:go_router/go_router.dart';
+import 'package:latlong2/latlong.dart';
+
+import '../../../auth/providers/auth_provider.dart';
+import '../../../auth/domain/auth_state.dart';
+import '../../../auth/data/repositories/auth_repository.dart';
+import '../../marketplace.dart';
+import 'property_map.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -10,7 +19,9 @@ class ServiceQuestionWizard extends ConsumerStatefulWidget {
     required this.serviceId,
     required this.serviceName,
     required this.initial,
+    this.directRequest = false,
   });
+  final bool directRequest;
   final String serviceId, serviceName;
   final Map<String, dynamic> initial;
   @override
@@ -25,6 +36,13 @@ class _ServiceQuestionWizardState extends ConsumerState<ServiceQuestionWizard> {
   int index = 0, version = 0;
   String? failure;
   bool loading = true;
+  LatLng? projectPin;
+  Map<String, dynamic>? previousLocation;
+  bool savingLocation = false;
+  int addressRevision = 0;
+  String? locationMessage;
+  bool submitting = false;
+  String? submissionError;
   bool returned = false;
   bool reviewing = false;
   @override
@@ -53,6 +71,38 @@ class _ServiceQuestionWizardState extends ConsumerState<ServiceQuestionWizard> {
             : value is String
             ? value
             : '';
+      }
+      if (widget.directRequest &&
+          !rows.any((q) => q['id'] == 'projectAddress')) {
+        rows.add({
+          'id': 'projectAddress',
+          'label': 'What is your project address?',
+          'type': 'text',
+          'required': true,
+          'options': <String>[],
+          'system': true,
+        });
+        answers['projectAddress'] = '';
+      }
+      if (widget.directRequest) {
+        try {
+          final saved = await ref
+              .read(apiClientProvider)
+              .get('/request-location');
+          if (saved.data['location'] is Map) {
+            previousLocation = Map<String, dynamic>.from(
+              saved.data['location'] as Map,
+            );
+            answers['projectAddress'] = previousLocation!['address'];
+            final pin = previousLocation!['pin'] as Map;
+            projectPin = LatLng(
+              (pin['latitude'] as num).toDouble(),
+              (pin['longitude'] as num).toDouble(),
+            );
+          }
+        } catch (_) {
+          locationMessage = 'Your previous location could not load. You can enter a new address and map pin.';
+        }
       }
       // Required account and budget inputs cannot disappear from a valid request.
       for (final field in [
@@ -107,6 +157,11 @@ class _ServiceQuestionWizardState extends ConsumerState<ServiceQuestionWizard> {
             value is List && value.isEmpty)) {
       return 'Please answer this question.';
     }
+    if (widget.directRequest &&
+        id == 'projectAddress' &&
+        (value is! String || value.trim().length < 3 || projectPin == null)) {
+      return 'Enter the project address and select its map pin.';
+    }
     if (value is String) {
       if (value.length > 2000) return 'Use no more than 2,000 characters.';
       if (id == 'contactName' &&
@@ -135,9 +190,39 @@ class _ServiceQuestionWizardState extends ConsumerState<ServiceQuestionWizard> {
     return null;
   }
 
-  void next() {
-    if (returned) return;
+  Future<void> next() async {
+    if (returned || savingLocation) return;
     if (!(form.currentState?.validate() ?? false)) return;
+    if (widget.directRequest && questions![index]['id'] == 'projectAddress') {
+      final step = index;
+      setState(() {
+        savingLocation = true;
+        locationMessage = null;
+      });
+      try {
+        final response = await ref
+            .read(apiClientProvider)
+            .post(
+              '/request-location',
+              data: {
+                'address': answers['projectAddress'],
+                'pin': {
+                  'latitude': projectPin!.latitude,
+                  'longitude': projectPin!.longitude,
+                },
+              },
+            );
+        previousLocation = Map<String, dynamic>.from(
+          response.data['location'] as Map,
+        );
+      } catch (error) {
+        if (mounted) setState(() => locationMessage = apiError(error));
+        return;
+      } finally {
+        if (mounted) setState(() => savingLocation = false);
+      }
+      if (!mounted || index != step) return;
+    }
     if (index < questions!.length - 1) {
       setState(() => index++);
       return;
@@ -146,8 +231,8 @@ class _ServiceQuestionWizardState extends ConsumerState<ServiceQuestionWizard> {
     setState(() => reviewing = true);
   }
 
-  void submitReviewedRequest() {
-    if (returned || !reviewing) return;
+  Future<void> submitReviewedRequest() async {
+    if (returned || !reviewing || submitting) return;
     final configured = {
       for (final q in questions!)
         if (q['system'] != true) q['id'] as String: answers[q['id']],
@@ -162,8 +247,7 @@ class _ServiceQuestionWizardState extends ConsumerState<ServiceQuestionWizard> {
     }
 
     final budget = (answers['budget'] as String).split('.');
-    returned = true;
-    Navigator.pop(context, <String, dynamic>{
+    final result = <String, dynamic>{
       'questionnaireVersion': version,
       'serviceAnswers': configured,
       'contactName': text('contactName', ''),
@@ -175,7 +259,45 @@ class _ServiceQuestionWizardState extends ConsumerState<ServiceQuestionWizard> {
       'estimatedBudgetCents':
           int.parse(budget[0]) * 100 +
           int.parse(budget.length > 1 ? budget[1].padRight(2, '0') : '0'),
+    };
+    if (!widget.directRequest) {
+      returned = true;
+      Navigator.pop(context, result);
+      return;
+    }
+    setState(() {
+      submitting = true;
+      submissionError = null;
     });
+    try {
+      await ref
+          .read(apiClientProvider)
+          .post(
+            '/bookings',
+            data: {
+              ...result,
+              'service': widget.serviceId,
+              'questionnaireOnly': true,
+              'requestLocation': {
+                'address': answers['projectAddress'],
+                'pin': {
+                  'latitude': projectPin!.latitude,
+                  'longitude': projectPin!.longitude,
+                },
+              },
+              'notes': '',
+              'referencePhoto': null,
+            },
+          );
+      if (!mounted) return;
+      returned = true;
+      ref.invalidate(bookingsProvider);
+      context.go('/bookings');
+    } catch (error) {
+      if (mounted) setState(() => submissionError = apiError(error));
+    } finally {
+      if (mounted) setState(() => submitting = false);
+    }
   }
 
   String reviewValue(String id) {
@@ -226,6 +348,14 @@ class _ServiceQuestionWizardState extends ConsumerState<ServiceQuestionWizard> {
                     ),
                   )
                 else if (reviewing) ...[
+                  if (submissionError != null)
+                    Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Text(
+                        submissionError!,
+                        style: TextStyle(color: theme.colorScheme.error),
+                      ),
+                    ),
                   Expanded(
                     child: SingleChildScrollView(
                       padding: const EdgeInsets.all(24),
@@ -317,8 +447,12 @@ class _ServiceQuestionWizardState extends ConsumerState<ServiceQuestionWizard> {
                         Expanded(
                           child: FilledButton(
                             key: const ValueKey('confirm-request'),
-                            onPressed: submitReviewedRequest,
-                            child: const Text('Submit request'),
+                            onPressed: submitting
+                                ? null
+                                : submitReviewedRequest,
+                            child: Text(
+                              submitting ? 'Submitting…' : 'Submit request',
+                            ),
                           ),
                         ),
                       ],
@@ -357,9 +491,130 @@ class _ServiceQuestionWizardState extends ConsumerState<ServiceQuestionWizard> {
                                   'Your project manager or contractor will discuss the final price with you.',
                                 ),
                               ),
+                            if (widget.directRequest &&
+                                q['id'] == 'projectAddress') ...[
+                              if (previousLocation != null)
+                                Card(
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(16),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.stretch,
+                                      children: [
+                                        Text(
+                                          'Your previous location',
+                                          style: theme.textTheme.titleSmall,
+                                        ),
+                                        const SizedBox(height: 8),
+                                        Text(
+                                          previousLocation!['address']
+                                              as String,
+                                        ),
+                                        const SizedBox(height: 12),
+                                        Wrap(
+                                          spacing: 12,
+                                          runSpacing: 8,
+                                          children: [
+                                            FilledButton.tonal(
+                                              onPressed: savingLocation
+                                                  ? null
+                                                  : () {
+                                                      setState(() {
+                                                        answers['projectAddress'] =
+                                                            previousLocation!['address'];
+                                                        final pin =
+                                                            previousLocation!['pin']
+                                                                as Map;
+                                                        projectPin = LatLng(
+                                                          (pin['latitude']
+                                                                  as num)
+                                                              .toDouble(),
+                                                          (pin['longitude']
+                                                                  as num)
+                                                              .toDouble(),
+                                                        );
+                                                        addressRevision++;
+                                                        locationMessage = null;
+                                                      });
+                                                    },
+                                              child: const Text(
+                                                'Use this location',
+                                              ),
+                                            ),
+                                            OutlinedButton(
+                                              onPressed: savingLocation
+                                                  ? null
+                                                  : () {
+                                                      setState(() {
+                                                        answers['projectAddress'] =
+                                                            '';
+                                                        projectPin = null;
+                                                        addressRevision++;
+                                                        locationMessage = null;
+                                                      });
+                                                    },
+                                              child: const Text(
+                                                'Enter a new location',
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              if (locationMessage != null)
+                                Padding(
+                                  padding: const EdgeInsets.only(bottom: 12),
+                                  child: Text(locationMessage!),
+                                ),
+
+                              SizedBox(
+                                height: 48,
+                                child: OutlinedButton.icon(
+                                  icon: const Icon(Icons.place_outlined),
+                                  label: Text(
+                                    projectPin == null
+                                        ? 'Choose location on map'
+                                        : 'Change map pin',
+                                  ),
+                                  onPressed: () async {
+                                    final pin = await showDialog<LatLng>(
+                                      context: context,
+                                      builder: (_) => AlertDialog(
+                                        title: const Text('Project location'),
+                                        scrollable: true,
+                                        content: SizedBox(
+                                          width: 560,
+                                          child: PropertyMap(
+                                            initial:
+                                                projectPin ??
+                                                const LatLng(43.6532, -79.3832),
+                                            editable: true,
+                                            locateOnOpen: projectPin == null,
+                                          ),
+                                        ),
+                                      ),
+                                    );
+                                    if (mounted && pin != null) {
+                                      setState(() => projectPin = pin);
+                                    }
+                                  },
+                                ),
+                              ),
+                              const SizedBox(height: 12),
+                              if (projectPin != null)
+                                const Padding(
+                                  padding: EdgeInsets.only(bottom: 16),
+                                  child: Text(
+                                    'Map pin selected. Enter the project address below.',
+                                  ),
+                                ),
+                            ],
                             if (q['type'] == 'text')
                               TextFormField(
-                                key: ValueKey(q['id']),
+                                key: ValueKey('${q['id']}-$addressRevision'),
+                                enabled: !savingLocation,
                                 initialValue: answers[q['id']] as String,
                                 autofocus: false,
                                 maxLines: q['id'] == 'additionalComments'
@@ -489,9 +744,11 @@ class _ServiceQuestionWizardState extends ConsumerState<ServiceQuestionWizard> {
                         const SizedBox(width: 16),
                         Expanded(
                           child: FilledButton(
-                            onPressed: next,
+                            onPressed: savingLocation ? null : next,
                             child: Text(
-                              index == questions!.length - 1
+                              savingLocation
+                                  ? 'Saving location…'
+                                  : index == questions!.length - 1
                                   ? 'Review request'
                                   : 'Next',
                             ),
@@ -506,6 +763,28 @@ class _ServiceQuestionWizardState extends ConsumerState<ServiceQuestionWizard> {
           ),
         ),
       ),
+    );
+  }
+}
+
+class DirectServiceRequestScreen extends ConsumerWidget {
+  const DirectServiceRequestScreen({super.key, required this.service});
+  final Service service;
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final account = ref
+        .watch(authProvider)
+        .maybeWhen(authenticated: (user) => user, orElse: () => null);
+    return ServiceQuestionWizard(
+      key: ValueKey(service.name),
+      serviceId: service.name,
+      serviceName: service.label,
+      directRequest: true,
+      initial: {
+        'contactName': account?.name ?? '',
+        'contactEmail': account?.email ?? '',
+        'contactPhone': ref.read(registrationDetailsProvider).phone,
+      },
     );
   }
 }

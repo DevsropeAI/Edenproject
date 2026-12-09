@@ -296,6 +296,10 @@ class ProjectRequestDetails extends StatelessWidget {
               padding: const EdgeInsets.only(bottom: EdenSpacing.sm),
               child: Text('${e.value}: ${value(e.key)}'),
             ),
+        if(answers['quotationLineItems'] is List) ...[
+          const Text('Approved quotation services'),
+          for(final item in answers['quotationLineItems'] as List) Padding(padding:const EdgeInsets.only(bottom:12),child:Text('${item['name']}: CAD ${((item['priceCents'] as num)/100).toStringAsFixed(2)}')),
+        ],
         if(showPrivate && answers['questionnaire'] is Map)
           for(final answer in ((answers['questionnaire'] as Map)['answers'] as List? ?? []))
             Padding(padding:const EdgeInsets.only(bottom:12),child:Text('${answer['label']}: ${answer['value'] is List ? (answer['value'] as List).join(', ') : answer['value'].toString().isEmpty ? 'Not provided' : answer['value']}')),

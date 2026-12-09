@@ -1,3 +1,4 @@
+import 'request_progress.dart';
 import '../../../../core/widgets/desktop_workspace.dart';
 
 import 'package:flutter/material.dart';
@@ -273,7 +274,7 @@ class _CustomerBookingTabsState extends State<CustomerBookingTabs> {
             ),
             const SizedBox(height: EdenSpacing.gap),
             StatusChip(
-              label: booking.status == JobStatus.searching ? 'Awaiting admin assignment' : booking.status.label,
+              label: customerRequestStage(booking),
               status: switch (booking.status) {
                 JobStatus.searching => EdenStatus.pending,
                 JobStatus.completed => EdenStatus.complete,

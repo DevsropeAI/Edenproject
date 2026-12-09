@@ -51,7 +51,7 @@ test('an acknowledgement fails safely on a concurrent booking change', async () 
 
 test('arrival, start, submission, completion, release and contractor cancellation create progress notices', async () => {
   for (const [before, after, action, role] of [
-    ['enRoute', 'arrived', 'advance', 'contractor'], ['arrived', 'working', 'advance', 'contractor'],
+    ['accepted', 'enRoute', 'advance', 'contractor'], ['enRoute', 'arrived', 'advance', 'contractor'], ['arrived', 'working', 'advance', 'contractor'],
     ['working', 'submitted', 'advance', 'contractor'], ['submitted', 'completed', 'advance', 'customer'],
     ['accepted', 'searching', 'release', 'contractor'], ['enRoute', 'searching', 'cancel', 'contractor'],
   ]) {

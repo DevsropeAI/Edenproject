@@ -22,7 +22,7 @@ void main() {
       final router = GoRouter(routes: [
         GoRoute(path:'/',builder:(_, _)=>const CustomerHomeScreen()),
         GoRoute(path:'/explore-services',builder:(_, _)=>const ExploreServicesScreen()),
-        GoRoute(path:'/properties',builder:(_, state)=>Text('Selected ${((state.extra as Service?)?.name)}')),
+        GoRoute(path:'/request-service/:service',builder:(_, state)=>Text('Selected ${((state.extra as Service?)?.name)}')),
       ]);
       addTearDown(router.dispose);
       await tester.pumpWidget(ProviderScope(overrides: [

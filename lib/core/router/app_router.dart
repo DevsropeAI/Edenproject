@@ -1,3 +1,6 @@
+import '../../features/home/presentation/screens/notification_inbox.dart';
+import '../../features/home/marketplace.dart';
+import '../../features/home/presentation/screens/service_question_wizard.dart';
 import '../../features/home/presentation/screens/customer_inspiration_home.dart';
 import '../../features/home/presentation/screens/explore_services_screen.dart';
 import 'package:flutter/foundation.dart';
@@ -20,11 +23,9 @@ import '../../features/auth/presentation/screens/account_form_screen.dart';
 import '../../features/auth/presentation/screens/onboarding_screen.dart';
 import '../../features/auth/presentation/screens/login_screen.dart';
 import '../../features/auth/presentation/screens/customer_register_screen.dart';
-import '../../features/auth/presentation/screens/contractor_register_screen.dart';
 import '../../features/home/presentation/screens/customer_home_screen.dart';
 import '../../features/home/presentation/screens/contractor_home_screen.dart';
 
-import '../../features/home/marketplace.dart';
 import '../../features/home/presentation/screens/marketplace_screens.dart';
 
 final appRouterProvider = Provider<GoRouter>((ref) {
@@ -38,7 +39,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           path == '/login' ||
           path == '/onboarding' ||
           path == '/reset-password' ||
-          path.startsWith('/register/');
+          path == '/register/customer';
       final role = ref
           .read(authProvider)
           .maybeWhen(authenticated: (user) => user.role, orElse: () => null);
@@ -49,6 +50,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           path == '/customer-home' ||
           path == '/customer-overview' ||
           path == '/service-search' ||
+          path.startsWith('/request-service/') ||
+          path.startsWith('/quotations/') ||
           path == '/saved-ideas' ||
           path.startsWith('/home-post/') ||
           path == '/explore-services' ||
@@ -74,6 +77,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     },
     initialLocation: '/login',
     routes: [
+      GoRoute(path:'/notifications',builder:(context,state)=>const NotificationInboxScreen()),
+      GoRoute(path:'/quotations/:id',builder:(context,state)=>QuotationDetailScreen(id:int.tryParse(state.pathParameters['id']??'')??0)),
       GoRoute(
         path: '/account/:section',
         builder: (context, state) {
@@ -105,8 +110,9 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/register/contractor',
-        builder: (context, state) => const ContractorRegisterScreen(),
+        redirect: (context, state) => '/login',
       ),
+      GoRoute(path:'/request-service/:service',builder:(context,state)=>DirectServiceRequestScreen(service:state.extra is Service?state.extra as Service:Service.fromId(state.pathParameters['service']!))),
       GoRoute(path:'/service-search',builder:(context,state)=>const ServiceSearchScreen()),
       GoRoute(path:'/saved-ideas',builder:(context,state)=>const SavedHomeScreen()),
       GoRoute(path:'/home-post/:id',builder:(context,state)=>HomePostScreen(id:int.tryParse(state.pathParameters['id']??'')??0)),

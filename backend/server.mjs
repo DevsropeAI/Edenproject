@@ -1,3 +1,6 @@
+import {participantNotifications} from './participant-notifications.mjs';
+import {createDecisionEmails} from './decision-emails.mjs';
+import {customerRequestLocation} from './request-location.mjs';
 import {createHomeContent} from './home-content.mjs';
 import {questionSchema,saveQuestions,defaultQuestions} from './service-questions.mjs';
 import {saveServiceImage,readServiceImage} from './service-images.mjs';
@@ -87,6 +90,7 @@ export function createApi({
   sendPasswordReset,
   sendBookingQuotation,
   sendContractorAssignment,
+  sendAdminDecision,
   phoneVerification,
   payments,
   structuredAddresses = false,
@@ -107,6 +111,7 @@ export function createApi({
   const bookingUpdates=createAdminBookingUpdates(db);
   const quotations=createCustomerQuotations(db,sendBookingQuotation);
   const assignmentEmails=createAssignmentEmails(db,sendContractorAssignment);
+  const decisionEmails=createDecisionEmails(db,sendAdminDecision);
   const notifications=adminNotifications?createAdminNotifications(db):null;
   const userById = id => first('SELECT * FROM users WHERE id = ?', id);
   const publicUser = ({ id, email, name, phone, role, customer, contractor, area, service, city_id }) => ({
@@ -303,7 +308,7 @@ export function createApi({
       if(method==='GET'&&activity)return contractorActivity(run,activity[1]);
       if(method==='GET'&&path==='/api/admin/live-journeys')return liveJourneys(run);
       if(path==='/api/admin/notifications'&&method==='GET')return notifications
-        ? notifications.list(new URL(req.url,'http://localhost').searchParams.get('before'))
+        ? notifications.list(new URL(req.url,'http://localhost').searchParams.get('before'),new URL(req.url,'http://localhost').searchParams.get('category')??'all')
         : {enabled:false,items:[],counts:{},unread:0,hasMore:false,snapshotId:0};
       if(path==='/api/admin/notifications/read'&&method==='POST') {
         if(!notifications)fail(503,'Notification history is awaiting migration 006.');
@@ -366,7 +371,7 @@ export function createApi({
               detail: row.service + ' · ' +(d.pricingMode==='customer_budget'?'Customer budget: CAD '+(d.estimatedBudgetCents/100).toFixed(2):row.total==null?'Price not provided':'CAD '+row.total), status: row.status,
               version:row.version??0,bookingType:d.bookingType??'one_time',assigned:!!row.contractor_id || !!row.assigned_contractor_id,customerQuotation:d.customerQuotation??null,
               assignmentEmailStatus:d.assignmentEmail?.status??null,
-              request:{...adminProject(d),service:d.service,serviceTitle:d.serviceTitle,property:d.property,notes:d.notes,scheduledDate:d.scheduledDate??d.date,bookingType:d.bookingType??'one_time',adminUpdate:d.adminUpdate??null,customerQuotation:d.customerQuotation??null,adminUpdateHistory:d.adminUpdateHistory??[]},
+              request:{...adminProject(d),service:d.service,serviceTitle:d.serviceTitle,property:d.property,notes:d.notes,scheduledDate:d.schedulePending?null:(d.scheduledDate??d.date),bookingType:d.bookingType??'one_time',adminUpdate:d.adminUpdate??null,customerQuotation:d.customerQuotation??null,adminUpdateHistory:d.adminUpdateHistory??[]},
             });});
         return {
           Map: [],
@@ -394,7 +399,7 @@ export function createApi({
               return {id:String(row.id),title:(d.serviceTitle??d.service)+' #'+row.id,
                 detail:[row.customer_name,row.customer_email].filter(Boolean).join(' · '),
                 address:d.property?.address??'',notes:d.notes??'',propertyNotes:d.property?.notes??'',measurements:d.property?.measurements??{},
-                ...adminProject(d),version:row.version??0,service:d.service,serviceTitle:d.serviceTitle,adminUpdate:d.adminUpdate??null,customerQuotation:d.customerQuotation??null,property:d.property,scheduledDate:d.scheduledDate??d.date,total:d.total,status:row.status};
+                ...adminProject(d),version:row.version??0,service:d.service,serviceTitle:d.serviceTitle,adminUpdate:d.adminUpdate??null,customerQuotation:d.customerQuotation??null,property:d.property,scheduledDate:d.schedulePending?null:(d.scheduledDate??d.date),total:d.total,status:row.status};
             }) : [],
           Support: await run(`SELECT support.id, support.description AS title, users.email AS detail, support.status
             FROM support JOIN users ON users.id = support.user_id ORDER BY support.created_at DESC, support.id DESC`),
@@ -438,6 +443,8 @@ export function createApi({
       const completeReview=/^\/api\/admin\/orders\/(\d+)\/complete-review$/.exec(path);
       if(method==='POST'&&completeReview)return quotations.propose(Number(completeReview[1]),await readJson(req,6_000_000));
       if(method==='POST'&&orderUpdate)return quotations.propose(Number(orderUpdate[1]),await readJson(req,6_000_000));
+      const quotationSend=/^\/api\/admin\/quotations\/(\d+)$/.exec(path);
+      if(method==='POST'&&quotationSend){const body=await readJson(req);if(!Array.isArray(body.lineItems))fail(400,'Add quotation services.');return quotations.propose(Number(quotationSend[1]),body);}
       const resendQuotation=/^\/api\/admin\/orders\/(\d+)\/quotation-email$/.exec(path);
       if(method==='POST'&&resendQuotation)return quotations.resend(Number(resendQuotation[1]));
       if(method==='GET'&&path==='/api/admin/quotation-notifications') {
@@ -488,6 +495,8 @@ export function createApi({
     `, session, Date.now());
     if (!user) fail(401, 'Sign in to continue.');
     if(path.startsWith('/api/home-content')||path==='/api/home-saved')return homeContent.route({path,method,user,read:()=>readJson(req)});
+    if(path==='/api/notifications'||path==='/api/notifications/read')return participantNotifications({method,user,run,read:()=>readJson(req)});
+    if(path==='/api/request-location')return customerRequestLocation({method,user,run,read:()=>readJson(req)});
     const questionRead=/^\/api\/services\/([A-Za-z0-9]{1,20})\/questions$/.exec(path);
     if(questionRead&&method==='GET'){if(user.role!=='customer')fail(403,'Switch to customer mode.');return questionSchema(run,questionRead[1]);}
     if(walking&&path.startsWith('/api/walking/'))return walking.route({method,path,user,body:method==='POST'?await readJson(req,100000):{}});
@@ -679,6 +688,7 @@ export function createApi({
         res.writeHead(200,{'Content-Type':file.type,'Cache-Control':'public, max-age=31536000, immutable','X-Content-Type-Options':'nosniff'}).end(file.bytes);return;
       }
       const result = await route(req,path);
+      if(req.method==='POST'){try{await decisionEmails(path,requestBodies.get(req),result);}catch(error){console.warn('[Quality Copilot Mail] decision recording failed',error.code??error.name);}}
       if(notifications&&['POST','DELETE'].includes(req.method)) {
         try{await notifications.mutation(path,req.method,requestBodies.get(req),result);}
         catch(error){console.warn('Admin notification recording failed',error.code??error.name);}

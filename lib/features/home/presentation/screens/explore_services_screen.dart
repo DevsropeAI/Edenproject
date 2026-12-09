@@ -133,7 +133,7 @@ class _ExploreServicesScreenState extends ConsumerState<ExploreServicesScreen> {
                       clipBehavior: Clip.antiAlias,
                       child: InkWell(
                         onTap: () =>
-                            context.push('/properties', extra: service),
+                            context.push('/request-service/${service.name}', extra: service),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [

@@ -215,7 +215,7 @@ class _ProfessionalSliderState extends State<_ProfessionalSlider> {
                 clipBehavior: Clip.antiAlias,
                 child: InkWell(
                   onTap: () => context.push(
-                    '/properties',
+                    '/request-service/${service['id']}',
                     extra: Service.fromId(
                       service['id'] as String,
                       title: service['title'] as String,
@@ -624,7 +624,7 @@ class _ServiceSearchScreenState extends ConsumerState<ServiceSearchScreen> {
                     title: Text(row['title'] as String),
                     trailing: const Icon(Icons.chevron_right),
                     onTap: () => context.push(
-                      '/properties',
+                      '/request-service/${row['id']}',
                       extra: Service.fromId(
                         row['id'] as String,
                         title: row['title'] as String,

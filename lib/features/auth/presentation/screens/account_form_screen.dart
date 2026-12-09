@@ -401,15 +401,6 @@ class _AccountFormScreenState extends ConsumerState<AccountFormScreen> {
                                 icon: Icons.home_outlined,
                                 label: 'Create customer account',
                               ),
-                              const SizedBox(height: EdenSpacing.screen),
-                              SecondaryButton(
-                                onPressed: _busy
-                                    ? null
-                                    : () =>
-                                          context.push('/register/contractor'),
-                                icon: Icons.handyman_outlined,
-                                label: 'Create contractor account',
-                              ),
                             ],
                           ),
                         );
@@ -628,13 +619,6 @@ class _AccountFormScreenState extends ConsumerState<AccountFormScreen> {
                         : () => context.push('/register/customer'),
                     icon: const Icon(Icons.home_outlined),
                     label: const Text('Create customer account'),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: _busy
-                        ? null
-                        : () => context.push('/register/contractor'),
-                    icon: const Icon(Icons.handyman_outlined),
-                    label: const Text('Create contractor account'),
                   ),
                 ] else
                   TextButton(

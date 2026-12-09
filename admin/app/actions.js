@@ -123,10 +123,10 @@ export async function loadQuotationNotifications(){
   if(!validSession((await cookies()).get(sessionCookie)?.value))return {ok:false};
   try{return {ok:true,data:await adminRequest('/quotation-notifications')};}catch{return {ok:false};}
 }
-export async function loadAdminNotifications(before){
+export async function loadAdminNotifications(before,category='all'){
   if(!validSession((await cookies()).get(sessionCookie)?.value))return {ok:false,message:'Admin sign-in required.'};
   if(before!=null&&(!Number.isInteger(before)||before<1))return {ok:false,message:'Invalid notification page.'};
-  try{return {ok:true,data:await adminRequest('/notifications'+(before?'?before='+before:''))};}
+  try{return {ok:true,data:await adminRequest('/notifications?category='+encodeURIComponent(category)+(before?'&before='+before:''))};}
   catch{return {ok:false,message:'Could not load notifications. Please retry.'};}
 }
 export async function readAdminNotifications(body){
@@ -167,4 +167,11 @@ export async function uploadHomePhoto(form){
     if(!file||file.size>2*1024*1024||!['image/jpeg','image/png','image/webp'].includes(file.type))return {ok:false,message:'Choose a JPEG, PNG or WebP under 2 MB.'};
     const result=await adminRequest('/service-images',{method:'POST',body:JSON.stringify({image:Buffer.from(await file.arrayBuffer()).toString('base64')})});return {ok:true,url:result.imageUrl};
   }catch{return {ok:false,message:'Could not upload the picture. Please retry.'};}
+}
+
+export async function sendItemizedQuotation(id,version,lineItems,quotationNote){
+  if(!validSession((await cookies()).get(sessionCookie)?.value))return {ok:false,message:'Admin sign-in required.'};
+  if(!/^\d+$/.test(String(id)))return {ok:false,message:'Invalid request.'};
+  try{const result=await adminRequest('/quotations/'+id,{method:'POST',body:JSON.stringify({version,lineItems,quotationNote})});revalidatePath('/');return {ok:true,...result};}
+  catch(error){return {ok:false,message:error.message||'Could not send quotation.'};}
 }

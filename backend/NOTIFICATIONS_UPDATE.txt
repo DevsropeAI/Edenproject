@@ -1,0 +1,192 @@
+Quality Copilot - quotation and assignment notifications
+2026-12-09 (updated with dedicated Quotations panel)
+
+Completed
+- Customer and contractor header bells open a notification inbox with unread dots.
+- Customers can filter quotations separately from job assignments and progress.
+- Opening a notification saves its read state. Opening job details directly marks
+  job notices as read; quotation notices stay unread until the quotation is opened.
+- The old quotation banners are replaced by the inbox and a dedicated quotation
+  view identifying the service, request number, quotation number, proposed budget,
+  full available snapshot and optional comparison with existing details.
+- Admin notification history has All, Quotations, Job assignments and Other tabs.
+  Each tab retains independent filtered pagination (10 at a time).
+- Existing customer quotation and contractor assignment emails remain in use.
+- Customer quotation approval/rejection and contractor assignment acceptance/
+  rejection now email the admin inbox, with duplicate-decision protection.
+- Safe mail failure diagnostics include an error code and request ID, never the
+  phone, credentials or email server response contents.
+- Customer progress now always shows the FULL timeline: quotation, approval,
+  assignment, accepted, on the way, arrived, work, customer approval and completed.
+  Existing live tracking, before/after photos, reviews and action handlers remain.
+- Service requests, direct questionnaire, saved locations, maps, assignment and
+  normal job actions retain their existing behaviour.
+
+Database
+No new migration or schema change. Read receipts use existing preferences JSON;
+mail decision receipts use existing booking details JSON. Existing migration 006
+continues to support the admin notification history. No deployed database touched.
+
+API
+GET  /api/notifications                 authenticated customer/contractor inbox
+POST /api/notifications/read            authenticated own-notice acknowledgements
+GET  /api/admin/notifications           adds optional category=all|quotations|
+                                       assignments|other, retains before cursor
+All existing quotation, assignment and decision endpoints remain unchanged.
+
+Configuration (backend process)
+EDEN_SMTP_URL and EDEN_EMAIL_FROM: existing SMTP settings, still required to send.
+EDEN_ADMIN_EMAIL: optional, defaults to info@qualitycopilot.ca.
+No credential belongs in Flutter. Restart backend after deploying these changes.
+Redeploy Next.js admin and the Flutter web app together with the backend.
+
+Checks
+- Backend suite after itemized quotations: 187 tests; 186 passed, 1 skipped, 0 failed.
+- Related Flutter tests: 16 passed, covering mobile and desktop layouts, quotation
+  decisions, inbox navigation, questionnaire, saved location, home and services.
+- Final inbox/quotation recheck: 6 passed after final presentation changes.
+- New progress and quotation widgets compile and their 9 tests pass. Admin
+  production build passed. Analysis reports one existing style suggestion in
+  project_request_fields.dart:163 (use_null_aware_elements), left unchanged.
+- Flutter web release build passed; regenerated with the new backend API URL.
+- Configured SMTP connection and authentication verified without sending an email.
+
+Manual test (use invented test requests and accounts you control)
+1. Restart backend, admin and Flutter. Submit a request through the questionnaire.
+2. Admin sends a quotation: customer bell shows a green dot within 15 seconds;
+   customer receives the quotation email. Open Quotations and verify service,
+   request, price and details. Check that opening removes its unread dot.
+3. Approve a quotation, then reject a separate quotation. Admin's Quotations tab
+   and info@qualitycopilot.ca should receive the corresponding decisions. The
+   notification should lead to Service requests until assignment.
+4. Assign a contractor. The request moves to Orders, and the chosen contractor
+   receives an inbox notice and assignment email. Open it and accept the job.
+   Admin receives the acceptance notice and email; its link opens Orders.
+5. On a separate assigned request, decline. Admin receives a rejection notice and
+   email; the link opens Service requests. Customer progress waits reassignment.
+6. Assign again and repeat; confirm each new assignment produces a fresh notice.
+7. Continue normal on-the-way/arrived/work/completion actions. Customer job updates
+   appear in the inbox; opening the job clears those notices, preserving chat's
+   existing independent unread indicators.
+8. Reload both apps to confirm read states persist. Test bell, tabs and quotation
+   approval at mobile widths and desktop. Test Show 10 more on admin history.
+
+Limits / deferred
+- Actual inbox delivery still needs the manual event tests above. SMTP acceptance
+  cannot guarantee delivery, spam placement or the deployed server configuration.
+- Failed or unavailable admin decision emails are recorded/logged; this update
+  does not add an automatic mail retry worker or a new mail delivery management UI.
+- Dedicated Quotations panel is now complete: catalog/custom service rows, editable
+  prices, integer-cent total, customer approval/rejection and revision sending.
+  Service requests no longer contains the job/quotation editor; assignment remains.
+- Inboxes poll every 15 seconds; this does not reload Google Maps.
+
+Files in this notification update (earlier uncommitted work remains separate)
+admin/app/actions.js
+admin/app/admin-notifications.js
+backend/admin-notifications.mjs
+backend/admin-notifications.test.mjs
+backend/assignment-emails.mjs
+backend/booking-emails.mjs
+backend/customer-quotations.mjs
+backend/decision-emails.mjs (new)
+backend/decision-emails.test.mjs (new)
+backend/marketplace.mjs
+backend/participant-notifications.mjs (new)
+backend/participant-notifications.test.mjs (new)
+backend/server.mjs
+backend/start.mjs
+lib/core/router/app_router.dart
+lib/core/widgets/desktop_workspace.dart
+lib/features/home/presentation/screens/customer_booking_tabs.dart
+lib/features/home/presentation/screens/customer_quotation.dart
+lib/features/home/presentation/screens/marketplace_screens.dart
+lib/features/home/presentation/screens/notification_inbox.dart (new)
+lib/features/home/presentation/screens/request_progress.dart (new)
+test/notification_inbox_test.dart (new)
+backend/NOTIFICATIONS_UPDATE.txt (this report)
+
+
+Latest quotation panel testing
+1. Open Service requests: request information and contractor assignment remain;
+   no job editing form is shown. Click Prepare / view quotation.
+2. Quotations has Awaiting quotation, Pending approval, Approved and Rejected
+   views. Select catalog services or type custom work names. Enter CAD prices,
+   add/remove rows and confirm the total. Prices are summed again on the backend.
+3. Send: the request stays in Service requests. Check the customer email and
+   dashboard quotation for the same individual service rows and total.
+4. Reject: the admin Quotations panel shows Rejected. Revise and send again.
+   Approve the new revision; assign from Service requests as before.
+5. Admin response emails include customer and contractor names, email/phone where
+   available, request/service, project address, purpose and quoted services/total.
+   To verify real delivery, open info@qualitycopilot.ca Inbox and Spam in Hostinger
+   Webmail after triggering a decision. No credentials are printed or logged.
+6. Customer progress must show every future work stage even BEFORE acceptance.
+   Contractor work actions unlock at their existing job statuses; no tracking,
+   photo evidence, customer work approval or review handler was removed.
+
+Latest storage/API notes
+- No schema migration. Line items and the total are stored in the existing
+  booking customerQuotation JSON snapshot. Approved items are retained on the job.
+- POST /api/admin/quotations/:bookingId (admin only): version, lineItems and
+  optional quotationNote. Existing endpoints remain backward compatible.
+- Existing calculated-price historical bookings keep their original rules. The
+  new itemized price-edit flow uses the current customer-budget request format.
+- Assigned quotations are read-only in the new panel. Existing Orders actions
+  remain as before. Existing requests move to Orders only on assignment.
+- An unrelated existing root Node test for retired small/large map filters still
+  fails; map behavior was left unchanged. The backend suite passes separately.
+
+Additional files changed/added for the latest quotation panel update
+admin/app/page.js
+admin/app/dashboard.js
+admin/app/globals.css
+admin/app/quotation-panel.js (new)
+admin/app/admin-notification-link.mjs
+admin/app/quotation-link.mjs
+admin/app/request-panel-refresh.js
+backend/quotation-items.mjs (new)
+backend/customer-quotations.test.mjs
+backend/decision-emails.test.mjs
+backend/project-request.mjs
+backend/admin-dashboard.test.mjs
+lib/features/home/presentation/screens/project_request_fields.dart
+test/customer_quotation_test.dart
+test/request_progress_test.dart (new)
+The remaining updated notification/quotation files are listed above.
+
+backend/booking-emails.test.mjs: added itemized-email contents/total regression.
+
+
+Latest targeted polish / progress-alert correction
+- Customer/contractor bells now have a green highlighted background and a numeric
+  unread count instead of only a small dot. Admin bell has matching emphasis.
+- Prepare-quotation navigation and Add service / work are green buttons.
+- Quotation service selection is a real select dropdown, with a separate custom
+  work option. It no longer uses the side-opening browser datalist.
+- Customer milestone toasts use a per-account, per-booking high-water mark.
+  Read or previously displayed notices are not replayed by repeated/stale refreshes.
+  Newer alerts replace an old queued bar and identify the service and request ID.
+  View order dismisses the bar and acknowledges the displayed progress update.
+- Initial historical updates remain available in the notification inbox rather
+  than replaying as old popups when the app opens.
+- Assigned-only Orders and return-to-Service-requests on decline were verified;
+  assignment, quotation email delivery and other business flows were not changed.
+- No migration or backend application change for this latest correction.
+- Checks: 14 related Flutter tests passed; 11 backend routing/progress tests passed;
+  admin production build passed; targeted Flutter analysis clean.
+- For manual testing, hot-restart Flutter (capital R), refresh admin, and keep the
+  customer page open while accepting / marking on the way / arriving from the
+  contractor session. Allow up to the existing 12-second booking refresh between
+  steps. Each new alert should identify the correct service and open its order.
+
+Files in the latest targeted correction
+admin/app/quotation-panel.js
+admin/app/globals.css
+admin/app/admin-notifications.js
+lib/app.dart
+lib/features/home/progress_alerts.dart (new)
+lib/features/home/presentation/screens/notification_inbox.dart
+test/progress_alerts_test.dart (new)
+backend/booking-update-read.test.mjs (test-only coverage for on-the-way notices)
+backend/NOTIFICATIONS_UPDATE.txt

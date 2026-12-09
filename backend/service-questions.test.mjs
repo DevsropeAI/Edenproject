@@ -52,3 +52,18 @@ test('new submissions snapshot answers and derive core description from the vali
   assert.equal(saved.total,null);
   await assert.rejects(store.place({role:'customer',id:'sample-owner'},{...input,questionnaireVersion:1},{}),{status:409});
 });
+
+test('questionnaire-only requests need no saved property or service date and retain the selected pin',async()=>{
+  const {createRequestStore}=await import('./project-request.mjs');let saved;
+  const connection={beginTransaction:async()=>{},commit:async()=>{},rollback:async()=>{},release(){},execute:async(sql,args)=>{
+    if(sql.includes('FROM properties'))assert.fail('Direct requests must not read saved properties.');
+    if(sql.startsWith('SELECT * FROM services'))return [[{id:'sample',title:'Sample service',service_category:'small'}]];
+    if(sql.startsWith('INSERT INTO bookings')){saved=JSON.parse(args[1]);return [{insertId:102}];}assert.fail(sql);
+  }};
+  const db={getConnection:async()=>connection,execute:async sql=>sql.startsWith('SELECT id')?[[{id:'sample',title:'Sample service'}]]:[[{version:1,questions:[]}]]};
+  const input={questionnaireOnly:true,service:'sample',questionnaireVersion:1,serviceAnswers:{},contactName:'Example Customer',contactPhone:'+1 202-555-0123',purpose:'Not provided',projectStatus:'Ready to hire',startTimeframe:'Flexible',estimatedBudgetCents:20000,additionalComments:'',requestLocation:{address:'Invented project address',pin:{latitude:31.52,longitude:74.35}}};
+  await createRequestStore(db,true).place({role:'customer',id:'sample-owner'},input,{});
+  assert.equal(saved.schedulePending,true);assert.equal(saved.scheduledDate,undefined);
+  assert.equal(saved.property.id,0);assert.equal(saved.property.address,'Invented project address');assert.deepEqual(saved.property.pin,input.requestLocation.pin);
+  for(const requestLocation of [undefined,{address:'x',pin:{latitude:31,longitude:74}},{address:'Valid address',pin:{latitude:91,longitude:74}},{address:'Valid address',pin:{latitude:31,longitude:Infinity}}])await assert.rejects(createRequestStore(db,true).place({role:'customer',id:'sample-owner'},{...input,requestLocation},{}),{status:400});
+});

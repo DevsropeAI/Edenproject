@@ -1,3 +1,5 @@
+import 'notification_inbox.dart';
+import 'request_progress.dart';
 import 'service_question_wizard.dart';
 import 'project_request_fields.dart';
 import 'admin_job_update.dart';
@@ -38,7 +40,6 @@ import 'booking_location.dart';
 import 'marketplace_map.dart';
 import 'contractor_jobs_browser.dart';
 import 'customer_booking_tabs.dart';
-import 'customer_quotation.dart';
 import 'customer_booking_update_reader.dart';
 import 'walking_screen.dart';
 
@@ -59,7 +60,7 @@ Future<void> signOut(BuildContext context, WidgetRef ref) async {
 const _mint = Color(0xFFEAF5ED);
 final _money = NumberFormat.simpleCurrency(name: 'CAD');
 final _date = DateFormat('EEE, MMM d • h:mm a');
-String bookingDateLabel(Booking booking) => booking.scheduledDate == null
+String bookingDateLabel(Booking booking) => booking.project['schedulePending']==true ? 'Date to be arranged' : booking.scheduledDate == null
     ? _date.format(booking.date)
     : DateFormat('EEE, MMM d, yyyy').format(booking.serviceDay);
 
@@ -200,7 +201,7 @@ class MarketPage extends StatelessWidget {
     data: EdenDarkTheme.forContext(context),
     child: Scaffold(
       extendBody: true,
-      appBar: AppBar(title: Text(title), actions: actions),
+      appBar: AppBar(title: Text(title), actions: [...?actions, const NotificationInboxBell()]),
       bottomNavigationBar:
           darkNavigation ??
           (customerTab == null
@@ -240,7 +241,6 @@ class MarketPage extends StatelessWidget {
                             EdenSpacing.control * 2,
                 ),
                 children: [
-                  const CustomerQuotationAlerts(),
                   for (final child in children)
                     Padding(
                       padding: const EdgeInsets.only(bottom: EdenSpacing.gap),
@@ -274,7 +274,7 @@ class MarketPage extends StatelessWidget {
           return Theme(data:EdenDarkTheme.data,child:EdenDesktopWorkspace(title:title,role:role,name:account.name,currentPath:path,
             maxWidth:dashboard?EdenDesktopLayout.contentWidth:EdenDesktopLayout.formWidth,
             actions:actions??const [],onBack:Navigator.of(context).canPop()?()=>context.pop():null,
-            onNavigate:(route){if(route!=path)context.go(route);},children:[const CustomerQuotationAlerts(),...children]));
+            onNavigate:(route){if(route!=path)context.go(route);},children:children));
         })
       : _standardPage(context,useDark);
 
@@ -282,7 +282,7 @@ class MarketPage extends StatelessWidget {
       ? _darkPage(context)
       : Theme(data:EdenDarkTheme.forContext(context),child:Scaffold(
           backgroundColor: const Color(0xFFF6F8F5),
-          appBar: AppBar(title: Text(title), actions: actions),
+          appBar: AppBar(title: Text(title), actions: [...?actions, const NotificationInboxBell()]),
           bottomNavigationBar: nav == null
               ? null
               : NavigationBar(
@@ -313,7 +313,6 @@ class MarketPage extends StatelessWidget {
                   MediaQuery.sizeOf(context).width < 420 ? 16 : 24,
                 ),
                 children: [
-                  const CustomerQuotationAlerts(),
                   for (final child in children)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 16),
@@ -477,6 +476,7 @@ class JobRequirements extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final property = booking.property;
+    if(booking.project['questionnaireOnly']==true)return Text(property.address);
     final text = Theme.of(context).textTheme;
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text('Property details', style: text.titleMedium),
@@ -559,7 +559,7 @@ class PropertiesScreen extends ConsumerWidget {
                 children: [
                   FilledButton(
                     onPressed: () =>
-                        context.push('/booking/${property.id}', extra: service),
+                        service==null?context.push('/service-search'):context.push('/request-service/${service!.name}',extra:service),
                     child: const Text('Book a service'),
                   ),
                   OutlinedButton(
@@ -2053,8 +2053,9 @@ class BookingDetailsScreen extends ConsumerWidget {
         ),
       ],
       children: [
+        NotificationReadScope(bookingId:booking.id,category:'jobs'),
         if(contractor&&booking.hasPendingAdminUpdate)AdminJobUpdateNotice(booking:booking),
-        if (!contractor) CustomerQuotationCard(booking: booking),
+        if (!contractor && booking.project['customerQuotation'] is Map) OutlinedButton.icon(onPressed:()=>context.push('/quotations/${booking.id}'),icon:const Icon(Icons.request_quote_outlined),label:const Text('View quotation')),
         ContractorAdminUpdateReader(booking:booking,enabled:contractor,child:MarketBanner(
           booking.service.label,
           booking.property.fullAddress,
@@ -2516,7 +2517,7 @@ class BookingDetailsScreen extends ConsumerWidget {
         MarketCard(
           children: [
             MarketHeading('Service progress'),
-            if (!EdenDesktopLayout.enabled(context))
+            if (!EdenDesktopLayout.enabled(context) && (contractor || booking.status!=JobStatus.searching))
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
@@ -2539,7 +2540,9 @@ class BookingDetailsScreen extends ConsumerWidget {
                   ],
                 ),
               ),
-            if (booking.status == JobStatus.cancelled)
+            if (!contractor && booking.status!=JobStatus.cancelled)
+              RequestProgress(booking:booking)
+            else if (booking.status == JobStatus.cancelled)
               const StatusChip(label: 'Cancelled')
             else
               StatusStepper(

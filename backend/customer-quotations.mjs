@@ -1,3 +1,4 @@
+import {quotationItems} from './quotation-items.mjs';
 import { randomUUID } from 'node:crypto';
 import { validateAdminPatch } from './admin-booking-updates.mjs';
 import { applyAdminPatch } from './booking-update-data.mjs';
@@ -16,7 +17,7 @@ export function createCustomerQuotations(db, sendEmail) {
     try { if (sendEmail) await sendEmail(row.email, { bookingId: id, ...quotation,
       snapshot:quotation.snapshot??quotationSnapshot(details,quotation.patch),
       propertyPhoto:proposed.property?.photo,referencePhoto:proposed.referencePhoto }); }
-    catch { status = 'failed'; }
+    catch(error) { status = 'failed'; console.warn('[Quality Copilot Mail] quotation failed',{bookingId:id,code:error.code??'SEND_FAILED',responseCode:error.responseCode??null}); }
     await db.execute(`UPDATE bookings SET details=JSON_SET(details,'$.customerQuotation.emailStatus',?)
       WHERE id=? AND JSON_UNQUOTE(JSON_EXTRACT(details,'$.customerQuotation.id'))=?`, [status,id,quotationId]);
     return status;
@@ -34,12 +35,15 @@ export function createCustomerQuotations(db, sendEmail) {
         const details = parse(row.details);
         if (details.customerDeleted || ['completed','cancelled'].includes(row.status)) fail(409, 'This job is read-only.');
         if (row.version !== body.version) fail(409, 'This request changed. Refresh before sending a quotation.');
-        const input = body.patch ?? {};
+        const priced=body.lineItems===undefined?null:quotationItems(body.lineItems);
+        const input = priced ? {estimatedBudgetCents:priced.totalCents} : body.patch ?? {};
         if (typeof input !== 'object' || Array.isArray(input)) fail(400, 'Check the proposed changes.');
         const patch = Object.keys(input).length ? await validateAdminPatch(input, details, c) : {};
-        quotation = { id: randomUUID(), status: 'pending', number: (details.quotationNumber ?? 0) + 1,
+        const snapshot=quotationSnapshot(details,patch);
+        if(priced)snapshot.quotationLineItems=priced.items;
+        quotation = { ...(priced?{lineItems:priced.items,totalCents:priced.totalCents}:{}), id: randomUUID(), status: 'pending', number: (details.quotationNumber ?? 0) + 1,
           createdAt: new Date().toISOString(), patch, note: body.quotationNote?.trim() ?? '', emailStatus: 'pending',
-          budgetCents: patch.estimatedBudgetCents ?? details.estimatedBudgetCents ?? null, currency: 'CAD',snapshot:quotationSnapshot(details,patch) };
+          budgetCents: patch.estimatedBudgetCents ?? details.estimatedBudgetCents ?? null, currency: 'CAD',snapshot };
         const previous = details.customerQuotation;
         const history = [...(details.quotationHistory ?? []), ...(previous ? [{id:previous.id,number:previous.number,status:previous.status,createdAt:previous.createdAt,reviewedAt:previous.reviewedAt,budgetCents:previous.budgetCents}] : [])].slice(-20);
         const next = { ...details, quotationNumber: quotation.number, quotationHistory: history, customerQuotation: quotation };
@@ -71,6 +75,7 @@ export function createCustomerQuotations(db, sendEmail) {
         if (q.status === status) { await c.commit(); return {status}; }
         if (q.status !== 'pending') fail(409, 'This quotation has already been reviewed.');
         const next = body.decision === 'approve' ? applyAdminPatch(details, q.patch) : {...details};
+        if(body.decision==='approve'&&q.lineItems)next.quotationLineItems=q.lineItems;
         next.customerQuotation = {...q,status,reviewedAt:new Date().toISOString()};
         await c.execute('UPDATE bookings SET details=?,version=version+1 WHERE id=? AND version=?',[JSON.stringify(next),id,row.version]);
         await c.commit(); return {status};

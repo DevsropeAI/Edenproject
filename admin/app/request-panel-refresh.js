@@ -6,7 +6,7 @@ export default function RequestPanelRefresh({section}) {
   const router=useRouter();
   const [pending,startTransition]=useTransition();
   useEffect(()=>{
-    if(!['Orders','OneTimeJobs','LongTermJobs'].includes(section))return;
+    if(!['Quotations','Orders','ServiceRequests','OneTimeJobs','LongTermJobs'].includes(section))return;
     const dirty=new Set();
     const edit=event=>{const form=event.target.closest?.('main form');if(form)dirty.add(form);};
     const refresh=()=>{

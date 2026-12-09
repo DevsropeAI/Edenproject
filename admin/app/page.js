@@ -9,7 +9,10 @@ export default async function Page({ searchParams }) {
     const { section, search, result, email } = await searchParams;
     const dashboard = await adminRequest('/dashboard');
     const { LargeJobs: _retired, ...catalogDashboard } = dashboard;
-    const data = { Map: [], ...catalogDashboard };
+    const {OneTimeJobs=[],LongTermJobs=[],...remaining}=catalogDashboard;
+    const ServiceRequests=[...OneTimeJobs.map(record=>({...record.request,id:record.id,title:record.title,detail:record.detail,status:record.status,version:record.version,address:record.request?.property?.address,customerQuotation:record.customerQuotation})),...LongTermJobs].sort((a,b)=>Number(b.id)-Number(a.id));
+    const data = { Map: [], ...remaining, ServiceRequests, Quotations:[...ServiceRequests,...remaining.Orders.filter(record=>record.customerQuotation).map(record=>({...record.request,id:record.id,title:record.title,detail:record.detail,status:record.status,version:record.version,customerQuotation:record.customerQuotation,assigned:record.assigned}))] };
+    const requestedSection=['OneTimeJobs','LongTermJobs'].includes(section)?'ServiceRequests':section;
     let serviceCategories = null;
     let mapData = null;
     let mapError = false;
@@ -24,7 +27,7 @@ export default async function Page({ searchParams }) {
     const maps = resolveAdminMapConfig(mapData?.browserMapConfig, process.env);
     return <Dashboard data={data} deliveryStatus={['sent','failed','unavailable','superseded'].includes(email)?email:null} serviceCategories={serviceCategories} mapData={mapData} mapError={mapError}
       mapKey={maps.key} mapId={maps.mapId}
-      section={typeof section === 'string' && Object.hasOwn(data, section) ? section : 'Customers'}
+      section={typeof requestedSection === 'string' && Object.hasOwn(data, requestedSection) ? requestedSection : 'Customers'}
       result={result}
       search={typeof search === 'string' ? search : ''}
     />;

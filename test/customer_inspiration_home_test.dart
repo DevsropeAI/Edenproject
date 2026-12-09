@@ -73,7 +73,7 @@ void main() {
             builder: (_, state) => const ServiceSearchScreen(),
           ),
           GoRoute(
-            path: '/properties',
+            path: '/request-service/:service',
             builder: (_, state) =>
                 Text('Booking ${(state.extra as Service).name}'),
           ),

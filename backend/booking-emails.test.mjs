@@ -52,3 +52,11 @@ test('assignment delivery records success or failure against the current assignm
   row.assigned_contractor_id='different-worker';
   assert.equal(await success.send(58),'superseded');assert.equal(writes.length,3);
 });
+
+
+test('itemized quotation email contains each service price and the exact total',()=>{
+  const snapshot={...quotationSnapshot(details,{estimatedBudgetCents:12600}),quotationLineItems:[{name:'Example main service',priceCents:10001},{name:'Example additional work',priceCents:2599}]};
+  const email=bookingEmail({kind:'quotation',bookingId:58,number:3,snapshot});
+  for(const value of ['Example main service','Example additional work','CAD 100.01','CAD 25.99','Quotation total: CAD 126.00'])assert.ok(email.text.includes(value),value);
+  assert.doesNotMatch(email.text,/Driveway:|Service arrangement:/);
+});

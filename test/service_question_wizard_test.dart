@@ -48,6 +48,28 @@ class QuestionApi extends ApiClient {
 }
 
 void main() {
+  testWidgets('remembered address and pin can be reused across services or replaced',(tester)async{
+    final api=RememberedLocationApi();
+    Widget app(String service)=>ProviderScope(key:ValueKey(service),overrides:[apiClientProvider.overrideWithValue(api)],child:MaterialApp(home:ServiceQuestionWizard(serviceId:service,serviceName:service,directRequest:true,initial:const {'contactName':'Example Customer','contactPhone':'+1 202-555-0123','estimatedBudgetCents':20000})));
+    await tester.pumpWidget(app('first'));await tester.pumpAndSettle();
+    expect(find.text('Your previous location'),findsOneWidget);
+    expect(find.text('Change map pin'),findsOneWidget);
+    await tester.tap(find.text('Next'));await tester.pumpAndSettle();
+    expect(api.paths,['/request-location']);
+    await tester.pumpWidget(app('second'));await tester.pumpAndSettle();
+    expect(find.text('Your previous location'),findsOneWidget);
+    await tester.tap(find.text('Enter a new location'));await tester.pumpAndSettle();
+    expect(find.text('Choose location on map'),findsOneWidget);
+    await tester.enterText(find.byType(TextFormField),'Invented new address');
+    await tester.tap(find.text('Next'));await tester.pumpAndSettle();
+    expect(find.text('Enter the project address and select its map pin.'),findsOneWidget);
+    await tester.tap(find.text('Use this location'));await tester.pumpAndSettle();
+    expect(find.text('Change map pin'),findsOneWidget);
+    await tester.tap(find.text('Next'));await tester.pumpAndSettle();
+    expect(api.paths,['/request-location','/request-location']);
+    expect(tester.takeException(),isNull);
+  });
+
   for (final width in [360.0, 1280.0]) {
     testWidgets(
       'one question at a time, validation, previous and snapshot at $width',
@@ -165,4 +187,16 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Describe the work'), findsOneWidget);
   });
+}
+class RememberedLocationApi extends ApiClient {
+  RememberedLocationApi():super(SecureStorage());
+  Map<String,dynamic> location={'address':'Invented remembered address','pin':{'latitude':31.5,'longitude':74.3}};
+  final paths=<String>[];
+  @override
+  Future<Response> get(String path,{Map<String,dynamic>? queryParameters})async=>Response(requestOptions:RequestOptions(path:path),data:path=='/request-location'?{'location':location}:{'version':0,'questions':[]});
+  @override
+  Future<Response> post(String path,{dynamic data})async{
+    paths.add(path);location=Map<String,dynamic>.from(data as Map);
+    return Response(requestOptions:RequestOptions(path:path),data:{'saved':true,'location':location});
+  }
 }
