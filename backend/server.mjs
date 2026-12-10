@@ -1,3 +1,5 @@
+import {createContractorOnboarding} from './contractor-onboarding.mjs';
+import {contractorCountries} from './contractor-countries.mjs';
 import {participantNotifications} from './participant-notifications.mjs';
 import {createDecisionEmails} from './decision-emails.mjs';
 import {customerRequestLocation} from './request-location.mjs';
@@ -91,6 +93,8 @@ export function createApi({
   sendBookingQuotation,
   sendContractorAssignment,
   sendAdminDecision,
+  sendContractorAgreement,
+  contractorOnboarding = false,
   phoneVerification,
   payments,
   structuredAddresses = false,
@@ -113,6 +117,7 @@ export function createApi({
   const assignmentEmails=createAssignmentEmails(db,sendContractorAssignment);
   const decisionEmails=createDecisionEmails(db,sendAdminDecision);
   const notifications=adminNotifications?createAdminNotifications(db):null;
+  const onboarding=createContractorOnboarding({db,run,first,image,enabled:contractorOnboarding,sendAgreement:sendContractorAgreement});
   const userById = id => first('SELECT * FROM users WHERE id = ?', id);
   const publicUser = ({ id, email, name, phone, role, customer, contractor, area, service, city_id }) => ({
     id, email, name, phone, role, area, service, cityId: city_id ?? null,
@@ -155,8 +160,10 @@ export function createApi({
           fail(400, 'Enter a valid SMS verification code.');
         }
       }
+      const preparedProfile=adminCreated&&body.profile!=null?await onboarding.prepare(body):null;
+      const userId=token();
       try {
-        if (body.workCity != null || serviceIds.length || workPin) {
+        if (body.workCity != null || serviceIds.length || workPin || preparedProfile) {
           const connection = await db.getConnection();
           try {
             await connection.beginTransaction();
@@ -166,7 +173,6 @@ export function createApi({
             for (const id of [...serviceIds].sort()) {
               if (!await transactionFirst('SELECT id FROM services WHERE id = ? AND active = 1 FOR UPDATE', id)) fail(400, 'A selected service is unavailable.');
             }
-            const userId = token();
             if (body.workCity != null) await transactionRun(`
               INSERT INTO users (id, email, password, name, phone, role, customer, contractor, area, service, city_id)
               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -178,6 +184,7 @@ export function createApi({
             `, userId, email, hashPassword(password), name, phone, role, Number(role === 'customer'), Number(role === 'contractor'), area, service);
             for (const id of serviceIds) await transactionRun('INSERT INTO contractor_services (user_id, service_id) VALUES (?, ?)', userId, id);
             if(workPin)await saveWorkPin(transactionRun,userId,workPin);
+            if(preparedProfile)await onboarding.saveRegistration(transactionRun,userId,preparedProfile,serviceIds);
             await connection.commit();
           } catch (error) {
             await connection.rollback();
@@ -188,12 +195,12 @@ export function createApi({
         } else await run(`
           INSERT INTO users (id, email, password, name, phone, role, customer, contractor, area, service)
           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        `, token(), email, hashPassword(password), name, phone, role, Number(role === 'customer'), Number(role === 'contractor'), area, service);
+        `, userId, email, hashPassword(password), name, phone, role, Number(role === 'customer'), Number(role === 'contractor'), area, service);
       } catch (error) {
         if (error.code === 'ER_DUP_ENTRY') fail(409, 'An account already uses this email.');
         throw error;
       }
-      return { registered: true };
+      return { registered: true,...(adminCreated?{id:userId}:{}) };
   }
 
   async function route(req, path) {
@@ -314,11 +321,13 @@ export function createApi({
         if(!notifications)fail(503,'Notification history is awaiting migration 006.');
         return notifications.read(await readJson(req));
       }
+      if(path.startsWith('/api/admin/contractor-onboarding')||path.startsWith('/api/admin/contractor-subservices'))return onboarding.route({path,method,user:{role:'admin'},read:()=>readJson(req,8_000_000)});
+      if(method==='GET'&&path==='/api/admin/contractor-city-search')return geocoding.lookup('search',new URL(req.url,'http://localhost').searchParams,'admin-onboarding');
       if(method==='GET'&&path==='/api/admin/contractor-registration-options') {
-        return {services:await run('SELECT id,title FROM services WHERE active=1 ORDER BY title'),browserMapConfig:browserMapConfig()};
+        return {services:await run('SELECT id,title FROM services WHERE active=1 ORDER BY title'),countries:contractorCountries,onboardingEnabled:contractorOnboarding,subservices:contractorOnboarding?await run('SELECT id,service_id,name FROM contractor_subservices WHERE active=1 ORDER BY name'):[],browserMapConfig:browserMapConfig()};
       }
       if(method==='POST'&&path==='/api/admin/contractors') {
-        const body=await readJson(req);
+        const body=await readJson(req,16_000_000);
         if(body.role!=null&&body.role!=='contractor')fail(400,'This form creates contractor accounts only.');
         if(!body.workPin)fail(400,'Choose the contractor work location on the map.');
         if(typeof body.phone!=='string'||!/^\+?[0-9][0-9 ()-]*$/.test(body.phone.trim())||!/^\d{7,15}$/.test(body.phone.replace(/\D/g,'')))fail(400,'Enter a phone number with 7 to 15 digits.');
@@ -335,7 +344,7 @@ export function createApi({
         const record = user => ({ id: user.id, title: user.name, detail: user.email, status: user.blocked ? 'Blocked' : 'Active' });
         const contractorRows = largeJobsDispatch ? await run(`
           SELECT users.*, services.id AS primaryServiceId,
-            COALESCE(contractor_reviews.status, 'Pending') AS verificationStatus
+            CASE WHEN contractor_reviews.status='ApprovedV2' THEN 'Approved' WHEN contractor_reviews.status='Rejected' THEN 'Rejected' ELSE 'Pending' END AS verificationStatus
           FROM users
           LEFT JOIN services ON LOWER(services.title) = LOWER(users.service)
           LEFT JOIN contractor_reviews ON contractor_reviews.user_id = users.id
@@ -386,7 +395,7 @@ export function createApi({
             description: service.short_description ?? '', imageUrl: service.image_url ?? '', durationMinutes: service.estimated_duration_minutes ?? 60, minimumPriceCents: service.minimum_price_cents ?? 0, priceCents: service.price_cents, service_category: service.service_category ?? 'small', status: service.active ? 'Active' : 'Inactive',
           })),
           Verification: await run(`SELECT users.id, users.name AS title, users.email AS detail,
-            COALESCE(contractor_reviews.status, 'Pending') AS status, COUNT(account_images.kind) = 2 AS complete
+            CASE WHEN contractor_reviews.status='ApprovedV2' THEN 'Approved' WHEN contractor_reviews.status='Rejected' THEN 'Rejected' ELSE 'Pending' END AS status, COUNT(DISTINCT CASE WHEN account_images.kind IN ('identification', 'insurance', 'license') THEN account_images.kind END) = 3 AS complete, GROUP_CONCAT(DISTINCT account_images.kind ORDER BY account_images.kind) AS documentKinds
             FROM users JOIN account_images ON account_images.user_id = users.id AND account_images.kind <> 'profile'
             LEFT JOIN contractor_reviews ON contractor_reviews.user_id = users.id
             WHERE users.contractor = 1 GROUP BY users.id, users.name, users.email, contractor_reviews.status`),
@@ -419,7 +428,7 @@ export function createApi({
         await run('UPDATE services SET active = ?, price_cents = ? WHERE id = ?', Number(status === 'Active'), priceCents, service[1]);
         return { status };
       }
-      const verification = /^\/api\/admin\/verification\/([a-f0-9]{64})(?:\/(identification|insurance))?$/.exec(path);
+      const verification = /^\/api\/admin\/verification\/([a-f0-9]{64})(?:\/(identification|insurance|license|reference))?$/.exec(path);
       if (verification) {
         const [, id, kind] = verification;
         if (method === 'GET' && kind) {
@@ -430,12 +439,13 @@ export function createApi({
         if (method === 'POST' && !kind) {
           const { status } = await readJson(req);
           if (!['Approved', 'Rejected'].includes(status)) fail(400, 'Choose a review decision.');
+          const storedStatus=status==='Approved'?'ApprovedV2':status;
           const result = await run(`INSERT INTO contractor_reviews (user_id, status)
             SELECT users.id, ? FROM users JOIN account_images ON account_images.user_id = users.id
-            WHERE users.id = ? AND users.contractor = 1 AND account_images.kind IN ('identification', 'insurance')
-            GROUP BY users.id HAVING COUNT(*) = 2
-            ON DUPLICATE KEY UPDATE status = ?`, status, id, status);
-          if (!result.affectedRows) fail(409, 'Both documents are required.');
+            WHERE users.id = ? AND users.contractor = 1 AND account_images.kind IN ('identification', 'insurance', 'license')
+            GROUP BY users.id HAVING COUNT(*) = 3
+            ON DUPLICATE KEY UPDATE status = ?`, storedStatus, id, storedStatus);
+          if (!result.affectedRows) fail(409, 'Identification, insurance and licence are required.');
           return { status };
         }
       }
@@ -495,6 +505,7 @@ export function createApi({
     `, session, Date.now());
     if (!user) fail(401, 'Sign in to continue.');
     if(path.startsWith('/api/home-content')||path==='/api/home-saved')return homeContent.route({path,method,user,read:()=>readJson(req)});
+    if(path.startsWith('/api/contractor-onboarding'))return onboarding.route({path,method,user,read:()=>readJson(req,3_000_000)});
     if(path==='/api/notifications'||path==='/api/notifications/read')return participantNotifications({method,user,run,read:()=>readJson(req)});
     if(path==='/api/request-location')return customerRequestLocation({method,user,run,read:()=>readJson(req)});
     const questionRead=/^\/api\/services\/([A-Za-z0-9]{1,20})\/questions$/.exec(path);
@@ -606,11 +617,11 @@ export function createApi({
       if (user.role !== 'contractor') fail(403, 'Switch to contractor mode.');
       const review = await first('SELECT status FROM contractor_reviews WHERE user_id = ?', user.id);
       const documents = await run(
-        "SELECT kind FROM account_images WHERE user_id = ? AND kind IN ('identification', 'insurance')", user.id,
+        "SELECT kind FROM account_images WHERE user_id = ? AND kind IN ('identification', 'insurance', 'license')", user.id,
       );
-      return { status: review?.status ?? (documents.length === 2 ? 'Pending' : 'Incomplete') };
+      return { status: documents.length!==3?'Incomplete':review?.status==='ApprovedV2'?'Approved':review?.status==='Rejected'?'Rejected':'Pending' };
     }
-    const photo = /^\/api\/account-images\/(profile|identification|insurance)$/.exec(path);
+    const photo = /^\/api\/account-images\/(profile|identification|insurance|license|reference)$/.exec(path);
     if (photo) {
       const kind = photo[1];
       if (kind !== 'profile' && user.role !== 'contractor') fail(403, 'Switch to contractor mode.');
@@ -626,7 +637,7 @@ export function createApi({
           await run(`INSERT INTO account_images (user_id, kind, data) VALUES (?, ?, ?)
             ON DUPLICATE KEY UPDATE data = ?`, user.id, kind, data, data);
         }
-        if (kind !== 'profile') await run('DELETE FROM contractor_reviews WHERE user_id = ?', user.id);
+        if (['identification','insurance','license'].includes(kind)) await run('DELETE FROM contractor_reviews WHERE user_id = ?', user.id);
         return { saved: true };
       }
     }

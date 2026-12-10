@@ -1,0 +1,176 @@
+Quality Copilot - Contractor onboarding implementation, 10 December 2026
+
+ENTRY POINTS
+Admin > Contractors > Add contractor opens six sequential steps:
+1 Account setup: name, email/password, individual/company, business name, website,
+  industry/main work (required for companies), company size, current/next projects.
+2 Business profile: optional logo/photo, professional category, description,
+  address, country, optional social URLs. Shared account/contact fields are not duplicated.
+3 Primary/additional main services, multiple service cities and the existing primary work pin.
+4 Contractor-only sub-services under the selected main services.
+5 Optional ID, insurance, licence/badge, reference/previous-work images.
+6 Review and draft agreement issuance. Email/password copy buttons are available.
+  Passwords are hashed by the existing registration code; never placed in agreements.
+  Copy is available during creation only, not password recovery from saved accounts.
+
+Admin > Contractor sub-services is a separate management page. It supports creation,
+editing, parent service selection and active/inactive status. These records are not
+added to the customer service catalogue. Admin > Contractors > Business profile &
+agreements shows saved profile, selected specialities, uploaded document status,
+agreement revisions, signatures and invitation/signed-copy email status.
+
+Contractor > Profile > Business profile & agreements shows the saved business profile,
+optional document upload controls and the agreement. Review the full snapshot and terms,
+then type a full name and explicitly consent to sign. The server records document hash,
+version and timestamp. Customer accounts cannot access this screen or API.
+
+Signed returns received in the mailbox can also be manually uploaded by admin on the
+agreement page after confirming review. PDF up to 5 MB; supported images up to 2 MB.
+Admin can download that return and resend its copy. No automatic inbox import is built.
+
+DATABASE AND BACKUP
+Migration 009_contractor_onboarding was verified on a restored local scratch database,
+run a second time (skipped), then applied to local eden through the existing lock/runner.
+No deployed database, MySQL account, password or privileges were changed.
+Fresh backup: C:/Users/PMLS/Desktop/Eden_Frontend/backend/data/backups/eden-before-contractor-onboarding-20261210.sql
+Verified size: 4,440,022 bytes. Git ignored and not tracked. Dump had no database-switching
+USE/CREATE DATABASE/DROP DATABASE statements.
+Retained scratch: eden_onboarding_verify_20261210. No scratch database was dropped.
+All 31 original table counts matched before/after restore and on the scratch copy.
+Migration left original rows unchanged; schema_migrations increased from 8 to 9.
+App-account reads/writes on all four new tables passed in a rolled-back transaction.
+
+Original table counts before migration (same afterward, except migration registry):
+account_images 12; add_ons 15; admin_notifications 42; booking_locations 24; bookings 70;
+cities 8; city_tax_rates 6; contractor_reviews 6; contractor_services 35;
+coupon_redemptions 0; coupons 4; declined_jobs 7; home_content 9; home_saved_content 4;
+password_resets 0; payment_orders 0; preferences 11; properties 3; schema_migrations 8;
+service_categories 5; service_price_modifiers 65; service_questionnaires 2; services 24;
+sessions 96; support 2; users 14; walking_consents 1; walking_points 0;
+walking_policy_versions 1; walking_shifts 3; weekly_runs 0.
+
+New tables: contractor_profiles, contractor_subservices,
+contractor_subservice_selections, contractor_agreements.
+No existing table column was altered. New tables use logical validated references;
+no foreign-key changes or collation conversions were applied to existing tables.
+
+After reviewing and backing up a deployment, its operator must manually run:
+node backend/scripts/migrate-contractor-onboarding.mjs
+This command uses EDEN_MYSQL_URL and the existing migration lock. It is NOT run
+on startup. Restart the backend after migration so the capability becomes enabled.
+The verification script is a dated local-only safety script, not a deployment command.
+
+SEED
+Ran node backend/scripts/seed-contractor-subservices.mjs locally using the app account.
+Created 21 illustrative specialities across seven EXISTING main services:
+Snow Removal: driveway snow clearing, walkway snow clearing, entrance clearing.
+Lawn Mowing: front yard mowing, backyard mowing, lawn edging.
+House Cleaning: deep cleaning, kitchen cleaning, bathroom cleaning.
+Hardscaping: paver installation, concrete repair, retaining walls.
+Paver Installation: patio pavers, walkway pavers, driveway pavers.
+Driveway Construction: concrete driveway, driveway repair, driveway resurfacing.
+Landscaping: garden planting, landscape maintenance, garden beds.
+These are editable examples; no new main service, customer option or price was seeded.
+The script is local-only and idempotent. Production examples can be entered via admin.
+
+NEW/EXTENDED API (all paths relative to /api)
+GET /admin/contractor-registration-options (extended with countries, sub-services and capability)
+GET /admin/contractor-city-search?q=...&country=XX&type=city
+POST /admin/contractors (extended with profile, subserviceIds, optional documents; old contract remains)
+GET /admin/contractor-subservices
+POST /admin/contractor-subservices
+POST /admin/contractor-subservices/:id
+GET /admin/contractor-onboarding/:contractorId
+POST /admin/contractor-onboarding/:contractorId/draft
+GET /admin/contractor-onboarding/agreements/:id
+POST /admin/contractor-onboarding/agreements/:id/send
+POST /admin/contractor-onboarding/agreements/:id/email
+POST /admin/contractor-onboarding/agreements/:id/record-email-signature
+GET /contractor-onboarding
+GET /contractor-onboarding/agreements/:id
+POST /contractor-onboarding/agreements/:id/sign
+POST /contractor-onboarding/documents/:kind
+Admin endpoints use the existing admin key/authentication. Contractor endpoints check
+role and ownership. Documents reuse account_images. ID/insurance replacements reset
+verification review exactly as the existing document flow requires.
+
+CONFIGURATION
+No new credentials or SMS setup. Uses existing EDEN_MYSQL_URL, EDEN_ADMIN_KEY,
+EDEN_SMTP_URL and EDEN_EMAIL_FROM on the Node backend. EDEN_ADMIN_EMAIL selects the
+signed-copy recipient; fallback is info@qualitycopilot.ca. Admin keeps its existing
+EDEN_API_URL/EDEN_ADMIN_KEY and login configuration. Never send secrets to Flutter.
+Country choices contain 249 ISO country/territory entries. Cities are searched on
+explicit submission via the existing configured geocoding provider, filtered by country.
+If lookup fails, a typed city can be added. No worldwide cities list is seeded.
+Existing map implementation, location picker, matching and job flows are retained.
+
+MANUAL TESTS
+Restart Node backend and Next admin, then restart/hot restart Flutter.
+1 Open Admin > Contractors > Add contractor. Try individual and company; verify company
+  industry/main work/size validation. Test Copy email/password and hide/show password.
+2 Fill the profile, choose country, main services, cities and primary pin. Select several
+  sub-services. Move Previous/Next and confirm answers remain. Skip optional uploads.
+3 Create account and send draft using an invented/test account you control. Confirm
+  no duplicate account is created if delivery fails and Retry is used. Verify normal login.
+4 Open its admin Business profile & agreements. Confirm all data, immutable agreement
+  snapshot and email delivery status. Check the actual invitation mailbox.
+5 Sign in as that contractor. Open Profile > Business profile & agreements, expand terms,
+  type name and consent. Confirm signed status in admin and signed attachment in the
+  configured admin mailbox. Resend signed copy if needed.
+6 Optional: return a signed PDF via email and manually record it on a different unsigned
+  draft. Download it and confirm the admin email includes the returned file.
+7 Upload ID/insurance later from the contractor profile and verify the normal review flow.
+8 Create/edit/deactivate a sub-service; confirm it affects admin registration choices but
+  does not appear as a new customer service. Confirm existing contractor logins and job
+  assignment, maps, chat, quotes, tracking and verification remain usable.
+9 Check 360px mobile width and desktop wizard alignment; test unavailable city lookup and
+  SMTP failure messages. Production delivery still needs the deployed SMTP settings.
+
+VALIDATION
+Backend suite: 198 tests, 197 passed, 1 existing integration test skipped (no test DB URL).
+Eleven new onboarding tests cover validation, atomic registration, ownership, consent,
+signatures, mail failures and recipients, signed returns, draft escaping and admin access.
+Next.js production build passed. Targeted Flutter analysis and Flutter web release build passed.
+A read-only check using the normal local app account also confirmed the real profile joins
+work for an existing contractor; migration 009 exists and 21 example sub-services are stored.
+
+LIMITATIONS / ITEMS TO CONFIRM
+Agreement wording is intentionally a DRAFT, including the proposed 12-month/no-ordinary-
+cancellation term. Unprovided payment rates, legal jurisdiction and other final terms are
+not invented. A signed draft stays marked draft. It needs approved final wording before
+being treated as the final commercial contract. No bank details are collected.
+Signing is typed-name acknowledgement with explicit consent/version/hash/timestamp;
+no external signature-provider certificate is claimed. Attachments are printable HTML,
+plus the original uploaded document for email-return signatures; no generated PDF engine.
+SMTP sends emails; it does not read incoming replies. Admin manually records email returns.
+Existing contractors remain usable and are not automatically given fabricated profiles.
+Real email inbox delivery and a physical-device visual walkthrough require manual testing.
+Nothing was committed, pushed or deployed.
+
+FILES CHANGED / ADDED
+admin/app/contractor-subservices/page.js
+admin/app/contractor-subservices/subservice-manager.js
+admin/app/contractors/[id]/agreement-controls.js
+admin/app/contractors/[id]/page.js
+admin/app/contractors/new/contractor-form.js
+admin/app/contractors/new/page.js
+admin/app/dashboard.js
+admin/app/globals.css
+admin/app/onboarding-actions.js
+admin/next.config.js
+backend/contractor-agreement-mail.mjs
+backend/contractor-agreement-template.mjs
+backend/contractor-countries.mjs
+backend/contractor-onboarding.mjs
+backend/contractor-onboarding.test.mjs
+backend/migrations/009_contractor_onboarding.review.sql
+backend/migrations/runner.mjs
+backend/scripts/migrate-contractor-onboarding.mjs
+backend/scripts/seed-contractor-subservices.mjs
+backend/scripts/verify-contractor-onboarding.mjs
+backend/server.mjs
+backend/start.mjs
+docs/contractor-onboarding-20261210.txt
+lib/core/router/app_router.dart
+lib/features/home/presentation/screens/contractor_business_screen.dart
+lib/features/home/presentation/screens/marketplace_screens.dart

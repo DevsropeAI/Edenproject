@@ -37,7 +37,7 @@ function Record({ section, search, record,services,serviceCategories }) {
       {requestSection&&record.request&&<details open={section==='OneTimeJobs'||undefined}><summary>Request details</summary><ProjectAnswers data={record.request}/><BookingEditor key={`${record.id}-${record.version}`} record={record} services={services} reviewQueue={section==='OneTimeJobs'}/></details>}
       {section==='Orders'&&<AssignmentEmailStatus record={record}/>}
       {section === 'Verification' && <DocumentPreview record={record} />}
-      {section==='Contractors'&&<ContractorActivity record={record}/>}
+      {section==='Contractors'&&<><a className="button-secondary" style={{textDecoration:'none'}} href={'/contractors/'+record.id}>Business profile & agreements</a><ContractorActivity record={record}/></>}
       {section==='Contractors'&&<form action={setWalkingAccess.bind(null,record.id)} className="walking-access">
         <input type="hidden" name="enabled" value={String(!record.doorToDoorEnabled)}/>
         <button type="submit" role="switch" aria-checked={Boolean(record.doorToDoorEnabled)} aria-label={`Door-to-door access for ${record.title}`}>
@@ -92,6 +92,7 @@ export function Dashboard({ data, section, search, result, mapData, mapError, ma
               {name==='Quotations'?data.Quotations.filter(record=>!record.customerQuotation).length>0&&<span className="admin-menu-badge">{data.Quotations.filter(record=>!record.customerQuotation).length}</span>:<MenuNoticeBadge section={name}/>}
             </a>
           ))}
+          <a href="/contractor-subservices">Contractor sub-services</a>
           <a href="/content/ideas">Home photo posts</a>
           <a href="/content/blogs">Home blogs</a>
         </nav>
@@ -106,7 +107,7 @@ export function Dashboard({ data, section, search, result, mapData, mapError, ma
         <section className="records">
           <div className="toolbar">
             <h2>{section==='ServiceRequests'?'Service requests':section}</h2>
-            {section==='Contractors'&&<a className="button-primary" href="/contractors/new">Add contractor</a>}
+            {section==='Contractors'&&<a className="button-primary" style={{textDecoration:'none'}} href="/contractors/new">Add contractor</a>}
             {section==='ServiceRequests'&&<p>Review requests, open Quotations to prepare a price, then assign a contractor. Requests leave this queue only on assignment.</p>}
             {section!=='Map'&&<form action="/" method="get" className="record-actions">
               <input type="hidden" name="section" value={section} />

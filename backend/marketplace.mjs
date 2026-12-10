@@ -294,7 +294,7 @@ export async function marketplace({ method, path, user, run, first, read, addres
       return { declined: true };
     }
     if (offered && body.action === 'accept') {
-      const verification = await first('SELECT status FROM contractor_reviews WHERE user_id = ?', user.id);
+      const verification = await first("SELECT 'Approved' AS status FROM contractor_reviews WHERE user_id = ? AND status = 'ApprovedV2' AND (SELECT COUNT(*) FROM account_images WHERE account_images.user_id = contractor_reviews.user_id AND kind IN ('identification','insurance','license')) = 3", user.id);
       if (verification?.status !== 'Approved') error(403, 'Contractor verification is required before accepting jobs.');
       if (await first('SELECT 1 FROM declined_jobs WHERE booking_id = ? AND contractor_id = ?', id, user.id)) {
         error(409, 'You already declined this offer.');

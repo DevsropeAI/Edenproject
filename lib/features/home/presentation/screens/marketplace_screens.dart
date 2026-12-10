@@ -3202,6 +3202,8 @@ class ProfileScreen extends ConsumerWidget {
               ),
             ],
             if (contractor)
+              ListTile(leading: const Icon(Icons.business_outlined), title: const Text('Business profile & agreements'), trailing: const Icon(Icons.chevron_right), onTap: () => context.push('/contractor-business')),
+            if (contractor)
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 leading: const Icon(Icons.verified_user_outlined),

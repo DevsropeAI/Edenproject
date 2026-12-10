@@ -27,7 +27,7 @@ export function createAdminNotifications(db) {
       const bookings=await run("SELECT id,status,details,contractor_id,assigned_contractor_id FROM bookings WHERE status='searching' OR JSON_UNQUOTE(JSON_EXTRACT(details,'$.customerQuotation.status')) IN ('approved','rejected')");
       for(const row of bookings)await bookingEvents(row);
       const documents=await run(`SELECT a.user_id,a.kind,SHA2(a.data,256) AS fingerprint FROM account_images a
-        LEFT JOIN contractor_reviews r ON r.user_id=a.user_id WHERE a.kind IN ('identification','insurance') AND COALESCE(r.status,'Pending')='Pending' ORDER BY a.user_id,a.kind`);
+        LEFT JOIN contractor_reviews r ON r.user_id=a.user_id WHERE a.kind IN ('identification','insurance','license') AND COALESCE(r.status,'Pending') IN ('Pending','Approved') ORDER BY a.user_id,a.kind`);
       const groups=new Map();
       for(const row of documents){const values=groups.get(row.user_id)??[];values.push(row.kind+':'+row.fingerprint);groups.set(row.user_id,values);}
       for(const [id,values] of groups)await record('verification:'+id+':'+values.join(','),'verification',id,'Verification','Contractor verification submitted','Review the contractor’s verification documents.');

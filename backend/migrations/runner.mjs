@@ -491,3 +491,30 @@ export async function runHomeContentMigration(db){
     await c.execute('INSERT INTO schema_migrations (version) VALUES (?)',[version]);return {version,status:'applied'};
   }finally{try{if(locked)await c.query("SELECT RELEASE_LOCK(CONCAT(DATABASE(), ':eden-migrations'))");}finally{c.release();}}
 }
+
+
+export async function runContractorOnboardingMigration(db){
+  const c=await db.getConnection();let locked=false;const version='009_contractor_onboarding';
+  try{
+    const [[lock]]=await c.query("SELECT GET_LOCK(CONCAT(DATABASE(), ':eden-migrations'),20) AS acquired");
+    if(lock.acquired!==1)throw new Error('Could not acquire migration lock.');locked=true;
+    if(await versionApplied(c,version))return {version,status:'skipped'};
+    if(!await tableExists(c,'schema_migrations'))throw new Error('Migration registry is required.');
+    const sql=await readFile(new URL('./009_contractor_onboarding.review.sql',import.meta.url),'utf8');
+    const definitions=[
+      ['contractor_profiles',['user_id','details','version','created_at','updated_at']],
+      ['contractor_subservices',['id','service_id','name','active','created_at','updated_at']],
+      ['contractor_subservice_selections',['user_id','subservice_id']],
+      ['contractor_agreements',['id','contractor_id','version','status','is_placeholder','snapshot','content_hash','signature','sent_at','signed_at','email_status','signed_email_status','created_at']],
+    ];
+    for(const [table,columns] of definitions){
+      const start=sql.indexOf('CREATE TABLE IF NOT EXISTS '+table+' (');
+      const end=sql.indexOf(') ENGINE=InnoDB;',start);
+      if(start<0||end<start)throw new Error('Missing migration definition: '+table);
+      if(!await tableExists(c,table))await c.query(sql.slice(start,end+') ENGINE=InnoDB;'.length));
+      const [actual]=await c.query('SHOW COLUMNS FROM '+table);
+      for(const name of columns)if(!actual.some(column=>column.Field===name))throw new Error(table+' is incomplete: '+name);
+    }
+    await c.execute('INSERT INTO schema_migrations (version) VALUES (?)',[version]);return {version,status:'applied'};
+  }finally{try{if(locked)await c.query("SELECT RELEASE_LOCK(CONCAT(DATABASE(), ':eden-migrations'))");}finally{c.release();}}
+}

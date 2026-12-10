@@ -1,3 +1,4 @@
+import '../../features/home/presentation/screens/contractor_business_screen.dart';
 import '../../features/home/presentation/screens/notification_inbox.dart';
 import '../../features/home/marketplace.dart';
 import '../../features/home/presentation/screens/service_question_wizard.dart';
@@ -64,6 +65,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           path == '/account/recurring';
       final contractorOnly =
           path == '/contractor-home' ||
+          path == '/contractor-business' ||
           path.startsWith('/job-details/') ||
           path == '/verification' ||
           path == '/settings/wallet' ||
@@ -77,6 +79,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     },
     initialLocation: '/login',
     routes: [
+      GoRoute(path: '/contractor-business', builder: (context, state) => const ContractorBusinessScreen()),
       GoRoute(path:'/notifications',builder:(context,state)=>const NotificationInboxScreen()),
       GoRoute(path:'/quotations/:id',builder:(context,state)=>QuotationDetailScreen(id:int.tryParse(state.pathParameters['id']??'')??0)),
       GoRoute(

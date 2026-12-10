@@ -276,7 +276,7 @@ class VerificationScreen extends ConsumerWidget {
       children: [
         const MarketBanner(
           'Verification documents',
-          'Upload your ID and insurance. Quality Copilot reviews both documents before you can accept jobs.',
+          'Upload your identification, insurance and licence. All three must be reviewed before accepting jobs. Previous work is optional.',
           Icons.verified_user_outlined,
         ),
         MarketCard(
@@ -288,8 +288,8 @@ class VerificationScreen extends ConsumerWidget {
                   'Rejected' =>
                     'Documents need changes. Upload replacements for review.',
                   'Pending' =>
-                    'Both documents uploaded. Waiting for admin approval.',
-                  _ => 'Upload both documents to get verified.',
+                    'All required documents uploaded. Waiting for admin approval.',
+                  _ => 'Upload identification, insurance and licence to get verified.',
                 },
                 loading: () => 'Checking verification status…',
                 error: (_, _) => 'Could not check verification status.',
@@ -304,6 +304,8 @@ class VerificationScreen extends ConsumerWidget {
         for (final (kind, label) in [
           ('identification', 'Identification'),
           ('insurance', 'Insurance'),
+          ('license', 'Licence / badge'),
+          ('reference', 'Previous work (optional)'),
         ])
           MarketCard(
             children: [

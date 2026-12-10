@@ -24,6 +24,11 @@ export function DocumentPreview({ record }) {
     <div className="record-actions">
           <button type="button" onClick={() => preview('identification')}>View ID</button>
           <button type="button" onClick={() => preview('insurance')}>View insurance</button>
+          <button type="button" onClick={() => preview('license')}>View licence / badge</button>
+          <button type="button" onClick={() => preview('reference')}>View previous work (optional)</button>
+          {typeof record.documentKinds==='string'&&<span>
+            {['identification','insurance','license'].filter(kind=>record.documentKinds.split(',').includes(kind)).length} / 3 required documents uploaded
+          </span>}
           {document && <img src={document} alt="Submitted verification document" style={{ maxWidth: '100%', maxHeight: 450 }} />}
           {document && <button type="button" onClick={() => setDocument('')}>Close preview</button>}
           {documentError && <span role="status">{documentError}</span>}

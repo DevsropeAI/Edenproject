@@ -50,7 +50,7 @@ export async function loadDocument(id, kind) {
   if (!validSession((await cookies()).get(sessionCookie)?.value)) {
     throw new Error('Admin sign-in required.');
   }
-  if (typeof id !== 'string' || !/^[a-f0-9]{64}$/.test(id) || !['identification', 'insurance'].includes(kind)) {
+  if (typeof id !== 'string' || !/^[a-f0-9]{64}$/.test(id) || !['identification', 'insurance', 'license', 'reference'].includes(kind)) {
     throw new Error('Invalid document.');
   }
   return adminRequest('/verification/' + id + '/' + kind);

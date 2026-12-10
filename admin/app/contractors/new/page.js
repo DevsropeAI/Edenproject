@@ -14,6 +14,6 @@ export default async function NewContractor() {
   const maps=resolveAdminMapConfig(options.browserMapConfig,process.env);
   return <main><a href="/?section=Contractors">← Back to contractors</a><section className="records contractor-create">
     <h1>Add contractor</h1><p>Create an account the contractor can use to sign in to Quality Copilot.</p>
-    <ContractorForm services={options.services} mapKey={maps.key} mapId={maps.mapId}/>
+    <ContractorForm countries={options.countries??[]} subservices={options.subservices??[]} onboardingEnabled={options.onboardingEnabled} services={options.services} mapKey={maps.key} mapId={maps.mapId}/>
   </section></main>;
 }
