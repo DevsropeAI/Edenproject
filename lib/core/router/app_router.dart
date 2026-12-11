@@ -36,6 +36,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     refreshListenable: refresh,
     redirect: (context, state) {
       final path = state.uri.path;
+
       final isPublic =
           path == '/login' ||
           path == '/onboarding' ||

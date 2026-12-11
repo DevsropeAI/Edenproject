@@ -1,13 +1,32 @@
 "use client";
 import {useState} from 'react';
+import PortfolioEditor from '../[id]/portfolio-editor';
 import {registerContractorProfile,searchContractorCities,contractorAgreementAction} from '../../onboarding-actions';
 import WorkPin from './work-pin';
 import BusinessQuestionnaire,{questionnaireSteps,initialQuestionnaire} from './business-questionnaire';
 import layout from './registration-layout.module.css';
-const steps=['Account setup','Business profile','Services & areas','Sub-services','Documents','Review & agreement'];
+const steps=[
+  'Account setup',
+  'Business profile',
+  'Services & areas',
+  'Sub-services',
+  'Documents',
+  'Review & agreement',
+  'Projects & portfolio',
+  'Profile appearance',
+  'Credentials & awards'
+];
+
+const portfolioSections={
+  6:'projects',
+  7:'appearance',
+  8:'credentials'
+};
 export default function ContractorForm({services,countries=[],subservices=[],onboardingEnabled,mapKey,mapId}){
  const [step,setStep]=useState(-4),[busy,setBusy]=useState(false),[error,setError]=useState(''),[message,setMessage]=useState('');
  const [direction,setDirection]=useState('forward');
+  const [portfolioBusy,setPortfolioBusy]=useState(false);
+  const [agreementDelivered,setAgreementDelivered]=useState(false);
  const [questionnaire,setQuestionnaire]=useState(initialQuestionnaire);
  const setQuestion=(key,value)=>setQuestionnaire(previous=>({...previous,[key]:value}));
  function navigateStep(delta){
@@ -32,6 +51,10 @@ export default function ContractorForm({services,countries=[],subservices=[],onb
   if(step===0&&(!/^\+?[0-9][0-9 ()-]*$/.test(account.phone.trim())||!/^\d{7,15}$/.test(account.phone.replace(/\D/g,'')))){setError('Enter a valid mobile number with 7 to 15 digits.');return;}
   if(step===0&&profile.kind==='company'&&(!Number.isInteger(Number(profile.people))||Number(profile.people)<1||Number(profile.people)>1000000)){setError('Enter a company size between 1 and 1,000,000.');return;}
   if(step===2&&(!pin||!profile.areas.length)){setError('Select a primary work pin and add at least one service city.');return;}
+  if(!created&&(step===1||step===5)&&!documents.profile){
+    setError('Upload the business logo or professional profile photo.');
+    return;
+  }
   if(step<5){navigateStep(1);return;}
   if(!confirm){setError('Review and confirm the draft notice.');return;}
   setBusy(true);try{
@@ -40,6 +63,7 @@ export default function ContractorForm({services,countries=[],subservices=[],onb
    let agreementId=agreement;
    if(!agreementId){const draft=await contractorAgreementAction(userId,null,'draft');if(!draft.ok)throw Error(draft.message);agreementId=draft.id;setAgreement(agreementId);}
    const sent=await contractorAgreementAction(userId,agreementId,'send');if(!sent.ok)throw Error(sent.message);
+   setAgreementDelivered(sent.emailStatus==='sent');
    setMessage(sent.emailStatus==='sent'?'Account created. Draft agreement is available on the contractor profile and was emailed.':'Account created. Draft agreement is available in the profile, but email was not delivered. Retry sending below.');
   }catch(error){setError(error.message||'Could not finish setup. The saved account will not be created twice.');}finally{setBusy(false);}
  }
@@ -47,12 +71,35 @@ export default function ContractorForm({services,countries=[],subservices=[],onb
  if(!onboardingEnabled)return <p role="status">Expanded contractor setup requires migration 009. Restart the backend after applying it.</p>;
  if(!services.length)return <p>Activate a main service before registering a contractor.</p>;
  return <div className={'onboarding-wizard'+(step>=0?' '+layout.wizard:'')}>
-  {step>=0&&<div className="onboarding-steps" aria-label="Registration progress">{steps.map((title,index)=><span key={title} className={step===index?'current':index<step?'complete':''}>{index+5}. {title}</span>)}</div>}
+  {step>=0&&<div className="onboarding-steps" aria-label="Registration progress">{steps.map((title,index)=><span key={title} className={step===index?'current':index<step?'complete':''}>{created&&index>=5?(
+    <button
+      type="button"
+      disabled={busy||portfolioBusy}
+      aria-current={step===index?'step':undefined}
+      style={{
+        background:'transparent',
+        border:0,
+        padding:0,
+        color:'inherit',
+        font:'inherit',
+        cursor:'pointer'
+      }}
+      onClick={()=>{
+        setError('');
+        setDirection(index<step?'back':'forward');
+        setStep(index);
+        window.scrollTo({top:0,behavior:'smooth'});
+      }}>
+      {index+5}. {title}
+    </button>
+  ):(
+    <>{index+5}. {title}</>
+  )}</span>)}</div>}
   <p className="request-eyebrow">Step {step+5} of {steps.length+questionnaireSteps.length}</p><h2>{step<0?questionnaireSteps[step+4]:steps[step]}</h2>
-  {step>=0&&<div className={layout.progress} role="progressbar" aria-label="Overall registration progress" aria-valuemin={0} aria-valuemax={10} aria-valuenow={step+5}><span style={{width:((step+5)*10)+'%'}}/></div>}
+  {step>=0&&<div className={layout.progress} role="progressbar" aria-label="Overall registration progress" aria-valuemin={0} aria-valuemax={steps.length+questionnaireSteps.length} aria-valuenow={step+5}><span style={{width:((step+5)/(steps.length+questionnaireSteps.length)*100)+'%'}}/></div>}
   {error&&<p role="alert" className="admin-login__error">{error}</p>}{message&&<p role="status">{message}</p>}
-  {created&&<div className="onboarding-success"><h3>Contractor account saved</h3><p>{account.name} - {account.email}</p><button type="button" onClick={()=>copy(account.email)}>Copy email</button><button type="button" onClick={()=>copy(account.password)}>Copy password</button><a className="button-primary" href={'/contractors/'+created}>Open business profile & agreements</a></div>}
-  <form onSubmit={submit}><fieldset disabled={busy||Boolean(created)} className="onboarding-fieldset">
+  {created&&step===5&&<div className="onboarding-success"><h3>Contractor account saved</h3><p>{account.name} - {account.email}</p><button type="button" onClick={()=>copy(account.email)}>Copy email</button><button type="button" onClick={()=>copy(account.password)}>Copy password</button><a className="button-primary" href={'/contractors/'+created}>Open business profile & agreements</a></div>}
+  {step<=5&&<form onSubmit={submit}><fieldset disabled={busy||Boolean(created)} className="onboarding-fieldset">
    {step<0&&<BusinessQuestionnaire index={step+4} direction={direction} profile={profile} questionnaire={questionnaire} onIndustry={value=>set('industry',value)} onChange={setQuestion}/>}
    {step>=0&&<div key={step} className={direction==='back'?layout.backward:layout.forward}>
    {step===0&&<>
@@ -92,7 +139,7 @@ export default function ContractorForm({services,countries=[],subservices=[],onb
      <h3>Business identity</h3>
      <p className={layout.sectionDescription}>Add a logo and describe the contractor’s business.</p>
      <div className="onboarding-grid">
-      <label className={layout.full}>Logo / profile photo (optional)<input type="file" accept="image/jpeg,image/png,image/webp" onChange={event=>upload('profile',event.target.files[0]).catch(()=>setError('Could not read image.'))}/><small>JPEG, PNG or WebP. Maximum 2 MB.</small></label>
+      <label className={layout.full}>Logo / profile photo (required)<input type="file" accept="image/jpeg,image/png,image/webp" onChange={event=>upload('profile',event.target.files[0]).catch(()=>setError('Could not read image.'))}/><small>JPEG, PNG or WebP. Maximum 2 MB.</small></label>
       <label className={layout.full}>Business description<textarea required maxLength={3000} rows={5} value={profile.businessDescription} onChange={event=>set('businessDescription',event.target.value)}/><small>{profile.businessDescription.length} / 3000 characters</small></label>
      </div>
     </section>
@@ -100,7 +147,7 @@ export default function ContractorForm({services,countries=[],subservices=[],onb
      <h3>Business location</h3>
      <p className={layout.sectionDescription}>Enter the contractor’s business or contact address.</p>
      <div className="onboarding-grid">
-    {field('address','Business / contact address',{required:true})}
+    {field('address','Business address',{required:true})}
     
      </div>
     </section>
@@ -220,6 +267,81 @@ export default function ContractorForm({services,countries=[],subservices=[],onb
     <label className="onboarding-consent"><input type="checkbox" checked={confirm} onChange={event=>setConfirm(event.target.checked)}/>I reviewed this registration and understand that the agreement is a draft for review.</label>
    </>}
    </div>}
-  </fieldset><div className={step>=0?layout.footer:'onboarding-actions'}>{step>-4&&!created&&<button type="button" className="button-secondary" disabled={busy} onClick={()=>{setError('');navigateStep(-1);}}>Back</button>}<button className="button-primary" type="submit" disabled={busy}>{busy?'Saving...':created?'Retry sending draft agreement':step===5?'Create account & send draft agreement':step===-1?'Continue to account setup':'Next'}</button></div></form>
+  </fieldset><div className={step>=0?layout.footer:'onboarding-actions'}>{step>-4&&!created&&<button type="button" className="button-secondary" disabled={busy} onClick={()=>{setError('');navigateStep(-1);}}>Back</button>}{(!created||!agreementDelivered)&&(
+    <button
+      className="button-primary"
+      type="submit"
+      disabled={busy}>
+      {busy
+        ?'Saving...'
+        :created
+          ?'Retry sending draft agreement'
+          :step===5
+            ?'Create account & send draft agreement'
+            :step===-1
+              ?'Continue to account setup'
+              :'Next'}
+    </button>
+  )}
+
+  {created&&(
+    <button
+      type="button"
+      className="button-primary"
+      disabled={busy}
+      onClick={()=>navigateStep(1)}>
+      Continue to projects
+    </button>
+  )}
+  </div></form>}
+
+  {created&&step>=6&&(
+    <div
+      key={step}
+      className={direction==='back'
+        ?layout.backward
+        :layout.forward}>
+
+      <PortfolioEditor
+        contractorId={created}
+        section={portfolioSections[step]}
+        onBusyChange={setPortfolioBusy}
+      />
+
+      <p className={layout.sectionDescription}>
+        Optional step. Save your changes before continuing.
+      </p>
+
+      <div className={layout.footer}>
+        <button
+          type="button"
+          className="button-secondary"
+          disabled={portfolioBusy}
+          onClick={()=>navigateStep(-1)}>
+          Back
+        </button>
+
+        {step<8?(
+          <button
+            type="button"
+            className="button-primary"
+            disabled={portfolioBusy}
+            onClick={()=>navigateStep(1)}>
+            Next
+          </button>
+        ):(
+          <button
+            type="button"
+            className="button-primary"
+            disabled={portfolioBusy}
+            onClick={()=>{
+              window.location.href='/contractors/'+created;
+            }}>
+            Finish registration
+          </button>
+        )}
+      </div>
+    </div>
+  )}
  </div>;
 }

@@ -1,4 +1,8 @@
 import {createContractorOnboarding} from './contractor-onboarding.mjs';
+import {ensureContractorPublicProfile} from './contractor-public-profile-identity.mjs';
+import {createContractorPortfolio} from './contractor-portfolio.mjs';
+import {createPublicContractors} from './public-contractor-profile.mjs';
+import {contractorPortfolioRoute} from './contractor-portfolio-routes.mjs';
 import {contractorCountries} from './contractor-countries.mjs';
 import {participantNotifications} from './participant-notifications.mjs';
 import {createDecisionEmails} from './decision-emails.mjs';
@@ -95,6 +99,7 @@ export function createApi({
   sendAdminDecision,
   sendContractorAgreement,
   contractorOnboarding = false,
+  contractorPublicProfiles = false,
   phoneVerification,
   payments,
   structuredAddresses = false,
@@ -118,6 +123,14 @@ export function createApi({
   const decisionEmails=createDecisionEmails(db,sendAdminDecision);
   const notifications=adminNotifications?createAdminNotifications(db):null;
   const onboarding=createContractorOnboarding({db,run,first,image,enabled:contractorOnboarding,sendAgreement:sendContractorAgreement});
+  const publicContractors=createPublicContractors({
+    run,first,enabled:contractorPublicProfiles
+  });
+
+  const portfolio=createContractorPortfolio({
+    db,
+    enabled:contractorPublicProfiles
+  });
   const userById = id => first('SELECT * FROM users WHERE id = ?', id);
   const publicUser = ({ id, email, name, phone, role, customer, contractor, area, service, city_id }) => ({
     id, email, name, phone, role, area, service, cityId: city_id ?? null,
@@ -184,7 +197,15 @@ export function createApi({
             `, userId, email, hashPassword(password), name, phone, role, Number(role === 'customer'), Number(role === 'contractor'), area, service);
             for (const id of serviceIds) await transactionRun('INSERT INTO contractor_services (user_id, service_id) VALUES (?, ?)', userId, id);
             if(workPin)await saveWorkPin(transactionRun,userId,workPin);
-            if(preparedProfile)await onboarding.saveRegistration(transactionRun,userId,preparedProfile,serviceIds);
+            if(preparedProfile){
+              await onboarding.saveRegistration(transactionRun,userId,preparedProfile,serviceIds);
+              if(contractorPublicProfiles){
+                await ensureContractorPublicProfile(
+                  transactionRun,userId,
+                  preparedProfile.profile.businessName
+                );
+              }
+            }
             await connection.commit();
           } catch (error) {
             await connection.rollback();
@@ -296,6 +317,14 @@ export function createApi({
       return { token: session, user: publicUser(user) };
     }
 
+    const publicProfile=/^\/api\/public-contractors\/([a-z0-9-]{1,160})(?:\/media\/([a-f0-9-]{36}))?$/.exec(path);
+
+    if(publicProfile&&method==='GET'){
+      return publicProfile[2]
+        ?publicContractors.media(publicProfile[1],publicProfile[2])
+        :publicContractors.profile(publicProfile[1]);
+    }
+
     const authorization = req.headers.authorization ?? '';
     if (path.startsWith('/api/admin/')) {
       if (!adminKey || !timingSafeEqual(Buffer.from(digest(authorization)), Buffer.from(digest('Bearer ' + adminKey)))) {
@@ -322,6 +351,15 @@ export function createApi({
         return notifications.read(await readJson(req));
       }
       if(path.startsWith('/api/admin/contractor-onboarding')||path.startsWith('/api/admin/contractor-subservices'))return onboarding.route({path,method,user:{role:'admin'},read:()=>readJson(req,8_000_000)});
+      if(path.startsWith('/api/admin/contractor-portfolio/')){
+        return contractorPortfolioRoute({
+          portfolio,path,method,admin:true,
+          read:()=>readJson(req,
+            method==='POST'&&path.endsWith('/media')
+              ?3000000:32768
+          )
+        });
+      }
       if(method==='GET'&&path==='/api/admin/contractor-city-search')return geocoding.lookup('search',new URL(req.url,'http://localhost').searchParams,'admin-onboarding');
       if(method==='GET'&&path==='/api/admin/contractor-registration-options') {
         return {services:await run('SELECT id,title FROM services WHERE active=1 ORDER BY title'),countries:contractorCountries,onboardingEnabled:contractorOnboarding,subservices:contractorOnboarding?await run('SELECT id,service_id,name FROM contractor_subservices WHERE active=1 ORDER BY name'):[],browserMapConfig:browserMapConfig()};
@@ -506,6 +544,12 @@ export function createApi({
     if (!user) fail(401, 'Sign in to continue.');
     if(path.startsWith('/api/home-content')||path==='/api/home-saved')return homeContent.route({path,method,user,read:()=>readJson(req)});
     if(path.startsWith('/api/contractor-onboarding'))return onboarding.route({path,method,user,read:()=>readJson(req,3_000_000)});
+    if(path==='/api/contractor-portfolio'||path.startsWith('/api/contractor-portfolio/')){
+      return contractorPortfolioRoute({
+        portfolio,path,method,user,
+        read:()=>readJson(req,32768)
+      });
+    }
     if(path==='/api/notifications'||path==='/api/notifications/read')return participantNotifications({method,user,run,read:()=>readJson(req)});
     if(path==='/api/request-location')return customerRequestLocation({method,user,run,read:()=>readJson(req)});
     const questionRead=/^\/api\/services\/([A-Za-z0-9]{1,20})\/questions$/.exec(path);

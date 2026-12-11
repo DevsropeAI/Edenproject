@@ -1,0 +1,280 @@
+.workspace {
+  width: 100%;
+  margin: 20px 0;
+  color: inherit;
+  font: inherit;
+}
+
+.tabs,
+.categoryTabs,
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.tabs {
+  margin-bottom: 26px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid #e3e5df;
+}
+
+.tabs button,
+.categoryTabs button {
+  font: inherit;
+  color: inherit;
+  background: white;
+  padding: 11px 18px;
+  border: 1px solid #dedfd9;
+  border-radius: 7px;
+  cursor: pointer;
+}
+
+.tabs button[aria-pressed="true"],
+.categoryTabs button[aria-pressed="true"] {
+  background: #eef6e6;
+  border-color: #83cf39;
+  font-weight: 600;
+}
+
+.header,
+.galleryHeader,
+.photoFooter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+  flex-wrap: wrap;
+}
+
+.header {
+  margin-bottom: 20px;
+}
+
+.header h2,
+.header h3,
+.galleryHeader h3 {
+  margin: 0 0 6px;
+}
+
+.header p {
+  margin: 0;
+  color: #686b65;
+  line-height: 1.5;
+}
+
+.categoryTabs {
+  margin-bottom: 22px;
+}
+
+.categoryPanel,
+.categoryForm,
+.projectForm {
+  background: white;
+  border: 1px solid #e0e2dc;
+  border-radius: 10px;
+  padding: 24px;
+  margin-bottom: 20px;
+}
+
+.categoryForm label,
+.projectForm label {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.categoryForm input,
+.projectForm input,
+.projectForm textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 13px;
+  border: 1px solid #d4d6d0;
+  border-radius: 6px;
+  font: inherit;
+  color: inherit;
+  background: white;
+}
+
+.gallery {
+  padding-top: 20px;
+  border-top: 1px solid #e5e7e0;
+}
+
+.galleryHeader {
+  margin-bottom: 18px;
+}
+
+.galleryHeader small {
+  color: #70756b;
+}
+
+.photoGrid {
+  display: grid;
+  grid-template-columns:
+    repeat(auto-fill,minmax(180px,1fr));
+  gap: 16px;
+}
+
+.photoCard {
+  border: 1px solid #e0e2dc;
+  border-radius: 8px;
+  overflow: hidden;
+  min-width: 0;
+}
+
+.photo {
+  aspect-ratio: 4/3;
+  overflow: hidden;
+  background: #f5f6f2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  text-align: center;
+}
+
+.photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.photoFooter {
+  padding: 10px;
+}
+
+.photoFooter button {
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  color: #555;
+  font: inherit;
+  font-size: 13px;
+}
+
+.uploadTile {
+  position: relative;
+  min-height: 170px;
+  border: 1px dashed #b9c5af;
+  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+  padding: 14px;
+  cursor: pointer;
+  background: #fafbf8;
+}
+
+.uploadTile strong {
+  font-size: 28px;
+  font-weight: 400;
+}
+
+.uploadTile small {
+  color: #777;
+}
+
+.uploadButton {
+  position: relative;
+  display: inline-flex;
+  padding: 12px 18px;
+  border-radius: 6px;
+  background: #eef6e6;
+  border: 1px solid #a9ce8a;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.uploadTile input,
+.uploadButton input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.uploadTile:focus-within,
+.uploadButton:focus-within {
+  outline: 2px solid #83cf39;
+  outline-offset: 3px;
+}
+
+.uploadTile:has(input:disabled),
+.uploadButton:has(input:disabled) {
+  opacity: .5;
+  cursor: default;
+}
+
+.checkbox {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 18px 0;
+  font-size: 14px;
+}
+
+.checkbox input {
+  width: 18px;
+  height: 18px;
+  accent-color: #83cf39;
+}
+
+.optionalProjects {
+  border-top: 1px solid #e5e7e0;
+  margin-top: 26px;
+  padding-top: 22px;
+}
+
+.projectPanel {
+  padding: 20px;
+  border: 1px solid #e3e5df;
+  border-radius: 8px;
+  margin-top: 20px;
+}
+
+.projectPanel > .actions {
+  margin-bottom: 18px;
+}
+
+.empty {
+  padding: 36px 20px;
+  text-align: center;
+  border: 1px dashed #d4d8cf;
+  border-radius: 8px;
+}
+
+.error {
+  color: #a52a2a;
+}
+
+.message {
+  padding: 12px 16px;
+  background: #f2f6ed;
+  border-radius: 6px;
+}
+
+@media(max-width:700px) {
+  .categoryPanel,
+  .categoryForm,
+  .projectForm {
+    padding: 16px;
+  }
+
+  .header {
+    align-items: flex-start;
+  }
+
+  .photoGrid {
+    grid-template-columns:
+      repeat(auto-fill,minmax(130px,1fr));
+  }
+}

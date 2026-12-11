@@ -1,4 +1,5 @@
 import { openDatabase } from './db.mjs';
+import {contractorPublicProfilesReady} from './migrations/contractor-public-profiles.mjs';
 import {createAgreementMailer} from './contractor-agreement-mail.mjs';
 import {createBookingMailer} from './booking-emails.mjs';
 import { configureDatabase } from './local-setup.mjs';
@@ -60,6 +61,7 @@ const server = createApi({
   serviceCategories: categoryVersions.length === 1,
   adminNotifications: notificationVersions.length === 1,
   contractorOnboarding:migrationTables.length===1&&(await db.execute("SELECT version FROM schema_migrations WHERE version='009_contractor_onboarding'"))[0].length===1,
+  contractorPublicProfiles:await contractorPublicProfilesReady(db),
   sendContractorAgreement:mail?createAgreementMailer(mail,EDEN_EMAIL_FROM,process.env.EDEN_ADMIN_EMAIL?.trim()||'info@qualitycopilot.ca'):undefined,
   largeJobsDispatch,
   walking,
