@@ -3,8 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent } from 'react';
-import { data } from '@/lib/data';
-import { projectPhotos, type BeforeAfterPair, type Project } from '@/lib/project-types';
+import { inCategory, projectPhotos, type BeforeAfterPair, type Project } from '@/lib/project-types';
 import { useSite } from './site-shell';
 import { Empty } from './shared';
 
@@ -58,8 +57,8 @@ export function ProjectListing({ projects: source, category = '', query = '', fe
   const [filter, setFilter] = useState('All');
   const [page, setPage] = useState(0);
   const types = [...new Set(source.map(p => p.type))];
-  const filters = [...new Set(['All', 'Residential', 'Interior', 'Landscape', 'Renovation', 'Commercial', ...types])];
-  const projects = source.filter(p => (filter === 'All' || p.type === filter) && (!category || p.category === category) && (!query || [p.title, p.category, p.type].join(' ').toLowerCase().includes(query.toLowerCase())));
+  const filters = ['All', ...types];
+  const projects = source.filter(p => (filter === 'All' || p.type === filter) && (!category || inCategory(p, category)) && (!query || [p.title, p.category, p.type, p.description].join(' ').toLowerCase().includes(query.toLowerCase())));
   const pageCount = Math.ceil(projects.length / 5);
   const current = pageCount ? Math.min(page, pageCount - 1) : 0;
   const visible = featured ? projects.slice(current * 5, current * 5 + 5) : projects;
@@ -77,6 +76,7 @@ export function ProjectSlider({ projects }: { projects: Project[] }) {
 
 export function Search({ query = '', category = '', hero = false }: { query?: string; category?: string; hero?: boolean }) {
   const router = useRouter();
+  const { categories } = useSite();
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
@@ -87,7 +87,7 @@ export function Search({ query = '', category = '', hero = false }: { query?: st
     if (selectedCategory) params.set('category', selectedCategory);
     router.push(`/projects${params.size ? '?' + params : ''}`);
   }
-  return <form className={hero ? 'hero-search' : 'search-field'} onSubmit={submit}><span aria-hidden="true">⌕</span><input key={query} name="q" defaultValue={query} placeholder={hero ? 'Search projects, ideas, spaces...' : 'Search project ideas...'} aria-label="Search projects" />{hero ? <select name="category" defaultValue={category} aria-label="Category"><option value="">All categories</option>{data.categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select> : <input type="hidden" name="category" value={category} />}<button className="btn dark">Search</button></form>;
+  return <form className={hero ? 'hero-search' : 'search-field'} onSubmit={submit}><span aria-hidden="true">⌕</span><input key={query} name="q" defaultValue={query} placeholder={hero ? 'Search projects, ideas, spaces...' : 'Search project ideas...'} aria-label="Search projects" />{hero ? <select name="category" defaultValue={category} aria-label="Category"><option value="">All categories</option>{categories.filter(c => !c.parent).map(main => <optgroup key={main.id} label={main.name}><option value={main.id}>All {main.name}</option>{categories.filter(c => c.parent === main.id).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</optgroup>)}</select> : <input type="hidden" name="category" value={category} />}<button className="btn dark">Search</button></form>;
 }
 
 export function Compare({ pair }: { pair: BeforeAfterPair }) {
@@ -134,12 +134,12 @@ export function Gallery({ project, initialPhoto = 0 }: { project: Project; initi
   }
   return <div className="project-gallery">
     {stage()}
-    <div className="gallery-caption"><p>{photos[current].caption || photos[current].alt}</p><div className="gallery-actions"><ShareButton project={project} /><SaveButton id={project.id} /></div></div>
+    <div className="gallery-caption"><div><p>{photos[current].caption || photos[current].alt}</p>{photos[current].description && <p className="gallery-description">{photos[current].description}</p>}</div><div className="gallery-actions"><ShareButton project={project} /><SaveButton id={project.id} /></div></div>
     <div className="gallery-other"><h3>Other Photos in {project.title}</h3><span>{photos.length} {photos.length === 1 ? 'photo' : 'photos'}</span></div>
     <div className="gallery-thumbs">{photos.slice(0, 4).map((_, i) => thumbnail(i))}{photos.length > 4 && <button className="gallery-see-all" onClick={() => dialog.current?.showModal()} style={{ backgroundImage: `linear-gradient(#14200a88,#14200a88),url("${encodeURI(photos[4].src).replaceAll('"', '%22')}")` }}>See All<br />{photos.length} Photos</button>}</div>
     <dialog ref={dialog} className="gallery-lightbox" aria-label={`${project.title} photo viewer`} onKeyDown={keyboard}>
       <div className="lightbox-header"><button className="text-link" onClick={() => dialog.current?.close()}>‹ Back to project</button><strong>{project.title}</strong><button className="icon-button" aria-label="Close photo viewer" onClick={() => dialog.current?.close()}>×</button></div>
-      {stage(true)}<p className="lightbox-caption">{photos[current].caption || photos[current].alt}</p><div className="lightbox-thumbs">{photos.map((_, i) => thumbnail(i))}</div>
+      {stage(true)}<div className="lightbox-caption"><p>{photos[current].caption || photos[current].alt}</p>{photos[current].description && <p className="gallery-description">{photos[current].description}</p>}</div><div className="lightbox-thumbs">{photos.map((_, i) => thumbnail(i))}</div>
     </dialog>
   </div>;
 }

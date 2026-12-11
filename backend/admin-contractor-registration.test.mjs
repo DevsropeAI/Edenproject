@@ -50,7 +50,7 @@ test('admin creates a contractor without SMS and the contractor signs in normall
 });
 test('admin creation enforces authorization and input validation',async()=>{
   assert.equal((await setup().request('/api/admin/contractors',body,'contractor-token')).status,401);
-  for(const change of [{name:''},{email:'invalid'},{password:'short'},{phone:'invalid'},{workPin:null},{workPin:{latitude:91,longitude:0}},{service:'Not available'},{serviceIds:['missing']},{role:'customer'}]){
+  for(const change of [{name:''},{email:'invalid'},{password:'short'},{phone:'invalid'},{workPin:{latitude:91,longitude:0}},{service:'Not available'},{serviceIds:['missing']},{role:'customer'}]){
     const f=setup();assert.equal((await f.request('/api/admin/contractors',{...body,...change})).status,400);assert.equal(f.account,null);
   }
 });

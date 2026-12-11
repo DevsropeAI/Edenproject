@@ -66,7 +66,9 @@ export async function portfolioAction(
           const slug=result.publicProfile.slug;
 
           if(
-            site.protocol==='https:'&&
+            (site.protocol==='https:'||
+              (site.protocol==='http:'&&
+                ['localhost','127.0.0.1'].includes(site.hostname)))&&
             !site.username&&!site.password&&
             /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)
           ){

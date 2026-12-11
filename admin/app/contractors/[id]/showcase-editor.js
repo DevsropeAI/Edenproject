@@ -1,0 +1,550 @@
+'use client';
+
+import {useCallback,useEffect,useState} from 'react';
+import {showcaseAction} from '../../showcase-actions';
+import {Carousel,MediaField,commitMedia,encode,existingItems,mediaUrl} from './showcase-media';
+import ServicePicker from './service-picker';
+import ui from './showcase.module.css';
+
+export const showcaseSections=[
+  ['profile','Profile information'],
+  ['projects','Projects'],
+  ['videos','Videos'],
+  ['business','Business details'],
+  ['services','Services provided'],
+  ['areas','Areas served'],
+  ['credentials','Credentials'],
+  ['ideabooks','Ideabooks'],
+  ['summary','Calculated information']
+];
+
+// [key,label,type,maxLength,required]
+// media: [ownerType,label,kind,single]
+const entityConfigs={
+  projects:{
+    singular:'project',
+    intro:'Each project has a name, a cover image, a photo gallery and optional videos.',
+    fields:[['name','Project name','text',180,true]],
+    media:[
+      ['project_cover','Project cover image','image',true],
+      ['project_image','Project images','image',false],
+      ['project_video','Project videos (optional)','video',false]
+    ],
+    title:item=>item.name,
+    thumb:['project_cover','project_image']
+  },
+  videos:{
+    singular:'video',
+    intro:'Upload a video file or paste a link (YouTube, Vimeo…), and add a thumbnail.',
+    fields:[['title','Video title','text',180,true],['videoUrl','Video URL','url',500,false]],
+    media:[
+      ['video_file','Video upload','video',true],
+      ['video_thumbnail','Video thumbnail','image',true]
+    ],
+    title:item=>item.title,
+    detail:item=>item.videoUrl,
+    thumb:['video_thumbnail']
+  },
+  credentials:{
+    singular:'credential',
+    intro:'Licences, certifications, memberships and awards.',
+    fields:[['name','Credential name','text',180,true]],
+    media:[['credential_badge','Credential / badge image','image',true]],
+    title:item=>item.name,
+    thumb:['credential_badge']
+  },
+  ideabooks:{
+    singular:'ideabook',
+    intro:'Curated collections of images. The image count is calculated automatically.',
+    fields:[['name','Ideabook name','text',180,true]],
+    media:[
+      ['ideabook_cover','Cover image','image',true],
+      ['ideabook_image','Images','image',false]
+    ],
+    title:item=>item.name,
+    detail:item=>item.imageCount+' image'+(item.imageCount===1?'':'s'),
+    thumb:['ideabook_cover','ideabook_image']
+  }
+};
+
+function NamesSection({title,intro,label,placeholder,initial,save,busy}){
+  const [items,setItems]=useState(initial);
+  const [draft,setDraft]=useState('');
+  const dirty=JSON.stringify(items)!==JSON.stringify(initial);
+  const move=(index,delta)=>{
+    const next=[...items];
+    [next[index],next[index+delta]]=[next[index+delta],next[index]];
+    setItems(next);
+  };
+  function add(event){
+    event?.preventDefault();
+    const name=draft.trim();
+    if(!name)return;
+    if(!items.some(item=>item.toLowerCase()===name.toLowerCase()))setItems([...items,name]);
+    setDraft('');
+  }
+  return (
+    <section className={ui.panel}>
+      <header className={ui.panelHeader}>
+        <div><h2>{title}</h2><p>{intro}</p></div>
+        <span className={ui.count}>{items.length}</span>
+      </header>
+      <div className={ui.addRow}>
+        <label>{label}
+          <input value={draft} maxLength={160} placeholder={placeholder}
+            onChange={event=>setDraft(event.target.value)}
+            onKeyDown={event=>{if(event.key==='Enter')add(event);}}/>
+        </label>
+        <button type="button" className="button-secondary" disabled={busy||!draft.trim()} onClick={add}>Add</button>
+      </div>
+      {!items.length&&<p className={ui.empty}>Nothing added yet.</p>}
+      <ol className={ui.nameList}>
+        {items.map((item,index)=>(
+          <li key={index}>
+            <input aria-label={label+' '+(index+1)} value={item} maxLength={160}
+              onChange={event=>setItems(items.map((value,i)=>i===index?event.target.value:value))}/>
+            <button type="button" aria-label="Move up" disabled={busy||index===0} onClick={()=>move(index,-1)}>↑</button>
+            <button type="button" aria-label="Move down" disabled={busy||index===items.length-1} onClick={()=>move(index,1)}>↓</button>
+            <button type="button" disabled={busy} onClick={()=>setItems(items.filter((_,i)=>i!==index))}>Remove</button>
+          </li>
+        ))}
+      </ol>
+      <div className={ui.actions}>
+        <button type="button" className="button-primary" disabled={busy||!dirty}
+          onClick={()=>save(items.map(item=>item.trim()).filter(Boolean))}>
+          Save {title.toLowerCase()}
+        </button>
+        {dirty&&<small className={ui.unsaved}>Unsaved changes</small>}
+      </div>
+    </section>
+  );
+}
+
+function EntitySection({kind,title,data,contractorId,request,refresh,run,busy,setError,setMessage}){
+  const config=entityConfigs[kind];
+  const items=data[kind];
+  const [editing,setEditing]=useState(null);
+
+  function open(item=null){
+    const media={};
+    for(const [type] of config.media){
+      media[type]=item?existingItems(contractorId,data.media,type,item.id):[];
+    }
+    const values={};
+    for(const [key] of config.fields){
+      values[key]=item?.[key]??'';
+    }
+    setEditing({id:item?.id??null,values:item?values:{...values,...config.blank?.()},media});
+    setError('');setMessage('');
+  }
+
+  const setValue=(key,value)=>setEditing(previous=>({
+    ...previous,
+    values:{...previous.values,[key]:value}
+  }));
+
+  async function save(event){
+    event.preventDefault();
+    const draft=editing;
+    await run(async()=>{
+      try{
+        const result=await request('save:'+kind,draft.id,draft.values);
+        draft.id=draft.id??result.id;
+        for(const [type,,,single] of config.media){
+          await commitMedia({
+            request,ownerType:type,ownerId:draft.id,single,
+            original:data.media.filter(item=>item.ownerType===type&&item.ownerId===draft.id).map(item=>item.id),
+            items:draft.media[type],onProgress:setMessage
+          });
+        }
+        await refresh();
+        setEditing(null);
+        setMessage(config.singular[0].toUpperCase()+config.singular.slice(1)+' saved.');
+      }catch(error){
+        // Keep the draft (now linked to the saved record) so a retry
+        // updates instead of duplicating.
+        setEditing({...draft});
+        await refresh().catch(()=>{});
+        throw error;
+      }
+    });
+  }
+
+  async function remove(item){
+    if(!window.confirm('Delete this '+config.singular+' and all of its files?'))return;
+    await run(async()=>{
+      await request('delete:'+kind,item.id);
+      await refresh();
+      setMessage(config.singular[0].toUpperCase()+config.singular.slice(1)+' deleted.');
+    });
+  }
+
+  async function move(index,delta){
+    const ids=items.map(item=>item.id);
+    [ids[index],ids[index+delta]]=[ids[index+delta],ids[index]];
+    await run(async()=>{
+      await request('reorder',null,{kind,ids});
+      await refresh();
+    });
+  }
+
+  function thumbnail(item){
+    for(const type of config.thumb??[]){
+      const found=data.media
+        .filter(media=>media.ownerType===type&&media.ownerId===item.id&&media.mediaType==='image')
+        .sort((a,b)=>a.sortOrder-b.sortOrder)[0];
+      if(found)return mediaUrl(contractorId,found.id);
+    }
+    return null;
+  }
+
+  function field([key,label,type,max,required]){
+    const value=editing.values[key];
+    const props={
+      value:value??'',required,maxLength:max||undefined,
+      onChange:event=>setValue(key,event.target.value)
+    };
+    if(type==='textarea'){
+      return <label key={key} className={ui.full}>{label}{!required&&' (optional)'}
+        <textarea rows={4} {...props}/>
+        {max>0&&<small className={ui.hint}>{String(value??'').length} / {max}</small>}</label>;
+    }
+    return <label key={key}>{label}{!required&&type!=='date'&&' (optional)'}
+      <input type={type==='url'?'url':type==='date'?'date':'text'}
+        placeholder={type==='url'?'https://':undefined} {...props}/></label>;
+  }
+
+  if(editing){
+    const imageCount=kind==='ideabooks'?editing.media.ideabook_image.length:null;
+    return (
+      <section className={ui.panel}>
+        <header className={ui.panelHeader}>
+          <div>
+            <h2>{editing.id?'Edit '+config.singular:'Add '+config.singular}</h2>
+            <p>Images and videos preview here and are uploaded when you save.</p>
+          </div>
+          {imageCount!==null&&<span className={ui.count} title="Calculated automatically">{imageCount} image{imageCount===1?'':'s'}</span>}
+        </header>
+        <form onSubmit={save}>
+          <fieldset className={ui.form} disabled={busy}>
+            {config.fields.map(field)}
+            {config.media.map(([type,label,kindOfMedia,single])=>(
+              <div key={type} className={ui.full}>
+                <MediaField label={label} kind={kindOfMedia} single={single}
+                  items={editing.media[type]} disabled={busy} onError={setError}
+                  onChange={next=>setEditing(previous=>({...previous,media:{...previous.media,[type]:next}}))}/>
+              </div>
+            ))}
+          </fieldset>
+          <div className={ui.actions}>
+            <button type="submit" className="button-primary" disabled={busy}>
+              {busy?'Saving...':'Save '+config.singular}
+            </button>
+            <button type="button" className="button-secondary" disabled={busy} onClick={()=>setEditing(null)}>Cancel</button>
+          </div>
+        </form>
+      </section>
+    );
+  }
+
+  return (
+    <section className={ui.panel}>
+      <header className={ui.panelHeader}>
+        <div><h2>{title}</h2><p>{config.intro}</p></div>
+        <button type="button" className="button-primary" disabled={busy} onClick={()=>open()}>+ Add {config.singular}</button>
+      </header>
+      {!items.length&&<p className={ui.empty}>No {config.singular}s yet.</p>}
+      <ul className={ui.cards}>
+        {items.map((item,index)=>{
+          const thumb=thumbnail(item);
+          const counts=config.media.filter(([,,,single])=>!single).map(([type,label])=>{
+            const n=data.media.filter(media=>media.ownerType===type&&media.ownerId===item.id).length;
+            return n+' '+label.replace(' (optional)','').toLowerCase();
+          });
+          return (
+            <li key={item.id} className={ui.card}>
+              {thumb?<img src={thumb} alt="" loading="lazy"/>:<div className={ui.noThumb} aria-hidden="true">{config.singular[0].toUpperCase()}</div>}
+              <div className={ui.cardBody}>
+                <strong>{config.title(item)}</strong>
+                {config.detail&&<small className={ui.clamp}>{config.detail(item)}</small>}
+                {counts.length>0&&<small>{counts.join(' · ')}</small>}
+              </div>
+              <div className={ui.cardActions}>
+                <button type="button" aria-label="Move up" disabled={busy||index===0} onClick={()=>move(index,-1)}>↑</button>
+                <button type="button" aria-label="Move down" disabled={busy||index===items.length-1} onClick={()=>move(index,1)}>↓</button>
+                <button type="button" disabled={busy} onClick={()=>open(item)}>Edit</button>
+                <button type="button" disabled={busy} onClick={()=>remove(item)}>Delete</button>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+function Publication({contractorId,identity,refresh,run,busy,setMessage,publicSiteUrl}){
+  const [published,setPublished]=useState(identity?.published??false);
+  const [showPhone,setShowPhone]=useState(identity?.showPhone??false);
+  const [showAddress,setShowAddress]=useState(identity?.showAddress??false);
+  const [confirmed,setConfirmed]=useState(false);
+  async function save(){
+    await run(async()=>{
+      const result=await showcaseAction(contractorId,'publication',null,{
+        published,showPhone,showAddress,confirmPublication:confirmed
+      });
+      if(!result.ok)throw Error(result.message);
+      await refresh();
+      setMessage('Publication settings saved.');
+    });
+  }
+  return (
+    <section className={ui.panel}>
+      <header className={ui.panelHeader}>
+        <div><h2>Publication</h2>
+          <p>{identity?<>Public profile{' '}
+            {publicSiteUrl&&identity.published
+              ?<a href={publicSiteUrl+'/'+identity.slug} target="_blank" rel="noopener noreferrer">{publicSiteUrl+'/'+identity.slug}</a>
+              :<code>{(publicSiteUrl||'')+'/'+identity.slug}</code>}
+            {' · '}{identity.published?'Published — visible on the website':'Not published yet — tick “Publish” to make it visible'}</>
+            :'The profile address is created from the business name when the profile is saved.'}</p>
+        </div>
+      </header>
+      <div className={ui.checks}>
+        <label><input type="checkbox" checked={published} onChange={event=>setPublished(event.target.checked)}/>Publish this business profile</label>
+        <label><input type="checkbox" checked={showPhone} onChange={event=>setShowPhone(event.target.checked)}/>Show phone number publicly</label>
+        <label><input type="checkbox" checked={showAddress} onChange={event=>setShowAddress(event.target.checked)}/>Show business address publicly</label>
+        {published&&<label><input type="checkbox" checked={confirmed} onChange={event=>setConfirmed(event.target.checked)}/>I confirm we are authorised to publish this business.</label>}
+      </div>
+      <div className={ui.actions}>
+        <button type="button" className="button-primary" disabled={busy} onClick={save}>Save publication settings</button>
+      </div>
+    </section>
+  );
+}
+
+export default function ShowcaseEditor({contractorId,section='all',onBusyChange,publicSiteUrl=''}){
+  const [tab,setTab]=useState('profile');
+  const active=section==='all'?tab:section;
+  const [data,setData]=useState(null);
+  const [profile,setProfile]=useState(null);
+  const [logo,setLogo]=useState([]);
+  const [covers,setCovers]=useState([]);
+  const [logoVersion,setLogoVersion]=useState(0);
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState('');
+  const [message,setMessage]=useState('');
+
+  const request=useCallback(async(action,id=null,body={})=>{
+    const result=await showcaseAction(contractorId,action,id,body);
+    if(!result.ok)throw Error(result.message);
+    return result.data;
+  },[contractorId]);
+
+  const load=useCallback((next,version)=>{
+    setData(next);
+    setProfile({
+      ...next.profile,
+      otherSocialLinks:next.profile.otherSocialLinks??[],
+      mainServiceIds:next.mainServices?.selected??[]
+    });
+    setLogo(next.hasLogo?[{key:'logo-'+version,id:'logo',kind:'image',url:mediaUrl(contractorId,'logo')+'&v='+version}]:[]);
+    setCovers(existingItems(contractorId,next.media,'cover_photo'));
+  },[contractorId]);
+
+  // Refreshes lists and counts without discarding unsaved profile edits.
+  const refresh=useCallback(async()=>{
+    const next=await request('get');
+    setData(next);
+    return next;
+  },[request]);
+
+  useEffect(()=>{
+    let alive=true;
+    showcaseAction(contractorId,'get').then(result=>{
+      if(!alive)return;
+      if(result.ok)load(result.data,0);
+      else setError(result.message);
+    }).catch(()=>{if(alive)setError('Could not load the contractor showcase.');});
+    return ()=>{alive=false;};
+  },[contractorId,load]);
+
+  useEffect(()=>{
+    onBusyChange?.(busy);
+    return ()=>onBusyChange?.(false);
+  },[busy,onBusyChange]);
+
+  async function run(work){
+    if(busy)return;
+    setBusy(true);setError('');setMessage('');
+    try{await work();}
+    catch(failure){setError(failure.message||'Could not save changes.');}
+    finally{setBusy(false);}
+  }
+
+  const set=(key,value)=>setProfile(previous=>({...previous,[key]:value}));
+
+  async function saveProfile(withMedia){
+    await run(async()=>{
+      // Main services are edited only in Profile information.
+      const {mainServiceIds,...details}=profile;
+      if(withMedia&&!mainServiceIds.length)throw Error('Choose at least one main service.');
+      await request('profile',null,withMedia?{...details,mainServiceIds}:details);
+      if(withMedia){
+        const newLogo=logo.find(item=>item.file);
+        if(newLogo){
+          setMessage('Uploading logo...');
+          await request('logo',null,{data:await encode(newLogo.file)});
+        }
+        await commitMedia({
+          request,ownerType:'cover_photo',ownerId:null,single:false,
+          original:data.media.filter(item=>item.ownerType==='cover_photo').map(item=>item.id),
+          items:covers,onProgress:setMessage
+        });
+      }
+      const next=await request('get');
+      const version=logoVersion+1;
+      setLogoVersion(version);
+      load(next,version);
+      setMessage(withMedia?'Profile information saved.':'Business details saved.');
+    });
+  }
+
+  async function saveNames(kind,names){
+    await run(async()=>{
+      await request(kind,null,{names});
+      await refresh();
+      setMessage(kind==='services'?'Services saved.':'Areas saved.');
+    });
+  }
+
+  const text=(key,label,{max=500,type='text',required=false,full=false,placeholder}={})=>(
+    <label key={key} className={full?ui.full:undefined}>{label}{!required&&' (optional)'}
+      <input type={type} value={profile[key]??''} maxLength={max} required={required}
+        placeholder={placeholder??(type==='url'?'https://':undefined)}
+        onChange={event=>set(key,event.target.value)}/>
+    </label>
+  );
+
+  const shared={data,contractorId,request,refresh,run,busy,setError,setMessage};
+
+  return (
+    <div className={ui.editor}>
+      {section==='all'&&(
+        <nav className={ui.tabs} aria-label="Contractor profile sections">
+          {showcaseSections.map(([key,label])=>(
+            <button key={key} type="button" disabled={busy} aria-pressed={active===key} onClick={()=>{setTab(key);setError('');setMessage('');}}>{label}</button>
+          ))}
+        </nav>
+      )}
+      {error&&<p role="alert" className={ui.error}>{error}</p>}
+      {message&&<p role="status" className={ui.message}>{message}</p>}
+      {!data&&!error&&<p>Loading contractor profile…</p>}
+      {data&&!data.saved&&data.hasRegistration&&active!=='summary'&&(
+        <p className={ui.note}>Prefilled from the registration answers. Nothing is stored here until you save a section.</p>
+      )}
+
+      {data&&profile&&active==='profile'&&(
+        <section className={ui.panel}>
+          <header className={ui.panelHeader}>
+            <div><h2>Profile information</h2><p>How the business is introduced at the top of its profile.</p></div>
+          </header>
+          <Carousel items={covers} label="Cover photos"/>
+          <form onSubmit={event=>{event.preventDefault();saveProfile(true);}}>
+            <fieldset className={ui.form} disabled={busy}>
+              {text('businessName','Business / contractor name',{max:160,required:true})}
+              <ServicePicker options={data.mainServices?.options??[]} value={profile.mainServiceIds}
+                disabled={busy} onChange={ids=>set('mainServiceIds',ids)}/>
+              <div className={ui.full}>
+                <MediaField label="Business logo" hint="Required before the profile can be published." single removable={false}
+                  items={logo} onChange={setLogo} disabled={busy} onError={setError}/>
+              </div>
+              <div className={ui.full}>
+                <MediaField label="Cover photos" hint="Shown as a carousel. Use the arrows to set the order." items={covers}
+                  onChange={setCovers} disabled={busy} onError={setError}/>
+              </div>
+              <label className={ui.full}>About us / business description (optional)
+                <textarea rows={6} maxLength={5000} value={profile.about??''} onChange={event=>set('about',event.target.value)}/>
+                <small className={ui.hint}>{(profile.about??'').length} / 5000</small>
+              </label>
+            </fieldset>
+            <div className={ui.actions}>
+              <button type="submit" className="button-primary" disabled={busy}>{busy?'Saving...':'Save profile information'}</button>
+            </div>
+          </form>
+        </section>
+      )}
+
+      {data&&profile&&active==='business'&&(
+        <section className={ui.panel}>
+          <header className={ui.panelHeader}>
+            <div><h2>Business details</h2><p>Contact details and social media links.</p></div>
+          </header>
+          <form onSubmit={event=>{event.preventDefault();saveProfile(false);}}>
+            <fieldset className={ui.form} disabled={busy}>
+              {text('businessName','Business name',{max:160,required:true})}
+              {text('phone','Phone number',{max:35,type:'tel'})}
+              {text('websiteUrl','Website URL',{type:'url'})}
+              {text('businessAddress','Business address',{full:true})}
+              {text('facebookUrl','Facebook URL',{type:'url'})}
+              {text('instagramUrl','Instagram URL',{type:'url'})}
+              {text('xUrl','X (Twitter) URL',{type:'url'})}
+              <div className={ui.full}>
+                <span className={ui.label}>Other social media links (optional)</span>
+                {profile.otherSocialLinks.map((item,index)=>(
+                  <div key={index} className={ui.linkRow}>
+                    <input aria-label="Network name" placeholder="e.g. YouTube" maxLength={60} value={item.label}
+                      onChange={event=>set('otherSocialLinks',profile.otherSocialLinks.map((value,i)=>i===index?{...value,label:event.target.value}:value))}/>
+                    <input aria-label="Link" type="url" placeholder="https://" maxLength={500} value={item.url} required
+                      onChange={event=>set('otherSocialLinks',profile.otherSocialLinks.map((value,i)=>i===index?{...value,url:event.target.value}:value))}/>
+                    <button type="button" onClick={()=>set('otherSocialLinks',profile.otherSocialLinks.filter((_,i)=>i!==index))}>Remove</button>
+                  </div>
+                ))}
+                {profile.otherSocialLinks.length<10&&(
+                  <button type="button" className="button-secondary" onClick={()=>set('otherSocialLinks',[...profile.otherSocialLinks,{label:'',url:''}])}>+ Add link</button>
+                )}
+              </div>
+            </fieldset>
+            <div className={ui.actions}>
+              <button type="submit" className="button-primary" disabled={busy}>{busy?'Saving...':'Save business details'}</button>
+            </div>
+          </form>
+        </section>
+      )}
+
+      {data&&active==='services'&&(
+        <NamesSection key={'services-'+data.services.join('|')} title="Services provided" label="Service name"
+          intro="The services this contractor offers." placeholder="e.g. Patio installation"
+          initial={data.services} busy={busy} save={names=>saveNames('services',names)}/>
+      )}
+      {data&&active==='areas'&&(
+        <NamesSection key={'areas-'+data.areas.join('|')} title="Areas served" label="Area / location name"
+          intro="Cities, regions or neighbourhoods this contractor works in." placeholder="e.g. Toronto, ON"
+          initial={data.areas} busy={busy} save={names=>saveNames('areas',names)}/>
+      )}
+
+      {data&&entityConfigs[active]&&(
+        <EntitySection key={active} kind={active} title={showcaseSections.find(([key])=>key===active)[1]} {...shared}/>
+      )}
+
+      {data&&active==='summary'&&<>
+        <section className={ui.panel}>
+          <header className={ui.panelHeader}>
+            <div><h2>Calculated information</h2><p>Updated automatically from the sections above.</p></div>
+          </header>
+          <dl className={ui.stats}>
+            {[
+              ['Total projects',data.stats.totalProjects],
+              ['Total videos',data.stats.totalVideos],
+              ['Total ideabooks',data.stats.totalIdeabooks],
+              ['Total followers',data.stats.totalFollowers]
+            ].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+          </dl>
+          <small className={ui.hint}>Total videos includes videos added to projects.</small>
+        </section>
+        <Publication key={JSON.stringify(data.publicProfile)} contractorId={contractorId} publicSiteUrl={publicSiteUrl}
+          identity={data.publicProfile} {...shared}/>
+      </>}
+    </div>
+  );
+}

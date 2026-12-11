@@ -1,0 +1,872 @@
+// Houzz-style contractor showcase (migration 011), edited from the admin
+// Add/Edit Subcontractor page. All rows are stored against the contractor's
+// users.id. Files are written outside the database.
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import os from 'node:os';
+import {randomUUID} from 'node:crypto';
+import {decodeImage} from './contractor-profile-media.mjs';
+import {image as validateLogo} from './marketplace.mjs';
+import {ensureContractorPublicProfile} from './contractor-public-profile-identity.mjs';
+import {contractorSlug,validContractorSlug} from './contractor-public-slug.mjs';
+
+const fail=(status,message)=>{
+  throw Object.assign(Error(message),{status});
+};
+
+const maxVideoBytes=10*1024*1024;
+const maxGroupFiles=50;
+const maxContractorFiles=2000;
+const maxContractorBytes=1024*1024*1024;
+
+const directory=path.resolve(
+  process.env.QC_SHOWCASE_MEDIA_DIR||
+  path.join(os.homedir(),'QualityCopilot-private-media','showcase')
+);
+
+function filename(key){
+  if(!/^[a-f0-9-]{36}\.(jpg|png|webp|mp4|mov|webm)$/.test(key)){
+    fail(404,'Media unavailable.');
+  }
+  return path.join(directory,key);
+}
+
+// ---------- validation ----------
+
+export function text(value,label,max,required=true){
+  if(value===undefined||value===null)value='';
+  if(typeof value!=='string')fail(400,'Invalid '+label+'.');
+  const result=value.trim();
+  if(required&&!result)fail(400,'Enter the '+label+'.');
+  if(result.length>max)fail(400,'The '+label+' is too long (maximum '+max+' characters).');
+  return result;
+}
+
+export function link(value,label){
+  const result=text(value,label,500,false);
+  if(!result)return '';
+  let url;
+  try{url=new URL(result);}catch{fail(400,'Enter a valid '+label+' starting with https://.');}
+  if(!['http:','https:'].includes(url.protocol)||url.username||url.password){
+    fail(400,'Enter a valid '+label+' starting with https://.');
+  }
+  return url.href;
+}
+
+export function phone(value){
+  const result=text(value,'phone number',35,false);
+  if(result&&(!/^\+?[0-9][0-9 ()-]*$/.test(result)||
+    !/^\d{7,15}$/.test(result.replace(/\D/g,'')))){
+    fail(400,'Enter a valid phone number with 7 to 15 digits.');
+  }
+  return result;
+}
+
+function uuid(value,label='identifier'){
+  if(typeof value!=='string'||
+    !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(value)){
+    fail(400,'Invalid '+label+'.');
+  }
+  return value;
+}
+
+export function validateProfile(body){
+  const others=body?.otherSocialLinks??[];
+  if(!Array.isArray(others)||others.length>10){
+    fail(400,'Add up to 10 other social media links.');
+  }
+  const mainServiceIds=body?.mainServiceIds;
+  if(mainServiceIds!==undefined&&(
+    !Array.isArray(mainServiceIds)||!mainServiceIds.length||mainServiceIds.length>50||
+    mainServiceIds.some(id=>typeof id!=='string'||!id||id.length>20)||
+    new Set(mainServiceIds).size!==mainServiceIds.length
+  )){
+    fail(400,'Choose at least one main service.');
+  }
+  return {
+    mainServiceIds,
+    business_name:text(body?.businessName,'business name',160),
+    business_category:text(body?.businessCategory,'business category',120,false),
+    about:text(body?.about,'about us description',5000,false),
+    phone:phone(body?.phone),
+    website_url:link(body?.websiteUrl,'website URL'),
+    business_address:text(body?.businessAddress,'business address',500,false),
+    facebook_url:link(body?.facebookUrl,'Facebook URL'),
+    instagram_url:link(body?.instagramUrl,'Instagram URL'),
+    x_url:link(body?.xUrl,'X (Twitter) URL'),
+    other_social_links:others.map(item=>({
+      label:text(item?.label,'social media name',60,false),
+      url:link(item?.url,'social media URL')
+    })).filter(item=>item.url)
+  };
+}
+
+export function validateNames(body,label){
+  const names=body?.names;
+  if(!Array.isArray(names)||names.length>100){
+    fail(400,'Add up to 100 '+label+'.');
+  }
+  const seen=new Set();
+  const result=[];
+  for(const value of names){
+    const name=text(value,label.replace(/s$/,'')+' name',160,false);
+    if(!name||seen.has(name.toLowerCase()))continue;
+    seen.add(name.toLowerCase());
+    result.push(name);
+  }
+  return result;
+}
+
+// Each editable list. columns maps API fields to table columns.
+export const entities={
+  projects:{
+    table:'contractor_showcase_projects',max:500,label:'project',
+    select:'id,name,sort_order AS sortOrder',
+    validate:body=>({name:text(body?.name,'project name',180)}),
+    media:['project_cover','project_image','project_video']
+  },
+  videos:{
+    table:'contractor_showcase_videos',max:200,label:'video',
+    select:'id,title,video_url AS videoUrl,sort_order AS sortOrder',
+    validate:body=>({
+      title:text(body?.title,'video title',180),
+      video_url:link(body?.videoUrl,'video URL')
+    }),
+    media:['video_file','video_thumbnail']
+  },
+  credentials:{
+    table:'contractor_showcase_credentials',max:200,label:'credential',
+    select:'id,name,sort_order AS sortOrder',
+    validate:body=>({name:text(body?.name,'credential name',180)}),
+    media:['credential_badge']
+  },
+  ideabooks:{
+    table:'contractor_showcase_ideabooks',max:200,label:'ideabook',
+    select:'id,name,sort_order AS sortOrder',
+    validate:body=>({name:text(body?.name,'ideabook name',180)}),
+    media:['ideabook_cover','ideabook_image']
+  }
+};
+
+// Which entity each media field belongs to and what it accepts.
+export const ownerTypes={
+  cover_photo:{entity:null,single:false,kind:'image'},
+  project_cover:{entity:'projects',single:true,kind:'image'},
+  project_image:{entity:'projects',single:false,kind:'image'},
+  project_video:{entity:'projects',single:false,kind:'video'},
+  video_file:{entity:'videos',single:true,kind:'video'},
+  video_thumbnail:{entity:'videos',single:true,kind:'image'},
+  credential_badge:{entity:'credentials',single:true,kind:'image'},
+  ideabook_cover:{entity:'ideabooks',single:true,kind:'image'},
+  ideabook_image:{entity:'ideabooks',single:false,kind:'image'}
+};
+
+export function decodeVideo(value){
+  if(typeof value!=='string'||!value||
+     value.length>Math.ceil(maxVideoBytes/3)*4||
+     !/^[A-Za-z0-9+/]+={0,2}$/.test(value)){
+    fail(400,'Choose an MP4, MOV or WebM video up to 10 MB.');
+  }
+  const bytes=Buffer.from(value,'base64');
+  if(!bytes.length||bytes.length>maxVideoBytes){
+    fail(400,'Choose an MP4, MOV or WebM video up to 10 MB.');
+  }
+  if(bytes.subarray(4,8).toString('latin1')==='ftyp'){
+    const brand=bytes.subarray(8,12).toString('latin1');
+    return brand==='qt  '
+      ?{bytes,extension:'mov',mimeType:'video/quicktime'}
+      :{bytes,extension:'mp4',mimeType:'video/mp4'};
+  }
+  if(bytes.subarray(0,4).equals(Buffer.from([0x1a,0x45,0xdf,0xa3]))){
+    return {bytes,extension:'webm',mimeType:'video/webm'};
+  }
+  fail(400,'Use an MP4, MOV or WebM video.');
+}
+
+function logoMime(data){
+  const bytes=Buffer.from(data.slice(0,24),'base64');
+  if(bytes[0]===0xff&&bytes[1]===0xd8)return 'image/jpeg';
+  if(bytes[0]===0x89&&bytes[1]===0x50)return 'image/png';
+  return 'image/webp';
+}
+
+const parseJson=value=>typeof value==='string'?JSON.parse(value):value;
+
+export function createContractorShowcase({db,enabled=false}){
+  async function transaction(contractorId,work){
+    if(!enabled)fail(503,'The contractor showcase needs migration 011.');
+    if(typeof contractorId!=='string'||!/^[a-f0-9]{64}$/.test(contractorId)){
+      fail(400,'Invalid contractor.');
+    }
+
+    const c=await db.getConnection();
+    try{
+      await c.beginTransaction();
+      const run=async(sql,...args)=>(await c.execute(sql,args))[0];
+      const first=async(sql,...args)=>(await run(sql,...args))[0];
+
+      const user=await first(
+        'SELECT id,name,phone,service FROM users WHERE id=? AND contractor=1 FOR UPDATE',
+        contractorId
+      );
+      if(!user)fail(404,'Contractor unavailable.');
+
+      const stored=await first(
+        'SELECT details FROM contractor_profiles WHERE user_id=?',
+        contractorId
+      );
+      const registration=stored?parseJson(stored.details)??{}:{};
+
+      const cleanup=[];
+      const result=await work({run,first,user,registration,contractorId,cleanup});
+      await c.commit();
+
+      for(const key of cleanup){
+        await fs.unlink(filename(key)).catch(error=>{
+          if(error.code!=='ENOENT')console.warn('Showcase file cleanup required.');
+        });
+      }
+      return result;
+    }catch(error){
+      await c.rollback();
+      throw error;
+    }finally{
+      c.release();
+    }
+  }
+
+  // Values taken from the registration questionnaire, used until the
+  // admin saves the showcase for the first time.
+  async function defaults(ctx){
+    const r=ctx.registration;
+    const safe=(value)=>{try{return link(value,'link');}catch{return '';}};
+    const services=await ctx.run(
+      `SELECT title FROM services s WHERE s.title=? OR EXISTS (
+         SELECT 1 FROM contractor_services c
+         WHERE c.user_id=? AND c.service_id=s.id)
+       ORDER BY s.title`,
+      ctx.user.service,ctx.contractorId
+    );
+    let subservices=[];
+    try{
+      subservices=await ctx.run(
+        `SELECT s.name FROM contractor_subservice_selections c
+         JOIN contractor_subservices s ON s.id=c.subservice_id
+         WHERE c.user_id=? ORDER BY s.name`,
+        ctx.contractorId
+      );
+    }catch{subservices=[];}
+    const others=[['LinkedIn',r.linkedin],['Other',r.otherSocial]]
+      .map(([label,url])=>({label,url:safe(url)})).filter(item=>item.url);
+
+    return {
+      profile:{
+        businessName:String(r.businessName||ctx.user.name||'').slice(0,160),
+        businessCategory:await (async()=>{
+          const {options,selected}=await mainServices(ctx);
+          return options.filter(item=>selected.includes(item.id))
+            .map(item=>item.title).join(', ').slice(0,120);
+        })(),
+        about:String(r.businessDescription||'').slice(0,5000),
+        phone:String(ctx.user.phone||'').slice(0,35),
+        websiteUrl:safe(r.website),
+        businessAddress:String(r.address||'').slice(0,500),
+        facebookUrl:safe(r.facebook),
+        instagramUrl:safe(r.instagram),
+        xUrl:'',
+        otherSocialLinks:others
+      },
+      services:[...new Set([...services.map(row=>row.title),...subservices.map(row=>row.name)])]
+        .filter(Boolean).map(name=>String(name).slice(0,160)),
+      areas:(Array.isArray(r.areas)?r.areas:[])
+        .map(area=>[area.city,area.state,area.country].filter(Boolean).join(', ').slice(0,160))
+        .filter(Boolean)
+    };
+  }
+
+  async function replaceNames(ctx,table,names){
+    await ctx.run('DELETE FROM '+table+' WHERE contractor_id=?',ctx.contractorId);
+    let index=0;
+    for(const name of names){
+      await ctx.run(
+        'INSERT INTO '+table+' (id,contractor_id,name,sort_order) VALUES (?,?,?,?)',
+        randomUUID(),ctx.contractorId,name,index++
+      );
+    }
+  }
+
+  // Creates the showcase row (prefilled from registration) on first write.
+  async function ensure(ctx){
+    const existing=await ctx.first(
+      'SELECT contractor_id FROM contractor_showcase_profiles WHERE contractor_id=? FOR UPDATE',
+      ctx.contractorId
+    );
+    if(existing)return;
+    const initial=await defaults(ctx);
+    const value=validateProfile({
+      ...initial.profile,
+      businessName:initial.profile.businessName||'Contractor'
+    });
+    await ctx.run(
+      `INSERT INTO contractor_showcase_profiles
+       (contractor_id,business_name,business_category,about,phone,website_url,
+        business_address,facebook_url,instagram_url,x_url,other_social_links)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
+      ctx.contractorId,value.business_name,value.business_category,value.about,
+      value.phone,value.website_url,value.business_address,value.facebook_url,
+      value.instagram_url,value.x_url,JSON.stringify(value.other_social_links)
+    );
+    await replaceNames(ctx,'contractor_showcase_services',initial.services);
+    await replaceNames(ctx,'contractor_showcase_areas',initial.areas);
+    await syncSlug(ctx,value.business_name);
+  }
+
+  // The public profile lives at /<slug>, where the slug is built from the
+  // business name. It is reserved on first save and follows name changes
+  // (with -2, -3… when another business already uses that name).
+  async function syncSlug(ctx,name){
+    const current=await ctx.first(
+      'SELECT slug FROM contractor_public_profiles WHERE contractor_id=?',ctx.contractorId
+    );
+    if(!current){
+      await ensureContractorPublicProfile(ctx.run,ctx.contractorId,name);
+      return;
+    }
+    const base=contractorSlug(name,1);
+    if(current.slug===base||new RegExp('^'+base+'-\\d+$').test(current.slug))return;
+    for(let attempt=1;attempt<=500;attempt++){
+      const slug=contractorSlug(name,attempt);
+      const taken=await ctx.first(
+        'SELECT contractor_id FROM contractor_public_profiles WHERE slug=?',slug
+      );
+      if(taken&&taken.contractor_id!==ctx.contractorId)continue;
+      await ctx.run(
+        'UPDATE contractor_public_profiles SET slug=?,version=version+1 WHERE contractor_id=?',
+        slug,ctx.contractorId
+      );
+      return;
+    }
+    fail(409,'Could not allocate a unique profile address for this business name.');
+  }
+
+  async function owned(ctx,kind,id){
+    const row=await ctx.first(
+      'SELECT id FROM '+entities[kind].table+' WHERE contractor_id=? AND id=?',
+      ctx.contractorId,uuid(id)
+    );
+    if(!row)fail(404,entities[kind].label[0].toUpperCase()+entities[kind].label.slice(1)+' unavailable.');
+    return row;
+  }
+
+  // Main services are the account's primary service (users.service) plus
+  // its additional services (contractor_services), chosen from the
+  // services catalog managed in the admin Services section.
+  async function mainServices(ctx){
+    const options=await ctx.run('SELECT id,title FROM services WHERE active=1 ORDER BY title');
+    let additional=[];
+    try{
+      additional=(await ctx.run(
+        'SELECT service_id FROM contractor_services WHERE user_id=?',ctx.contractorId
+      )).map(row=>row.service_id);
+    }catch{additional=[];}
+    const primary=options.find(item=>
+      item.title.toLowerCase()===String(ctx.user.service??'').toLowerCase()
+    );
+    const selected=[...new Set([primary?.id,...additional].filter(id=>
+      options.some(item=>item.id===id)
+    ))];
+    return {options,selected};
+  }
+
+  async function saveMainServices(ctx,ids){
+    const options=await ctx.run('SELECT id,title FROM services WHERE active=1');
+    const chosen=ids.map(id=>options.find(item=>item.id===id));
+    if(chosen.some(item=>!item))fail(400,'A selected main service is unavailable.');
+    await ctx.run('UPDATE users SET service=? WHERE id=?',chosen[0].title.slice(0,80),ctx.contractorId);
+    await ctx.run('DELETE FROM contractor_services WHERE user_id=?',ctx.contractorId);
+    for(const item of chosen.slice(1)){
+      await ctx.run(
+        'INSERT INTO contractor_services (user_id,service_id) VALUES (?,?)',
+        ctx.contractorId,item.id
+      );
+    }
+    return chosen.map(item=>item.title).join(', ').slice(0,120);
+  }
+
+  async function stats(ctx){
+    const id=ctx.contractorId;
+    const count=async(sql)=>Number((await ctx.first(sql,id)).n);
+    return {
+      totalProjects:await count('SELECT COUNT(*) AS n FROM contractor_showcase_projects WHERE contractor_id=?'),
+      totalVideos:
+        await count('SELECT COUNT(*) AS n FROM contractor_showcase_videos WHERE contractor_id=?')+
+        await count("SELECT COUNT(*) AS n FROM contractor_showcase_media WHERE contractor_id=? AND owner_type='project_video'"),
+      totalIdeabooks:await count('SELECT COUNT(*) AS n FROM contractor_showcase_ideabooks WHERE contractor_id=?'),
+      totalFollowers:await count('SELECT COUNT(*) AS n FROM contractor_showcase_followers WHERE contractor_id=?')
+    };
+  }
+
+  async function get(contractorId){
+    return transaction(contractorId,async(ctx)=>{
+      const id=contractorId;
+      const row=await ctx.first(
+        'SELECT * FROM contractor_showcase_profiles WHERE contractor_id=?',id
+      );
+      const initial=row?null:await defaults(ctx);
+      const profile=row?{
+        businessName:row.business_name,
+        businessCategory:row.business_category,
+        about:row.about,
+        phone:row.phone,
+        websiteUrl:row.website_url,
+        businessAddress:row.business_address,
+        facebookUrl:row.facebook_url,
+        instagramUrl:row.instagram_url,
+        xUrl:row.x_url,
+        otherSocialLinks:parseJson(row.other_social_links)??[]
+      }:initial.profile;
+
+      const lists={};
+      for(const [kind,config] of Object.entries(entities)){
+        lists[kind]=await ctx.run(
+          'SELECT '+config.select+' FROM '+config.table+
+          ' WHERE contractor_id=? ORDER BY sort_order,created_at,id',id
+        );
+      }
+      const names=async(table)=>(await ctx.run(
+        'SELECT name FROM '+table+' WHERE contractor_id=? ORDER BY sort_order,created_at',id
+      )).map(item=>item.name);
+
+      const media=(await ctx.run(
+        `SELECT id,owner_type AS ownerType,owner_id AS ownerId,
+         media_type AS mediaType,mime_type AS mimeType,
+         size_bytes AS sizeBytes,sort_order AS sortOrder
+         FROM contractor_showcase_media WHERE contractor_id=?
+         AND owner_type IN (`+Object.keys(ownerTypes).map(()=>'?').join(',')+`)
+         ORDER BY sort_order,created_at,id`,id,...Object.keys(ownerTypes)
+      )).map(item=>({...item,sizeBytes:Number(item.sizeBytes)}));
+
+      for(const ideabook of lists.ideabooks){
+        ideabook.imageCount=media.filter(item=>
+          item.ownerId===ideabook.id&&item.ownerType==='ideabook_image'
+        ).length;
+      }
+
+      const logo=await ctx.first(
+        "SELECT 1 AS present FROM account_images WHERE user_id=? AND kind='profile'",id
+      );
+      let publicProfile=null;
+      try{
+        const identity=await ctx.first(
+          'SELECT slug,published,show_phone,show_address FROM contractor_public_profiles WHERE contractor_id=?',id
+        );
+        if(identity)publicProfile={
+          slug:identity.slug,
+          published:Boolean(identity.published),
+          showPhone:Boolean(identity.show_phone),
+          showAddress:Boolean(identity.show_address)
+        };
+      }catch{publicProfile=null;}
+
+      return {
+        saved:Boolean(row),
+        hasRegistration:Object.keys(ctx.registration).length>0,
+        profile,
+        hasLogo:Boolean(logo),
+        mainServices:await mainServices(ctx),
+        services:row?await names('contractor_showcase_services'):initial.services,
+        areas:row?await names('contractor_showcase_areas'):initial.areas,
+        ...lists,
+        media,
+        stats:await stats(ctx),
+        publicProfile
+      };
+    });
+  }
+
+  async function saveProfile(contractorId,body){
+    const value=validateProfile(body);
+    return transaction(contractorId,async(ctx)=>{
+      await ensure(ctx);
+      if(value.mainServiceIds!==undefined){
+        value.business_category=await saveMainServices(ctx,value.mainServiceIds);
+      }else{
+        const current=await ctx.first(
+          'SELECT business_category FROM contractor_showcase_profiles WHERE contractor_id=?',contractorId
+        );
+        value.business_category=current.business_category;
+      }
+      await ctx.run(
+        `UPDATE contractor_showcase_profiles SET business_name=?,business_category=?,
+         about=?,phone=?,website_url=?,business_address=?,facebook_url=?,
+         instagram_url=?,x_url=?,other_social_links=?,version=version+1
+         WHERE contractor_id=?`,
+        value.business_name,value.business_category,value.about,value.phone,
+        value.website_url,value.business_address,value.facebook_url,
+        value.instagram_url,value.x_url,JSON.stringify(value.other_social_links),
+        contractorId
+      );
+      await syncSlug(ctx,value.business_name);
+      return {saved:true};
+    });
+  }
+
+  function saveNames(table,label){
+    return async(contractorId,body)=>{
+      const names=validateNames(body,label);
+      return transaction(contractorId,async(ctx)=>{
+        await ensure(ctx);
+        await replaceNames(ctx,table,names);
+        // Keep the account's service-area summary (contractor lists) in step.
+        if(table==='contractor_showcase_areas'&&names.length){
+          await ctx.run('UPDATE users SET area=? WHERE id=?',names.join(', ').slice(0,150),contractorId);
+        }
+        return {saved:true,names};
+      });
+    };
+  }
+
+  async function saveEntity(contractorId,kind,body,id=null){
+    const config=entities[kind];
+    if(!config)fail(404,'Showcase endpoint unavailable.');
+    const value=config.validate(body);
+    const columns=Object.keys(value);
+
+    return transaction(contractorId,async(ctx)=>{
+      await ensure(ctx);
+
+      if(id!==null){
+        await owned(ctx,kind,id);
+        await ctx.run(
+          'UPDATE '+config.table+' SET '+columns.map(column=>column+'=?').join(',')+
+          ' WHERE contractor_id=? AND id=?',
+          ...columns.map(column=>value[column]),contractorId,id
+        );
+      }else{
+        const group=await ctx.first(
+          'SELECT COUNT(*) AS n,COALESCE(MAX(sort_order),-1) AS last FROM '+
+          config.table+' WHERE contractor_id=?',contractorId
+        );
+        if(Number(group.n)>=config.max){
+          fail(409,'Maximum '+config.max+' '+config.label+'s.');
+        }
+        id=randomUUID();
+        await ctx.run(
+          'INSERT INTO '+config.table+' (id,contractor_id,sort_order,'+columns.join(',')+
+          ') VALUES (?,?,?,'+columns.map(()=>'?').join(',')+')',
+          id,contractorId,Number(group.last)+1,...columns.map(column=>value[column])
+        );
+      }
+      return {id};
+    });
+  }
+
+  async function removeMediaRows(ctx,rows){
+    if(!rows.length)return;
+    for(const row of rows){
+      await ctx.run(
+        'DELETE FROM contractor_showcase_media WHERE contractor_id=? AND id=?',
+        ctx.contractorId,row.id
+      );
+      ctx.cleanup.push(row.storage_key);
+    }
+  }
+
+  async function deleteEntity(contractorId,kind,id){
+    const config=entities[kind];
+    if(!config)fail(404,'Showcase endpoint unavailable.');
+    return transaction(contractorId,async(ctx)=>{
+      await owned(ctx,kind,id);
+      if(config.media.length){
+        const rows=await ctx.run(
+          'SELECT id,storage_key FROM contractor_showcase_media WHERE contractor_id=? AND owner_id=? AND owner_type IN ('+
+          config.media.map(()=>'?').join(',')+')',
+          contractorId,id,...config.media
+        );
+        await removeMediaRows(ctx,rows);
+      }
+      await ctx.run(
+        'DELETE FROM '+config.table+' WHERE contractor_id=? AND id=?',contractorId,id
+      );
+      return {deleted:true};
+    });
+  }
+
+  async function uploadMedia(contractorId,body){
+    const ownerType=body?.ownerType;
+    const rule=Object.hasOwn(ownerTypes,ownerType??'')?ownerTypes[ownerType]:null;
+    if(!rule)fail(400,'Invalid media field.');
+    const ownerId=rule.entity?uuid(body?.ownerId,'media owner'):null;
+    const file=rule.kind==='video'?decodeVideo(body?.data):decodeImage(body?.data);
+
+    return transaction(contractorId,async(ctx)=>{
+      await ensure(ctx);
+      if(rule.entity)await owned(ctx,rule.entity,ownerId);
+
+      const total=await ctx.first(
+        'SELECT COUNT(*) AS n,COALESCE(SUM(size_bytes),0) AS bytes FROM contractor_showcase_media WHERE contractor_id=?',
+        contractorId
+      );
+      if(Number(total.n)>=maxContractorFiles||
+         Number(total.bytes)+file.bytes.length>maxContractorBytes){
+        fail(409,'Showcase storage limit reached for this contractor.');
+      }
+
+      const existing=await ctx.run(
+        `SELECT id,storage_key,sort_order FROM contractor_showcase_media
+         WHERE contractor_id=? AND owner_type=? AND owner_id <=> ?
+         ORDER BY sort_order`,
+        contractorId,ownerType,ownerId
+      );
+      if(rule.single){
+        await removeMediaRows(ctx,existing);
+      }else if(existing.length>=maxGroupFiles){
+        fail(409,'Maximum '+maxGroupFiles+' files per gallery.');
+      }
+
+      const id=randomUUID();
+      const key=id+'.'+file.extension;
+      await fs.mkdir(directory,{recursive:true,mode:0o700});
+      await fs.writeFile(filename(key),file.bytes,{flag:'wx',mode:0o600});
+      try{
+        await ctx.run(
+          `INSERT INTO contractor_showcase_media
+           (id,contractor_id,owner_type,owner_id,media_type,storage_key,
+            mime_type,size_bytes,sort_order)
+           VALUES (?,?,?,?,?,?,?,?,?)`,
+          id,contractorId,ownerType,ownerId,rule.kind,key,file.mimeType,
+          file.bytes.length,
+          rule.single||!existing.length?0:Math.max(...existing.map(row=>row.sort_order))+1
+        );
+      }catch(error){
+        await fs.unlink(filename(key)).catch(()=>{});
+        throw error;
+      }
+      return {id,mimeType:file.mimeType,sizeBytes:file.bytes.length};
+    });
+  }
+
+  async function readMedia(contractorId,id){
+    uuid(id,'media');
+    const row=await transaction(contractorId,ctx=>ctx.first(
+      'SELECT storage_key,mime_type,size_bytes FROM contractor_showcase_media WHERE contractor_id=? AND id=?',
+      contractorId,id
+    ));
+    if(!row)fail(404,'Media unavailable.');
+    let bytes;
+    try{bytes=await fs.readFile(filename(row.storage_key));}
+    catch(error){if(error.code==='ENOENT')fail(404,'Media unavailable.');throw error;}
+    if(bytes.length!==Number(row.size_bytes))fail(409,'Invalid stored media.');
+    return {mimeType:row.mime_type,data:bytes.toString('base64')};
+  }
+
+  async function deleteMedia(contractorId,id){
+    uuid(id,'media');
+    return transaction(contractorId,async(ctx)=>{
+      const row=await ctx.first(
+        'SELECT id,storage_key FROM contractor_showcase_media WHERE contractor_id=? AND id=?',
+        contractorId,id
+      );
+      if(!row)fail(404,'Media unavailable.');
+      await removeMediaRows(ctx,[row]);
+      return {deleted:true};
+    });
+  }
+
+  async function reorder(contractorId,body){
+    const ids=body?.ids;
+    if(!Array.isArray(ids)||ids.length>2000||new Set(ids).size!==ids.length){
+      fail(400,'Invalid order.');
+    }
+    ids.forEach(id=>uuid(id));
+    const kind=body?.kind;
+
+    let table;let where='contractor_id=?';let args=[contractorId];
+    if(kind==='media'){
+      const rule=Object.hasOwn(ownerTypes,body?.ownerType??'')?ownerTypes[body.ownerType]:null;
+      if(!rule||rule.single)fail(400,'Invalid media field.');
+      table='contractor_showcase_media';
+      where+=' AND owner_type=? AND owner_id <=> ?';
+      args.push(body.ownerType,rule.entity?uuid(body?.ownerId,'media owner'):null);
+    }else if(Object.hasOwn(entities,kind??'')){
+      table=entities[kind].table;
+    }else{
+      fail(400,'Invalid order.');
+    }
+
+    return transaction(contractorId,async(ctx)=>{
+      const rows=await ctx.run('SELECT id FROM '+table+' WHERE '+where,...args);
+      const current=new Set(rows.map(row=>row.id));
+      if(current.size!==ids.length||ids.some(id=>!current.has(id))){
+        fail(409,'The list changed. Reload and try again.');
+      }
+      for(const [index,id] of ids.entries()){
+        await ctx.run(
+          'UPDATE '+table+' SET sort_order=? WHERE '+where+' AND id=?',index,...args,id
+        );
+      }
+      return {saved:true};
+    });
+  }
+
+  async function readLogo(contractorId){
+    const row=await transaction(contractorId,ctx=>ctx.first(
+      "SELECT data FROM account_images WHERE user_id=? AND kind='profile'",contractorId
+    ));
+    if(!row)fail(404,'No business logo yet.');
+    return {mimeType:logoMime(row.data),data:row.data};
+  }
+
+  async function saveLogo(contractorId,body){
+    const data=validateLogo(body?.data);
+    if(!data)fail(400,'Choose a logo image.');
+    return transaction(contractorId,async(ctx)=>{
+      await ctx.run(
+        "INSERT INTO account_images (user_id,kind,data) VALUES (?,'profile',?) ON DUPLICATE KEY UPDATE data=?",
+        contractorId,data,data
+      );
+      return {saved:true};
+    });
+  }
+
+  async function savePublication(contractorId,body){
+    for(const key of ['published','showPhone','showAddress']){
+      if(typeof body?.[key]!=='boolean')fail(400,'Invalid visibility setting.');
+    }
+    if(body.published&&body.confirmPublication!==true){
+      fail(400,'Confirm authorization to publish this business.');
+    }
+    return transaction(contractorId,async(ctx)=>{
+      await ensure(ctx);
+      if(body.published){
+        const logo=await ctx.first(
+          "SELECT 1 AS present FROM account_images WHERE user_id=? AND kind='profile'",contractorId
+        );
+        if(!logo)fail(409,'Add the business logo before publishing.');
+      }
+      const profile=await ctx.first(
+        'SELECT business_name FROM contractor_showcase_profiles WHERE contractor_id=?',contractorId
+      );
+      await ensureContractorPublicProfile(ctx.run,contractorId,profile.business_name);
+      await ctx.run(
+        `UPDATE contractor_public_profiles
+         SET published=?,show_phone=?,show_address=?,version=version+1
+         WHERE contractor_id=?`,
+        Number(body.published),Number(body.showPhone),Number(body.showAddress),contractorId
+      );
+      return {saved:true};
+    });
+  }
+
+  // ---------- public website (published profiles only) ----------
+
+  const query=async(sql,...args)=>(await db.execute(sql,args))[0];
+  const unavailable=()=>fail(404,'Profile unavailable.');
+
+  async function publicProfile(slug){
+    if(!enabled||!validContractorSlug(slug))unavailable();
+    const [row]=await query(
+      `SELECT s.*,p.slug,p.show_phone,p.show_address,u.service
+       FROM contractor_public_profiles p
+       JOIN users u ON u.id=p.contractor_id
+       JOIN contractor_showcase_profiles s ON s.contractor_id=p.contractor_id
+       WHERE p.slug=? AND p.published=1 AND u.contractor=1 AND u.blocked=0`,
+      slug
+    );
+    if(!row)unavailable();
+    const id=row.contractor_id;
+    const ctx={
+      run:query,first:async(sql,...args)=>(await query(sql,...args))[0],
+      user:{service:row.service},contractorId:id
+    };
+    const lists={};
+    for(const [kind,config] of Object.entries(entities)){
+      lists[kind]=await query(
+        'SELECT '+config.select+' FROM '+config.table+
+        ' WHERE contractor_id=? ORDER BY sort_order,created_at,id',id
+      );
+    }
+    const names=async(table)=>(await query(
+      'SELECT name FROM '+table+' WHERE contractor_id=? ORDER BY sort_order,created_at',id
+    )).map(item=>item.name);
+    const media=await query(
+      `SELECT id,owner_type AS ownerType,owner_id AS ownerId
+       FROM contractor_showcase_media WHERE contractor_id=?
+       ORDER BY sort_order,created_at,id`,id
+    );
+    const files=(type,ownerId=null)=>media
+      .filter(item=>item.ownerType===type&&(item.ownerId??null)===ownerId)
+      .map(item=>item.id);
+    const one=(type,ownerId)=>files(type,ownerId)[0]??null;
+    const logo=await ctx.first(
+      "SELECT data FROM account_images WHERE user_id=? AND kind='profile'",id
+    );
+    const {options,selected}=await mainServices(ctx);
+    const safe=value=>{try{return link(value,'link');}catch{return '';}};
+
+    return {
+      slug:row.slug,
+      businessName:row.business_name,
+      mainServices:selected.map(serviceId=>options.find(item=>item.id===serviceId)?.title).filter(Boolean),
+      about:row.about,
+      phone:row.show_phone?row.phone:'',
+      address:row.show_address?row.business_address:'',
+      website:safe(row.website_url),
+      socialLinks:[
+        ['Facebook',row.facebook_url],['Instagram',row.instagram_url],['X',row.x_url],
+        ...(parseJson(row.other_social_links)??[]).map(item=>[item.label||'Link',item.url])
+      ].map(([label,url])=>({label,url:safe(url)})).filter(item=>item.url),
+      logo:logo?.data??null,
+      coverImages:files('cover_photo'),
+      projects:lists.projects.map(project=>({
+        id:project.id,name:project.name,
+        cover:one('project_cover',project.id),
+        images:files('project_image',project.id),
+        videos:files('project_video',project.id)
+      })),
+      videos:lists.videos.map(video=>({
+        id:video.id,title:video.title,url:safe(video.videoUrl),
+        file:one('video_file',video.id),thumbnail:one('video_thumbnail',video.id)
+      })),
+      services:await names('contractor_showcase_services'),
+      areas:await names('contractor_showcase_areas'),
+      credentials:lists.credentials.map(item=>({
+        name:item.name,badge:one('credential_badge',item.id)
+      })),
+      ideabooks:lists.ideabooks.map(book=>{
+        const images=files('ideabook_image',book.id);
+        return {id:book.id,name:book.name,cover:one('ideabook_cover',book.id),images,imageCount:images.length};
+      }),
+      stats:await stats(ctx)
+    };
+  }
+
+  async function publicMedia(slug,id){
+    if(!enabled||!validContractorSlug(slug)||!/^[a-f0-9-]{36}$/.test(id??''))unavailable();
+    const [row]=await query(
+      `SELECT m.storage_key,m.mime_type,m.size_bytes
+       FROM contractor_showcase_media m
+       JOIN contractor_public_profiles p ON p.contractor_id=m.contractor_id
+       JOIN users u ON u.id=p.contractor_id
+       WHERE p.slug=? AND m.id=? AND p.published=1
+       AND u.contractor=1 AND u.blocked=0
+       AND m.owner_type IN (`+Object.keys(ownerTypes).map(()=>'?').join(',')+`)`,
+      slug,id,...Object.keys(ownerTypes)
+    );
+    if(!row)fail(404,'Media unavailable.');
+    let bytes;
+    try{bytes=await fs.readFile(filename(row.storage_key));}
+    catch(error){if(error.code==='ENOENT')fail(404,'Media unavailable.');throw error;}
+    if(bytes.length!==Number(row.size_bytes))fail(404,'Media unavailable.');
+    return {mimeType:row.mime_type,bytes};
+  }
+
+  return {
+    get,saveProfile,savePublication,publicProfile,publicMedia,
+    saveServices:saveNames('contractor_showcase_services','services'),
+    saveAreas:saveNames('contractor_showcase_areas','areas'),
+    saveEntity,deleteEntity,
+    uploadMedia,readMedia,deleteMedia,reorder,
+    readLogo,saveLogo
+  };
+}

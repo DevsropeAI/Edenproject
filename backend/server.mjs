@@ -3,6 +3,9 @@ import {ensureContractorPublicProfile} from './contractor-public-profile-identit
 import {createContractorPortfolio} from './contractor-portfolio.mjs';
 import {createPublicContractors} from './public-contractor-profile.mjs';
 import {contractorPortfolioRoute} from './contractor-portfolio-routes.mjs';
+import {createContractorShowcase} from './contractor-showcase.mjs';
+import {contractorShowcaseRoute,showcaseBodyLimit} from './contractor-showcase-routes.mjs';
+import {createWebsiteProjects,websiteProjectsAdminRoute,websiteProjectsBodyLimit,websiteProjectFilePath} from './website-project-catalog.mjs';
 import {contractorCountries} from './contractor-countries.mjs';
 import {participantNotifications} from './participant-notifications.mjs';
 import {createDecisionEmails} from './decision-emails.mjs';
@@ -100,6 +103,8 @@ export function createApi({
   sendContractorAgreement,
   contractorOnboarding = false,
   contractorPublicProfiles = false,
+  contractorShowcase = false,
+  websiteProjects: websiteProjectsEnabled = false,
   phoneVerification,
   payments,
   structuredAddresses = false,
@@ -131,6 +136,8 @@ export function createApi({
     db,
     enabled:contractorPublicProfiles
   });
+  const showcase=createContractorShowcase({db,enabled:contractorShowcase});
+  const websiteProjects=createWebsiteProjects({db,enabled:websiteProjectsEnabled});
   const userById = id => first('SELECT * FROM users WHERE id = ?', id);
   const publicUser = ({ id, email, name, phone, role, customer, contractor, area, service, city_id }) => ({
     id, email, name, phone, role, area, service, cityId: city_id ?? null,
@@ -319,6 +326,10 @@ export function createApi({
 
     const publicProfile=/^\/api\/public-contractors\/([a-z0-9-]{1,160})(?:\/media\/([a-f0-9-]{36}))?$/.exec(path);
 
+    if(path==='/api/website-projects'&&method==='GET')return websiteProjects.publicCatalog();
+    if(publicProfile&&method==='GET'&&contractorShowcase&&!publicProfile[2]){
+      return showcase.publicProfile(publicProfile[1]);
+    }
     if(publicProfile&&method==='GET'){
       return publicProfile[2]
         ?publicContractors.media(publicProfile[1],publicProfile[2])
@@ -351,6 +362,15 @@ export function createApi({
         return notifications.read(await readJson(req));
       }
       if(path.startsWith('/api/admin/contractor-onboarding')||path.startsWith('/api/admin/contractor-subservices'))return onboarding.route({path,method,user:{role:'admin'},read:()=>readJson(req,8_000_000)});
+      if(path==='/api/admin/website-projects'||path.startsWith('/api/admin/website-projects/')){
+        return websiteProjectsAdminRoute({service:websiteProjects,path,method,read:()=>readJson(req,websiteProjectsBodyLimit(method,path))});
+      }
+      if(path.startsWith('/api/admin/contractor-showcase/')){
+        return contractorShowcaseRoute({
+          showcase,path,method,
+          read:()=>readJson(req,showcaseBodyLimit(method,path))
+        });
+      }
       if(path.startsWith('/api/admin/contractor-portfolio/')){
         return contractorPortfolioRoute({
           portfolio,path,method,admin:true,
@@ -367,7 +387,6 @@ export function createApi({
       if(method==='POST'&&path==='/api/admin/contractors') {
         const body=await readJson(req,16_000_000);
         if(body.role!=null&&body.role!=='contractor')fail(400,'This form creates contractor accounts only.');
-        if(!body.workPin)fail(400,'Choose the contractor work location on the map.');
         if(typeof body.phone!=='string'||!/^\+?[0-9][0-9 ()-]*$/.test(body.phone.trim())||!/^\d{7,15}$/.test(body.phone.replace(/\D/g,'')))fail(400,'Enter a phone number with 7 to 15 digits.');
         return registerAccount({...body,role:'contractor'},true);
       }
@@ -741,6 +760,25 @@ export function createApi({
         const file=await readServiceImage(path);
         if(!file)fail(404,'Service image not found.');
         res.writeHead(200,{'Content-Type':file.type,'Cache-Control':'public, max-age=31536000, immutable','X-Content-Type-Options':'nosniff'}).end(file.bytes);return;
+      }
+      // Published website project photos and category images are sent as files.
+      const projectFile=req.method==='GET'&&websiteProjectFilePath(path);
+      if(projectFile){
+        const file=projectFile[0]==='photo'
+          ?await websiteProjects.photoFile(projectFile[1],{publicOnly:true})
+          :await websiteProjects.categoryImage(projectFile[1]);
+        res.writeHead(200,{'Content-Type':file.mimeType,'Content-Length':file.bytes.length,
+          'Cache-Control':'public, max-age=300','X-Content-Type-Options':'nosniff'}).end(file.bytes);
+        return;
+      }
+      // Public showcase images and videos are sent as files, not JSON.
+      const publicFile=req.method==='GET'&&contractorShowcase&&
+        /^\/api\/public-contractors\/([a-z0-9-]{1,160})\/media\/([a-f0-9-]{36})$/.exec(path);
+      if(publicFile){
+        const file=await showcase.publicMedia(publicFile[1],publicFile[2]);
+        res.writeHead(200,{'Content-Type':file.mimeType,'Content-Length':file.bytes.length,
+          'Cache-Control':'public, max-age=300','X-Content-Type-Options':'nosniff'}).end(file.bytes);
+        return;
       }
       const result = await route(req,path);
       if(req.method==='POST'){try{await decisionEmails(path,requestBodies.get(req),result);}catch(error){console.warn('[Quality Copilot Mail] decision recording failed',error.code??error.name);}}

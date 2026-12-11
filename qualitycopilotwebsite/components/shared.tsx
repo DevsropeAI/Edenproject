@@ -1,6 +1,8 @@
 import Link from 'next/link';
 import { data } from '@/lib/data';
 import { Icon } from './icons';
+import { getCategories } from '@/lib/project-source';
+import type { ProjectCategory } from '@/lib/project-types';
 
 export function Button({ href, children, kind = '' }: { href: string; children: React.ReactNode; kind?: string }) {
   return <Link className={`btn ${kind}`} href={href}>{children}</Link>;
@@ -14,11 +16,26 @@ export function SectionHead({ title, description, href, label = 'View all →' }
 export function Empty({ title }: { title: string }) {
   return <div className="empty"><h3>{title}</h3><p>Content will appear here when it is published from the admin panel.</p></div>;
 }
-export function CategoryCards() {
-  return <div className="category-grid">{data.categories.map(c => <Link key={c.id} className="category-card" href={`/categories/${c.id}`}><img src={c.image} alt={c.name} loading="lazy" /><div className="cat-bottom"><Icon name={c.icon} /><strong>{c.name}</strong><span>↗</span></div></Link>)}</div>;
+/** Main categories, each followed by its subcategories (admin order). */
+export function orderedCategories(categories: ProjectCategory[]) {
+  return categories.filter(c => !c.parent).flatMap(main => [main, ...categories.filter(c => c.parent === main.id)]);
 }
-export function QuickCategories() {
-  return <div className="quick-cats">{data.categories.map(c => <Link key={c.id} href={`/categories/${c.id}`}><Icon name={c.icon} />{c.name}</Link>)}<Link href="/categories"><Icon name="grid" />All categories →</Link></div>;
+export function CategoryCard({ c }: { c: ProjectCategory }) {
+  return <Link className="category-card" href={`/categories/${c.id}`}><img src={c.image} alt={c.name} loading="lazy" /><div className="cat-bottom"><Icon name={c.icon} /><strong>{c.name}</strong><span>↗</span></div></Link>;
+}
+/** Category cards. `grouped` shows each main category with its subcategories. */
+export async function CategoryCards({ grouped = false }: { grouped?: boolean }) {
+  const categories = await getCategories();
+  if (!categories.length) return <Empty title="No categories yet" />;
+  if (!grouped) return <div className="category-grid">{orderedCategories(categories).map(c => <CategoryCard key={c.id} c={c} />)}</div>;
+  return <>{categories.filter(c => !c.parent).map(main => <section key={main.id} className="category-group">
+    <div className="section-head"><div><h2>{main.name}</h2></div><Link className="text-link" href={`/categories/${main.id}`}>View all {main.name} →</Link></div>
+    <div className="category-grid">{[main, ...categories.filter(c => c.parent === main.id)].map(c => <CategoryCard key={c.id} c={c} />)}</div>
+  </section>)}</>;
+}
+export async function QuickCategories() {
+  const categories = orderedCategories(await getCategories());
+  return <div className="quick-cats">{categories.map(c => <Link key={c.id} href={`/categories/${c.id}`}><Icon name={c.icon} />{c.name}</Link>)}<Link href="/categories"><Icon name="grid" />All categories →</Link></div>;
 }
 export function Steps() {
   return <div className="steps">{[['Learn', 'Practical skills from experts'], ['Get assessed', 'Demonstrate project readiness'], ['Get projects', 'Build your portfolio and clients'], ['Go franchise', 'Apply to run your own business']].map(([title, description], i) => <div className="step" key={title}><div className="number">0{i + 1}</div><div><strong>{title}</strong><p>{description}</p></div></div>)}</div>;

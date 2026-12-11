@@ -1,5 +1,7 @@
 # Project API integration
 
+> **Default source:** projects and categories are now managed in the admin under **Website projects** (`/website-projects`) and read from the Eden backend at `EDEN_API_URL` + `/website-projects`. Photos are served through `/project-photos/<id>` and category images through `/category-images/<id>`. The `PROJECTS_API_URL` feed described below is only used when that variable is set.
+
 Set `PROJECTS_API_URL` in `.env.local` to your backend's **published projects** endpoint, then restart Next.js. Without this setting, the existing illustrative records are used. No upload API, admin screen, database, or backend credentials are implemented.
 
 The server fetches fresh data on each request. The homepage, project collections, category results, detail pages, navigation dropdown, and before/after sliders all read the same source in `lib/project-source.ts`. New project IDs work without rebuilding. An empty response displays empty states. API failures surface as errors; the site does not silently replace live content with sample records.

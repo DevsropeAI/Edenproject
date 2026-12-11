@@ -84,7 +84,7 @@ export function Dashboard({ data, section, search, result, mapData, mapError, ma
     <AdminNotificationRoot key={section+':'+search} section={section} targets={records.map(record=>String(record.id))}><div className="shell">
       <RequestPanelRefresh section={section}/>
       <aside>
-        <a className="brand" href="/">Quality Copilot <span>Admin</span></a>
+        <a className="brand" href="/" aria-label="QualityCopilot Admin home"><img src="/brand/qualitycopilot-logo.png" alt="QualityCopilot" width={680} height={130}/><span>Admin</span></a>
         <nav aria-label="Operations">
           {Object.keys(data).map(name => (
             <a key={name} href={'/?section=' + encodeURIComponent(name)} aria-current={name === section ? 'page' : undefined}>
@@ -93,6 +93,7 @@ export function Dashboard({ data, section, search, result, mapData, mapError, ma
             </a>
           ))}
           <a href="/contractor-subservices">Contractor sub-services</a>
+          <a href="/website-projects">Website projects</a>
           <a href="/content/ideas">Home photo posts</a>
           <a href="/content/blogs">Home blogs</a>
         </nav>

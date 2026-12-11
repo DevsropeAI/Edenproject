@@ -1,0 +1,148 @@
+import type { Metadata } from 'next';
+import { notFound } from 'next/navigation';
+import { getContractor, mediaUrl } from '@/lib/contractor-source';
+import { CoverCarousel, Ideabooks, ProjectsAndVideos, ReadMore, ShareButton, type GalleryCard, type MediaItem } from '@/components/contractor-profile';
+
+type Props = { params: Promise<{ slug: string }> };
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const { slug } = await params;
+  const contractor = await getContractor(slug);
+  if (!contractor) return { title: 'Profile not found' };
+  return {
+    title: contractor.businessName,
+    description: contractor.about.slice(0, 160) || `${contractor.businessName} on Quality Copilot.`,
+  };
+}
+
+function SocialIcon({ label }: { label: string }) {
+  const name = label.toLowerCase();
+  if (name === 'facebook') return <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M13.5 21v-7.5H16l.4-3h-2.9V8.6c0-.9.3-1.5 1.5-1.5h1.5V4.4a20 20 0 0 0-2.2-.1c-2.2 0-3.8 1.4-3.8 3.9v2.3H8v3h2.5V21z" /></svg>;
+  if (name === 'instagram') return <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5" /><circle cx="12" cy="12" r="4" /><circle cx="17.5" cy="6.5" r="1" fill="currentColor" /></svg>;
+  if (name === 'x') return <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M17.8 3h3.1l-6.8 7.8L22 21h-6.2l-4.9-6.4L5.3 21H2.2l7.3-8.3L2 3h6.4l4.4 5.8zm-1.1 16.2h1.7L7.4 4.7H5.6z" /></svg>;
+  return <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" /></svg>;
+}
+
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+export default async function ContractorProfilePage({ params }: Props) {
+  const { slug } = await params;
+  const c = await getContractor(slug);
+  if (!c) notFound();
+
+  const url = (id: string) => mediaUrl(slug, id);
+  const media = (images: string[], kind: MediaItem['kind'] = 'image'): MediaItem[] => images.map(id => ({ src: url(id), kind }));
+
+  const projects: GalleryCard[] = c.projects.map(p => {
+    const items = [...(p.cover ? media([p.cover]) : []), ...media(p.images), ...media(p.videos, 'video')];
+    return { key: p.id, title: p.name, cover: p.cover ? url(p.cover) : p.images[0] ? url(p.images[0]) : null, items };
+  });
+  const videos: GalleryCard[] = [
+    ...c.videos.map(v => ({
+      key: v.id, title: v.title, video: true,
+      cover: v.thumbnail ? url(v.thumbnail) : null,
+      items: v.file ? media([v.file], 'video') : [],
+      href: v.url || undefined,
+    })),
+    ...c.projects.flatMap(p => p.videos.map((id, i) => ({
+      key: id, title: `${p.name}${p.videos.length > 1 ? ` · video ${i + 1}` : ''}`, video: true,
+      cover: p.cover ? url(p.cover) : null, items: media([id], 'video'),
+    }))),
+  ];
+  const ideabooks: GalleryCard[] = c.ideabooks.map(b => ({
+    key: b.id, title: b.name, caption: plural(b.imageCount, 'Image'),
+    cover: b.cover ? url(b.cover) : b.images[0] ? url(b.images[0]) : null,
+    items: [...(b.cover ? media([b.cover]) : []), ...media(b.images)],
+  }));
+
+  const sections = [
+    ['about', 'About Us', Boolean(c.about)],
+    ['projects', 'Projects', true],
+    ['business', 'Business', true],
+    ['services', 'Services', c.services.length > 0],
+    ['areas', 'Areas', c.areas.length > 0],
+    ['credentials', 'Credentials', c.credentials.length > 0],
+    ['ideabooks', 'Ideabooks', c.ideabooks.length > 0],
+  ].filter(([, , show]) => show) as [string, string, boolean][];
+
+  return <div className="cp">
+    <div className="cp-main">
+      <CoverCarousel images={c.coverImages.map(url)} name={c.businessName} />
+
+      <div className="cp-identity">
+        {c.hasLogo
+          ? <img className="cp-logo" src={`/${slug}/logo`} alt={`${c.businessName} logo`} />
+          : <div className="cp-logo cp-logo-empty" aria-hidden="true">{c.businessName.slice(0, 1).toUpperCase()}</div>}
+        <div>
+          <h1>{c.businessName}</h1>
+          <p className="cp-meta">{plural(c.stats.totalProjects, 'Project')} · {plural(c.stats.totalFollowers, 'Follower')}</p>
+          {c.mainServices.length > 0 && <p className="cp-services-line">{c.mainServices.join(' · ')}</p>}
+        </div>
+      </div>
+
+      <div className="cp-actions">
+        <ShareButton name={c.businessName} />
+        {c.website && <a className="cp-action" href={c.website} target="_blank" rel="noopener noreferrer">Website ↗</a>}
+        {c.phone && <a className="cp-action" href={`tel:${c.phone}`}>Call</a>}
+      </div>
+
+      <nav className="cp-tabs" aria-label="Profile sections">
+        {sections.map(([id, label]) => <a key={id} href={`#${id}`}>{label}</a>)}
+      </nav>
+
+      {c.about && <section id="about" className="cp-section"><ReadMore text={c.about} /></section>}
+
+      <section id="projects" className="cp-section">
+        <ProjectsAndVideos projects={projects} videos={videos} />
+      </section>
+
+      <section id="business" className="cp-section">
+        <h2>Business Details</h2>
+        <dl className="cp-details">
+          <div><dt>Business Name</dt><dd>{c.businessName}</dd></div>
+          <div><dt>Followers</dt><dd>{plural(c.stats.totalFollowers, 'Follower')}</dd></div>
+          {c.phone && <div><dt>Phone Number</dt><dd><a href={`tel:${c.phone}`}>{c.phone}</a></dd></div>}
+          {c.socialLinks.length > 0 && <div><dt>Socials</dt><dd className="cp-socials">{c.socialLinks.map(link => (
+            <a key={link.label + link.url} href={link.url} target="_blank" rel="noopener noreferrer" aria-label={link.label} title={link.label}><SocialIcon label={link.label} /></a>
+          ))}</dd></div>}
+          {c.website && <div><dt>Website</dt><dd><a href={c.website} target="_blank" rel="noopener noreferrer">{c.website.replace(/^https?:\/\//, '').replace(/\/$/, '')} ↗</a></dd></div>}
+          {c.address && <div><dt>Address</dt><dd>{c.address}</dd></div>}
+        </dl>
+      </section>
+
+      {c.services.length > 0 && <section id="services" className="cp-section">
+        <h2>Services Provided</h2>
+        <ul className="cp-list">{c.services.map(s => <li key={s}>{s}</li>)}</ul>
+      </section>}
+
+      {c.areas.length > 0 && <section id="areas" className="cp-section">
+        <h2>Areas Served</h2>
+        <ul className="cp-list">{c.areas.map(a => <li key={a}>{a}</li>)}</ul>
+      </section>}
+
+      {c.credentials.length > 0 && <section id="credentials" className="cp-section">
+        <h2>Credentials</h2>
+        <p className="cp-muted">{plural(c.credentials.length, 'Credential')}</p>
+        <ul className="cp-badges">{c.credentials.map((item, i) => <li key={item.name + i}>
+          {item.badge ? <img src={url(item.badge)} alt="" loading="lazy" /> : <span className="cp-badge-empty" aria-hidden="true">✓</span>}
+          <span>{item.name}</span>
+        </li>)}</ul>
+      </section>}
+
+      {c.ideabooks.length > 0 && <section id="ideabooks" className="cp-section">
+        <h2>{plural(c.ideabooks.length, 'Ideabook')}</h2>
+        <Ideabooks ideabooks={ideabooks} />
+      </section>}
+    </div>
+
+    <aside className="cp-aside">
+      <div className="cp-contact">
+        <h2>Contact {c.businessName}</h2>
+        {c.phone && <a className="btn dark" href={`tel:${c.phone}`}>Call {c.phone}</a>}
+        {c.website && <a className="btn outline" href={c.website} target="_blank" rel="noopener noreferrer">Visit website ↗</a>}
+        {c.address && <p>{c.address}</p>}
+        {!c.phone && !c.website && <p>Contact details will appear here once they are shared.</p>}
+      </div>
+    </aside>
+  </div>;
+}

@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { getProjects } from '@/lib/project-source';
+import { getCategories, getProjects } from '@/lib/project-source';
 import { projectPhotos } from '@/lib/project-types';
 import { TransformationSlider, Gallery, ProjectCard } from '@/components/projects';
 import { Button, SectionHead } from '@/components/shared';
@@ -20,7 +20,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
   const { photo } = await searchParams;
   const selected = typeof photo === 'string' ? Number(photo) : 1;
   const initialPhoto = Number.isSafeInteger(selected) && selected > 0 ? selected - 1 : 0;
-  const categoryName = project.category.replaceAll('-', ' ');
+  const categoryName = (await getCategories()).find(c => c.id === project.category)?.name ?? project.category.replaceAll('-', ' ');
   return <>
     <div className="page-head project-breadcrumb"><div className="crumb"><Link href="/">Home</Link> / <Link href="/projects">Projects</Link> / {project.title}</div><Link className="text-link" href="/projects">‹ Back to projects</Link></div>
     <div className="project-detail">

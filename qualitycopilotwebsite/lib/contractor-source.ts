@@ -1,0 +1,87 @@
+import { cache } from 'react';
+
+// Server-only reads of published contractor profiles from the Eden backend.
+// The backend URL never reaches the browser; images go through same-origin routes.
+
+export type ContractorProject = { id: string; name: string; cover: string | null; images: string[]; videos: string[] };
+export type ContractorVideo = { id: string; title: string; url: string; file: string | null; thumbnail: string | null };
+export type ContractorIdeabook = { id: string; name: string; cover: string | null; images: string[]; imageCount: number };
+export type ContractorProfile = {
+  slug: string;
+  businessName: string;
+  mainServices: string[];
+  about: string;
+  phone: string;
+  address: string;
+  website: string;
+  socialLinks: { label: string; url: string }[];
+  hasLogo: boolean;
+  coverImages: string[];
+  projects: ContractorProject[];
+  videos: ContractorVideo[];
+  services: string[];
+  areas: string[];
+  credentials: { name: string; badge: string | null }[];
+  ideabooks: ContractorIdeabook[];
+  stats: { totalProjects: number; totalVideos: number; totalIdeabooks: number; totalFollowers: number };
+};
+
+export const contractorSlugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+export const mediaIdPattern = /^[a-f0-9-]{36}$/;
+
+export function apiBase() {
+  return (process.env.EDEN_API_URL || 'http://127.0.0.1:3001/api').replace(/\/$/, '');
+}
+
+/** Raw backend payload, including the base64 logo. Null when unpublished or missing. */
+export const fetchContractorRaw = cache(async (slug: string): Promise<Record<string, unknown> | null> => {
+  if (slug.length > 160 || !contractorSlugPattern.test(slug)) return null;
+  const response = await fetch(`${apiBase()}/public-contractors/${slug}`, { cache: 'no-store', signal: AbortSignal.timeout(10000) });
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error(`Contractor API returned ${response.status}.`);
+  return response.json();
+});
+
+type Raw = Record<string, unknown> | null | undefined;
+const text = (value: unknown) => (typeof value === 'string' ? value : '');
+const list = (value: unknown): Raw[] => (Array.isArray(value) ? value : []);
+const strings = (value: unknown): string[] => (Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []);
+const ids = (value: unknown) => strings(value).filter(id => mediaIdPattern.test(id));
+const id = (value: unknown) => (typeof value === 'string' && mediaIdPattern.test(value) ? value : null);
+const count = (value: unknown) => (Number.isFinite(Number(value)) ? Number(value) : 0);
+
+export async function getContractor(slug: string): Promise<ContractorProfile | null> {
+  const raw = await fetchContractorRaw(slug);
+  if (!raw) return null;
+  const stats = (raw.stats ?? {}) as Record<string, unknown>;
+  return {
+    slug: text(raw.slug) || slug,
+    businessName: text(raw.businessName) || 'Contractor',
+    mainServices: strings(raw.mainServices),
+    about: text(raw.about),
+    phone: text(raw.phone),
+    address: text(raw.address),
+    website: text(raw.website),
+    socialLinks: list(raw.socialLinks).map(item => ({ label: text(item?.label), url: text(item?.url) })).filter(item => item.url),
+    hasLogo: typeof raw.logo === 'string' && raw.logo.length > 0,
+    coverImages: ids(raw.coverImages),
+    projects: list(raw.projects).map(item => ({
+      id: text(item?.id), name: text(item?.name), cover: id(item?.cover), images: ids(item?.images), videos: ids(item?.videos),
+    })),
+    videos: list(raw.videos).map(item => ({
+      id: text(item?.id), title: text(item?.title), url: text(item?.url), file: id(item?.file), thumbnail: id(item?.thumbnail),
+    })),
+    services: strings(raw.services),
+    areas: strings(raw.areas),
+    credentials: list(raw.credentials).map(item => ({ name: text(item?.name), badge: id(item?.badge) })),
+    ideabooks: list(raw.ideabooks).map(item => ({
+      id: text(item?.id), name: text(item?.name), cover: id(item?.cover), images: ids(item?.images), imageCount: count(item?.imageCount),
+    })),
+    stats: {
+      totalProjects: count(stats.totalProjects), totalVideos: count(stats.totalVideos),
+      totalIdeabooks: count(stats.totalIdeabooks), totalFollowers: count(stats.totalFollowers),
+    },
+  };
+}
+
+export const mediaUrl = (slug: string, id: string) => `/${slug}/media/${id}`;
