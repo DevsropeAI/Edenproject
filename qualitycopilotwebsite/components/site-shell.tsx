@@ -1,0 +1,62 @@
+'use client';
+
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import type { Project } from '@/lib/project-types';
+import { ProjectsMenu } from './projects-menu';
+
+const SiteContext = createContext({ saved: [] as string[], toggleSaved: (_id: string) => {}, notify: (_message: string) => {} });
+export const useSite = () => useContext(SiteContext);
+const navigation = [['/categories', 'Explore'], ['/projects', 'Projects'], ['/professionals', 'Professionals'], ['/training', 'Training'], ['/franchise', 'Franchise']];
+
+function Brand() {
+  return <Link className="brand" href="/"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 15 16 3l13 12M7 13v15h7v-8h5v8h6V13" /></svg><span>HomeDesignHub</span></Link>;
+}
+
+export function SiteShell({ children, projects }: { children: React.ReactNode; projects: Project[] }) {
+  const pathname = usePathname();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [saved, setSaved] = useState<string[]>([]);
+  const [toast, setToast] = useState('');
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => { setMenuOpen(false); }, [pathname]);
+  useEffect(() => {
+    try {
+      const stored: unknown = JSON.parse(localStorage.getItem('hdh-favorites') || '[]');
+      if (Array.isArray(stored)) setSaved(stored.filter((id): id is string => typeof id === 'string'));
+    } catch { /* Favorites remain available in memory when storage is unavailable. */ }
+    return () => { if (timer.current) clearTimeout(timer.current); };
+  }, []);
+  const notify = useCallback((message: string) => {
+    setToast(message);
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => setToast(''), 2500);
+  }, []);
+  function toggleSaved(id: string) {
+    const next = saved.includes(id) ? saved.filter(value => value !== id) : [...saved, id];
+    setSaved(next);
+    try { localStorage.setItem('hdh-favorites', JSON.stringify(next)); } catch { /* Optional browser storage. */ }
+    notify(next.includes(id) ? 'Saved to your ideas' : 'Removed from saved ideas');
+  }
+  return <SiteContext.Provider value={{ saved, toggleSaved, notify }}>
+    <div className="shell">
+      <header className={`topbar${menuOpen ? ' open' : ''}`}>
+        <Brand />
+        <button className="mobile-toggle icon-button" aria-label="Toggle menu" aria-expanded={menuOpen} aria-controls="main-navigation" onClick={() => setMenuOpen(!menuOpen)}>☰</button>
+        <nav id="main-navigation" aria-label="Main navigation">{navigation.map(([href, label]) => {
+          const active = pathname === href || pathname.startsWith(href + '/');
+          if (href === '/projects') return <ProjectsMenu key={href} projects={projects} active={active} onNavigate={() => setMenuOpen(false)} />;
+          return <Link key={href} href={href} className={active ? 'active' : undefined} aria-current={active ? 'page' : undefined} onClick={() => setMenuOpen(false)}>{label}</Link>;
+        })}</nav>
+        <div className="nav-actions">
+          <Link className="icon-button" href="/projects" aria-label="Search projects"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 5 5" /></svg></Link>
+          <Link className="btn outline" href="/signin">Sign in</Link><Link className="btn dark" href="/join">Join free</Link>
+        </div>
+      </header>
+      <main id="app" key={pathname} onClick={() => setMenuOpen(false)}>{children}</main>
+      <footer><div className="footer-top"><div><Brand /><p>Beautiful spaces. Practical skills. New opportunities.</p></div><div><h4>Discover</h4><Link href="/categories">All categories</Link><Link href="/projects">Projects</Link><Link href="/before-after">Before &amp; after</Link></div><div><h4>Build your future</h4><Link href="/training">Training</Link><Link href="/franchise">Franchise program</Link><Link href="/professionals">Professionals</Link></div></div><div className="footer-bottom">© {new Date().getFullYear()} HomeDesignHub <span>Design · Build · Learn · Grow</span></div></footer>
+    </div>
+    <div id="toast" className={toast ? 'show' : ''} role="status" aria-live="polite">{toast}</div>
+  </SiteContext.Provider>;
+}
