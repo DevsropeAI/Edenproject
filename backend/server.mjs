@@ -1,4 +1,5 @@
 import {createContractorOnboarding} from './contractor-onboarding.mjs';
+import {createAdminOperations} from './admin-operations.mjs';
 import {ensureContractorPublicProfile} from './contractor-public-profile-identity.mjs';
 import {createContractorPortfolio} from './contractor-portfolio.mjs';
 import {createPublicContractors} from './public-contractor-profile.mjs';
@@ -117,6 +118,7 @@ export function createApi({
   pricing_mode = resolvePricingMode(),
 } = {}) {
   const run = async (sql, ...args) => (await db.execute(sql, args))[0];
+  const operations=createAdminOperations(db);
   const first = async (sql, ...args) => (await run(sql, ...args))[0];
   const addressStore = structuredAddresses ? createAddressStore(run, first) : null;
   const pricing = servicesPricing ? createPricing(db) : null;
@@ -350,6 +352,9 @@ export function createApi({
       if(questionAdmin&&method==='GET')return {...await questionSchema(run,questionAdmin[1]),defaults:defaultQuestions};
       if(questionAdmin&&method==='POST')return saveQuestions(run,questionAdmin[1],await readJson(req,100000));
       if(method==='POST'&&path==='/api/admin/service-images')return saveServiceImage((await readJson(req,3_000_000)).image);
+      if(method==='GET'&&path==='/api/admin/operations')return operations.list();
+      const operation=/^\/api\/admin\/operations\/([1-9]\d*)$/.exec(path);
+      if(operation&&method==='POST')return operations.mutate(Number(operation[1]),await readJson(req));
       if(method==='GET'&&path==='/api/admin/map') return {...await mapData(run,{role:'admin'}),browserMapConfig:browserMapConfig()};
       const activity=/^\/api\/admin\/contractors\/([a-f0-9]{64})\/activity$/.exec(path);
       if(method==='GET'&&activity)return contractorActivity(run,activity[1]);

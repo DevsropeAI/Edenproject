@@ -1,0 +1,77 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {createAdminOperations,validateTask} from './admin-operations.mjs';
+
+const contractor='a'.repeat(64);
+const schedule={title:'Install cabinets',instructions:'Use the approved plan.',startsAt:'2026-12-20T14:00:00.000Z',endsAt:'2026-12-20T18:00:00.000Z',timeZone:'America/Toronto',status:'scheduled'};
+function fixture(overrides={}){
+  let row={id:12,version:3,status:'searching',contractor_id:null,assigned_contractor_id:contractor,details:{serviceTitle:'Kitchen',property:{address:'Example address'},customerQuotation:{status:'approved'},notes:'Customer notes'},...overrides};
+  let commits=0,rollbacks=0,releases=0;
+  const c={beginTransaction:async()=>{},commit:async()=>{commits++},rollback:async()=>{rollbacks++},release:()=>{releases++},execute:async(sql,args)=>{
+    if(sql.startsWith('SELECT * FROM bookings'))return [[row]];
+    if(sql.startsWith('SELECT id FROM users'))return [[{id:contractor}]];
+    if(sql.startsWith('UPDATE bookings')){row={...row,details:JSON.parse(args[0]),version:row.version+1};return [{affectedRows:1}];}
+    throw Error(sql);
+  }};
+  return {api:createAdminOperations({getConnection:async()=>c}),get row(){return row},get commits(){return commits},get rollbacks(){return rollbacks},get releases(){return releases}};
+}
+
+test('assigned lead converts once, preserves booking and quotation; tasks can be scheduled and edited',async()=>{
+  const f=fixture();
+  const result=await f.api.mutate(12,{action:'convert',version:3,projectName:'Kitchen remodel'});
+  assert.equal(result.stage,'project');assert.equal(f.row.status,'searching');assert.equal(f.row.assigned_contractor_id,contractor);
+  assert.equal(f.row.details.notes,'Customer notes');assert.equal(f.row.details.customerQuotation.status,'approved');
+  await assert.rejects(f.api.mutate(12,{action:'convert',version:4,projectName:'Duplicate'}),{status:409});
+  await f.api.mutate(12,{action:'saveTask',version:4,...schedule});
+  const task=f.row.details.adminWorkflow.tasks[0];assert.equal(task.contractorId,contractor);assert.equal(task.timeZone,'America/Toronto');
+  await f.api.mutate(12,{action:'saveTask',version:5,...schedule,taskId:task.id,status:'completed'});
+  assert.equal(f.row.details.adminWorkflow.tasks.length,1);assert.equal(f.row.details.adminWorkflow.tasks[0].status,'completed');
+  assert.equal(f.commits,3);assert.equal(f.rollbacks,1);assert.equal(f.releases,4);
+});
+
+for(const [name,override] of [['unassigned',{assigned_contractor_id:null}],['cancelled',{status:'cancelled'}],['completed',{status:'completed'}],['unapproved quotation',{details:{customerQuotation:{status:'pending'}}}],['deleted request',{details:{customerDeleted:true}}]]){
+  test('conversion rejects '+name,async()=>{
+    const f=fixture(override);await assert.rejects(f.api.mutate(12,{action:'convert',version:3,projectName:'Project'}),{status:409});
+    assert.equal(f.commits,0);assert.equal(f.rollbacks,1);assert.equal(f.releases,1);
+  });
+}
+test('stale versions and lead task scheduling are rejected',async()=>{
+  const f=fixture();
+  await assert.rejects(f.api.mutate(12,{action:'convert',version:2,projectName:'Project'}),{status:409});
+  await assert.rejects(f.api.mutate(12,{action:'saveTask',version:3,...schedule}),{status:409});
+  assert.equal(f.commits,0);
+});
+test('invalid times, zones and statuses cannot be saved',()=>{
+  for(const patch of [{endsAt:schedule.startsAt},{startsAt:'not a date'},{timeZone:'Invalid/Zone'},{timeZone:null},{status:'won'},{title:' '}]){
+    assert.throws(()=>validateTask({...schedule,...patch},contractor),{status:400});
+  }
+});
+test('task id from another project cannot be edited',async()=>{
+  const f=fixture({details:{adminWorkflow:{stage:'project',tasks:[]}}});
+  await assert.rejects(f.api.mutate(12,{action:'saveTask',version:3,taskId:'another-task',...schedule}),{status:404});
+});
+test('admin list retains lead/project identity and omits customer-deleted records',async()=>{
+  const api=createAdminOperations({execute:async()=>[[
+    {id:1,status:'searching',details:JSON.stringify({service:'Painting'}),assigned_contractor_id:contractor,subcontractor_name:'Alex'},
+    {id:2,status:'accepted',details:{adminWorkflow:{stage:'project',projectName:'Renovation',tasks:[]}}},
+    {id:3,details:{customerDeleted:true}},
+  ]]});
+  const {records}=await api.list();assert.equal(records.length,2);assert.equal(records[0].stage,'lead');assert.equal(records[0].contractorId,contractor);assert.equal(records[1].stage,'project');assert.equal(records[1].title,'Renovation');
+});
+
+test('operations API requires the admin key for both reads and writes',async t=>{
+  const {createApi}=await import('./server.mjs');
+  const {once}=await import('node:events');
+  let reads=0;
+  const server=createApi({adminKey:'test-operations-admin',db:{execute:async()=>{reads++;return [[]]}},pricing_mode:'calculated_quote'});
+  server.listen(0,'127.0.0.1');await once(server,'listening');
+  t.after(()=>new Promise(resolve=>server.close(resolve)));
+  const base=`http://127.0.0.1:${server.address().port}/api/admin/operations`;
+  for(const method of ['GET','POST']){
+    const response=await fetch(base+(method==='POST'?'/12':''),{method,headers:{Authorization:'Bearer non-admin'}});
+    assert.equal(response.status,401);
+  }
+  assert.equal(reads,0);
+  const response=await fetch(base,{headers:{Authorization:'Bearer test-operations-admin'}});
+  assert.equal(response.status,200);assert.deepEqual(await response.json(),{records:[]});
+});

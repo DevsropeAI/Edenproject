@@ -50,7 +50,7 @@ const currentPropertyJoin = `LEFT JOIN properties p ON p.owner = b.customer_id
   AND p.id = JSON_UNQUOTE(JSON_EXTRACT(b.details, '$.property.id'))`;
 
 const booking = (row, audience) => {
-  const { location, releasedBy, assignmentHistory, assignmentEmail, adminUpdate,adminUpdateHistory,adminUpdateReads,adminOneTimeReview, customerQuotation, quotationHistory, decisionEmails, ...details } = parse(row.details);
+  const { location, releasedBy, assignmentHistory, assignmentEmail, adminUpdate,adminUpdateHistory,adminUpdateReads,adminOneTimeReview, adminWorkflow, customerQuotation, quotationHistory, decisionEmails, ...details } = parse(row.details);
   if (audience?.role !== 'contractor' && customerQuotation) details.customerQuotation=customerQuotation;
   const adminUpdateNotice=audience?.role==='contractor'&&adminUpdate?.id&&!['completed','cancelled'].includes(row.status)&&adminUpdate.status!=='withdrawn'
     ? {id:adminUpdate.id,number:adminUpdate.number,createdAt:adminUpdate.createdAt,unread:adminUpdateReads?.[audience.id]!==adminUpdate.id}:null;

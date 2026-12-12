@@ -35,7 +35,7 @@ function Record({ section, search, record,services,serviceCategories }) {
     <article className={`record${requestSection?' record--order':''}${section==='Services'?' record--service':''}`} id={'record-'+record.id}>
       <div><h3>{record.title}</h3>{section==='Services'&&<a className="service-questions-link" href={"/services/"+record.id+"/questions"}>Manage booking questions</a>}{section!=='Services'&&<p>{record.detail}</p>}{requestSection&&<p>{'Service request'}{record.request?.adminUpdate?.status==='pending'?' · Contractor review pending':''}</p>}</div>
       {requestSection&&record.request&&<details open={section==='OneTimeJobs'||undefined}><summary>Request details</summary><ProjectAnswers data={record.request}/><BookingEditor key={`${record.id}-${record.version}`} record={record} services={services} reviewQueue={section==='OneTimeJobs'}/></details>}
-      {section==='Orders'&&<AssignmentEmailStatus record={record}/>}
+      {section==='Orders'&&<><AssignmentEmailStatus record={record}/><a className="button-secondary" href={'/operations?view=leads&id='+record.id}>Manage lead / project & tasks</a></>}
       {section === 'Verification' && <DocumentPreview record={record} />}
       {section==='Contractors'&&<><a className="button-secondary" style={{textDecoration:'none'}} href={'/contractors/'+record.id}>Business profile & agreements</a><ContractorActivity record={record}/></>}
       {section==='Contractors'&&<form action={setWalkingAccess.bind(null,record.id)} className="walking-access">
@@ -93,6 +93,10 @@ export function Dashboard({ data, section, search, result, mapData, mapError, ma
             </a>
           ))}
           <a href="/contractor-subservices">Contractor sub-services</a>
+          <a href="/operations?view=leads">Leads</a>
+          <a href="/operations?view=projects">Projects</a>
+          <a href="/operations?view=tasks">Tasks</a>
+          <a href="/operations?view=schedule">Schedule</a>
           <a href="/website-projects">Website projects</a>
           <a href="/content/ideas">Home photo posts</a>
           <a href="/content/blogs">Home blogs</a>
