@@ -354,6 +354,12 @@ export function createApi({
       if(questionAdmin&&method==='POST')return saveQuestions(run,questionAdmin[1],await readJson(req,100000));
       if(method==='POST'&&path==='/api/admin/service-images')return saveServiceImage((await readJson(req,3_000_000)).image);
       if(method==='GET'&&path==='/api/admin/operations')return operations.list();
+      const visibility=/^\/api\/admin\/contractors\/([a-f0-9]{64})\/workspace$/.exec(path);
+      if(visibility&&method==='GET'){
+        const target=await first('SELECT id,name,email FROM users WHERE id=? AND contractor=1 AND blocked=0',visibility[1]);
+        if(!target)fail(404,'Subcontractor unavailable.');
+        return contractorWorkspace(db,{...target,role:'contractor'});
+      }
       const operation=/^\/api\/admin\/operations\/([1-9]\d*)$/.exec(path);
       if(operation&&method==='POST')return operations.mutate(Number(operation[1]),await readJson(req));
       if(method==='GET'&&path==='/api/admin/map') return {...await mapData(run,{role:'admin'}),browserMapConfig:browserMapConfig()};

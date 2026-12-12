@@ -7,15 +7,22 @@ import 'package:intl/intl.dart';
 
 import '../../../../core/network/api_client.dart';
 import '../../../auth/providers/auth_provider.dart';
+import '../../../auth/domain/auth_state.dart';
 
 final contractorWorkspaceProvider =
     FutureProvider.autoDispose<List<Map<String, dynamic>>>((ref) async {
-      ref.watch(activeAccountIdProvider);
+      final accountId = ref.watch(activeAccountIdProvider);
       final timer = Timer(const Duration(seconds: 15), ref.invalidateSelf);
       ref.onDispose(timer.cancel);
       final response = await ref
           .watch(apiClientProvider)
           .get('/contractor-workspace');
+      if (response.data['account'] is Map &&
+          response.data['account']['id'] != accountId) {
+        throw StateError(
+          'The server account does not match your login. Sign out and sign in again.',
+        );
+      }
       return (response.data['records'] as List)
           .map((r) => Map<String, dynamic>.from(r as Map))
           .toList();
@@ -35,12 +42,29 @@ String _time(dynamic value) {
       : DateFormat('EEE, MMM d · h:mm a').format(parsed.toLocal());
 }
 
-class ContractorWorkList extends ConsumerWidget {
+class ContractorWorkList extends ConsumerStatefulWidget {
   const ContractorWorkList({super.key, required this.section});
   final String section;
+  @override
+  ConsumerState<ContractorWorkList> createState() => _ContractorWorkListState();
+}
+
+class _ContractorWorkListState extends ConsumerState<ContractorWorkList> {
+  String _scope = 'active';
+  String _search = '';
+  String _taskFilter = 'all';
+  String get section => widget.section;
+  @override
+  void didUpdateWidget(covariant ContractorWorkList oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.section != widget.section) {
+      _scope = 'active';
+      _search = '';
+    }
+  }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => ref
+  Widget build(BuildContext context) => ref
       .watch(contractorWorkspaceProvider)
       .when(
         loading: () => const Center(child: CircularProgressIndicator()),
@@ -75,7 +99,9 @@ class ContractorWorkList extends ConsumerWidget {
                     if (section == 'Estimates'
                         ? record['quotation'] != null
                         : record['stage'] ==
-                              (section == 'Projects' ? 'project' : 'lead'))
+                              (section == 'Projects' || _scope == 'converted'
+                                  ? 'project'
+                                  : 'lead'))
                       {'record': record},
                 ];
           if (taskView) {
@@ -85,6 +111,20 @@ class ContractorWorkList extends ConsumerWidget {
                       .compareTo(_label(_map(b['task'])['startsAt'])),
             );
           }
+          entries.removeWhere((entry) {
+            final r = _map(entry['record']);
+            final t = _map(entry['task']);
+            return (taskView &&
+                    _taskFilter != 'all' &&
+                    t['status'] != _taskFilter) ||
+                ![
+                  r['title'],
+                  r['customerName'],
+                  r['id'],
+                  t['title'],
+                  _map(_map(r['request'])['property'])['address'],
+                ].join(' ').toLowerCase().contains(_search.toLowerCase());
+          });
           return RefreshIndicator(
             onRefresh: () async {
               ref.invalidate(contractorWorkspaceProvider);
@@ -99,11 +139,101 @@ class ContractorWorkList extends ConsumerWidget {
               separatorBuilder: (_, _) => const SizedBox(height: 12),
               itemBuilder: (context, index) {
                 if (index == 0) {
+                  final email = ref
+                      .watch(authProvider)
+                      .maybeWhen(
+                        authenticated: (user) => user.email,
+                        orElse: () => '',
+                      );
+                  final converted = records
+                      .where((r) => r['stage'] == 'project')
+                      .length;
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      if (email.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 12),
+                          child: Text(
+                            'Signed in as $email',
+                            style: const TextStyle(
+                              fontSize: 11,
+                              color: Color(0xFF7B8277),
+                            ),
+                          ),
+                        ),
+                      if (section == 'Leads') ...[
+                        Row(
+                          children: [
+                            Expanded(
+                              child: ChoiceChip(
+                                label: Text(
+                                  'Active leads (${records.where((r) => r['stage'] == 'lead').length})',
+                                ),
+                                selected: _scope == 'active',
+                                onSelected: (_) =>
+                                    setState(() => _scope = 'active'),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: ChoiceChip(
+                                label: Text('Converted ($converted)'),
+                                selected: _scope == 'converted',
+                                onSelected: (_) =>
+                                    setState(() => _scope = 'converted'),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 14),
+                      ],
+                      TextField(
+                        key: ValueKey(section),
+                        decoration: InputDecoration(
+                          hintText: 'Search ${section.toLowerCase()}…',
+                          prefixIcon: const Icon(Icons.search, size: 19),
+                          isDense: true,
+                          filled: true,
+                          fillColor: const Color(0xFFF7F8F5),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(8),
+                            borderSide: const BorderSide(
+                              color: Color(0xFFE3E6DF),
+                            ),
+                          ),
+                        ),
+                        onChanged: (value) => setState(() => _search = value),
+                      ),
+                      const SizedBox(height: 16),
+                      if (taskView) ...[
+                        SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: Row(
+                            children: [
+                              for (final status in [
+                                'all',
+                                'scheduled',
+                                'in_progress',
+                                'completed',
+                                'cancelled',
+                              ])
+                                Padding(
+                                  padding: const EdgeInsets.only(right: 8),
+                                  child: ChoiceChip(
+                                    label: Text(_status(status)),
+                                    selected: _taskFilter == status,
+                                    onSelected: (_) =>
+                                        setState(() => _taskFilter = status),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                      ],
                       Text(
-                        '${entries.length} ${section.toLowerCase()}',
+                        '${entries.length} ${section == 'Leads' && _scope == 'converted' ? 'converted projects' : section.toLowerCase()}',
                         style: const TextStyle(
                           fontSize: 13,
                           color: Color(0xFF7B8277),
@@ -113,6 +243,8 @@ class ContractorWorkList extends ConsumerWidget {
                       Text(
                         taskView
                             ? 'Assigned by your admin. Times below are shown in your device’s local time.'
+                            : section == 'Leads'
+                            ? 'Converted leads move to Projects. Use Converted above to find them here too.'
                             : 'Assigned by your admin. Pull down to refresh.',
                         style: const TextStyle(
                           fontSize: 12,
@@ -124,7 +256,9 @@ class ContractorWorkList extends ConsumerWidget {
                           padding: const EdgeInsets.symmetric(vertical: 48),
                           child: Center(
                             child: Text(
-                              'No ${section.toLowerCase()} assigned yet.',
+                              section == 'Leads' && converted > 0
+                                  ? 'No active leads. $converted converted project${converted == 1 ? '' : 's'} available in Converted or Projects.'
+                                  : 'No ${section.toLowerCase()} assigned yet.',
                               textAlign: TextAlign.center,
                             ),
                           ),

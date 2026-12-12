@@ -5,7 +5,7 @@ export async function contractorWorkspace(db,user){
   const [rows]=await db.execute(`SELECT b.*,c.name AS customer_name FROM bookings b
     LEFT JOIN users c ON c.id=b.customer_id
     WHERE COALESCE(b.contractor_id,b.assigned_contractor_id)=? ORDER BY b.id DESC`,[user.id]);
-  return {records:rows.filter(row=>(row.contractor_id||row.assigned_contractor_id)===user.id&&!parse(row.details).customerDeleted).map(row=>{
+  return {account:{id:user.id,email:user.email??'',name:user.name??''},records:rows.filter(row=>(row.contractor_id||row.assigned_contractor_id)===user.id&&!parse(row.details).customerDeleted).map(row=>{
     const d=parse(row.details),w=d.adminWorkflow??{},q=d.customerQuotation;
     return {id:String(row.id),title:w.projectName||d.serviceTitle||d.service||'Service request',
       stage:w.stage==='project'?'project':'lead',bookingStatus:row.status,

@@ -86,3 +86,11 @@ for(const status of ['searching','completed','cancelled'])for(const quotation of
     assert.equal(f.row.details.adminWorkflow.tasks.length,1);
   });
 }
+
+test('one project retains multiple independent tasks when creating and editing sequentially',async()=>{
+  const f=fixture();await f.api.mutate(12,{action:'convert',version:3,projectName:'Multiple tasks'});
+  for(let i=0;i<3;i++)await f.api.mutate(12,{action:'saveTask',version:4+i,...schedule,title:'Task '+(i+1)});
+  const tasks=f.row.details.adminWorkflow.tasks;assert.equal(tasks.length,3);assert.equal(new Set(tasks.map(t=>t.id)).size,3);
+  await f.api.mutate(12,{action:'saveTask',version:7,...schedule,taskId:tasks[1].id,title:'Updated task 2'});
+  assert.deepEqual(f.row.details.adminWorkflow.tasks.map(t=>t.title),['Task 1','Updated task 2','Task 3']);
+});

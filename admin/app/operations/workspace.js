@@ -1,7 +1,7 @@
 'use client';
 import {useEffect,useRef,useState} from 'react';
 import {useRouter} from 'next/navigation';
-import {saveOperation} from '../operations-actions';
+import {saveOperation,checkContractorVisibility} from '../operations-actions';
 import AdminSidebar,{AdminPageHeader} from '../admin-sidebar';
 import styles from './workspace.module.css';
 
@@ -75,12 +75,16 @@ function RecordDetail({record,contractors,view}){
     return()=>{document.body.style.overflow=overflow;document.removeEventListener('keydown',keyboard);if(previous?.isConnected)previous.focus();};
   },[router,view]);
   const [busy,setBusy]=useState(false),[feedback,setFeedback]=useState(null),[editing,setEditing]=useState(null);
+  const [taskView,setTaskView]=useState('list'),[draftRevision,setDraftRevision]=useState(0);
+  const version=useRef(record.version),taskForm=useRef(null);
+  useEffect(()=>{version.current=Math.max(version.current,record.version);},[record.version]);
+  function newTask(){setEditing(null);setDraftRevision(v=>v+1);requestAnimationFrame(()=>taskForm.current?.scrollIntoView({behavior:'smooth',block:'start'}));}
   const [zone,setZone]=useState('UTC');
   useEffect(()=>setZone(Intl.DateTimeFormat().resolvedOptions().timeZone),[]);
 
   async function save(body){
     setBusy(true);setFeedback(null);
-    try{const result=await saveOperation(record.id,{version:record.version,...body});setFeedback(result);if(result.ok){setEditing(null);router.refresh();}}
+    try{const result=await saveOperation(record.id,{version:version.current,...body});setFeedback(result);if(result.ok){if(Number.isInteger(result.version))version.current=result.version;setEditing(null);setDraftRevision(v=>v+1);router.refresh();}}
     catch{setFeedback({ok:false,message:'Could not save. Check your connection and retry.'});}
     finally{setBusy(false);}
   }
@@ -91,14 +95,15 @@ function RecordDetail({record,contractors,view}){
   }
   return <section ref={panel} tabIndex={-1} role="dialog" aria-modal="true" className={styles.detail} aria-label="Selected record">
     <div className={styles.heading}><div><span className={styles.eyebrow}>{record.stage==='project'?'PROJECT':'LEAD'} #{record.id}</span><h2>{record.title}</h2></div><a href={'/operations?view='+view}>Close</a></div>
-    <dl className={styles.facts}><div><dt>Customer</dt><dd>{record.customerName}</dd></div><div><dt>Subcontractor</dt><dd>{record.contractorName||'Not assigned'}</dd></div><div><dt>Address</dt><dd>{record.address||'Not provided'}</dd></div><div><dt>Quotation</dt><dd>{record.quotationStatus||'Not issued'}</dd></div></dl>
+    <dl className={styles.facts}><div><dt>Customer</dt><dd>{record.customerName}</dd></div><div><dt>Subcontractor</dt><dd>{record.contractorName||'Not assigned'}{record.contractorEmail&&<small style={{display:'block',fontWeight:400}}>{record.contractorEmail}</small>}</dd></div><div><dt>Address</dt><dd>{record.address||'Not provided'}</dd></div><div><dt>Quotation</dt><dd>{record.quotationStatus||'Not issued'}</dd></div></dl>
     <a className={styles.link} href={'/?'+new URLSearchParams({section:record.contractorId?'Orders':'ServiceRequests',search:'#'+record.id})}>View full customer request, photos & quotation →</a>
     {feedback&&<p className={feedback.ok?styles.success:styles.error} role={feedback.ok?'status':'alert'}>{feedback.message}</p>}
+    {record.contractorId&&<button type="button" className="button-secondary" disabled={busy} onClick={async()=>{setBusy(true);try{setFeedback(await checkContractorVisibility(record.contractorId,record.id));}catch{setFeedback({ok:false,message:'Could not verify. Please retry.'});}finally{setBusy(false);}}}>Verify subcontractor visibility</button>}
     <p>Admin controls project conversion and scheduling independently of the booking and quotation status.</p>
     <fieldset disabled={busy} className={styles.fieldset}>
       {!record.contractorId?<form className={styles.form} onSubmit={e=>{e.preventDefault();const form=new FormData(e.currentTarget);save({action:'assign',contractorId:form.get('contractorId'),note:form.get('note')});}}>
         <h3>Assign lead to a subcontractor</h3><p>Assignment keeps this as a lead. Convert it separately when you are ready.</p>
-        <label>Subcontractor<select name="contractorId" required defaultValue=""><option value="" disabled>Choose a subcontractor</option>{contractors.filter(c=>c.status==='Active').map(c=><option key={c.id} value={c.id}>{c.title}</option>)}</select></label>
+        <label>Subcontractor<select name="contractorId" required defaultValue=""><option value="" disabled>Choose a subcontractor</option>{contractors.filter(c=>c.status==='Active').map(c=><option key={c.id} value={c.id}>{c.title} — {c.detail}</option>)}</select></label>
         <label>Assignment note<textarea name="note" maxLength={2000} rows={3}/></label>
         <button type="submit" className="button-primary">{busy?'Assigning…':'Assign lead'}</button>
       </form>:record.stage==='lead'?<form className={styles.form} onSubmit={e=>{e.preventDefault();save({action:'convert',projectName:new FormData(e.currentTarget).get('projectName')});}}>
@@ -106,11 +111,11 @@ function RecordDetail({record,contractors,view}){
         <label>Project name<input name="projectName" required maxLength={150} defaultValue={record.title}/></label>
         <button type="submit" className="button-primary">{busy?'Converting…':'Convert to project'}</button>
       </form>:<>
-        <div className={styles.heading}><h3>Project tasks</h3><span>{record.tasks.length} total</span></div>
+        <div className={styles.heading}><h3>Project tasks <small>({record.tasks.length})</small></h3><button type="button" className="button-primary" onClick={newTask}>+ New task</button></div><div className={styles.taskTabs}><button type="button" aria-pressed={taskView==='list'} onClick={()=>setTaskView('list')}>List</button><button type="button" aria-pressed={taskView==='board'} onClick={()=>setTaskView('board')}>Board</button><span>Multiple tasks per project</span></div>
         {record.tasks.length===0&&<p>No tasks scheduled yet.</p>}
-        {record.tasks.map(task=><article key={task.id} className={styles.taskCard}><div><strong>{task.title}</strong><p>{statusLabels[task.status]} · {date(task.startsAt,task.timeZone)} – {date(task.endsAt,task.timeZone)} ({task.timeZone})</p><p className={styles.instructions}>{task.instructions}</p></div><button type="button" onClick={()=>setEditing(task)}>Edit task</button></article>)}
-        <form key={(editing?.id??'new')+':'+record.version} className={styles.form} onSubmit={submitTask}>
-          <h3>{editing?'Edit task':'Schedule a task'}</h3><p>Assigned to <strong>{record.contractorName}</strong>. Enter times in <strong>{zone}</strong>; schedules retain the time zone.</p>
+        {taskView==='board'?<div className={styles.taskBoard}>{Object.entries(statusLabels).map(([status,label])=><section className={styles.boardColumn} key={status}><h4>{label} <span>{record.tasks.filter(t=>t.status===status).length}</span></h4>{record.tasks.filter(t=>t.status===status).map(task=><button className={styles.boardTask} type="button" key={task.id} onClick={()=>{setEditing(task);requestAnimationFrame(()=>taskForm.current?.scrollIntoView({behavior:'smooth'}));}}><strong>{task.title}</strong><small>{date(task.startsAt,task.timeZone)}</small><span>{record.contractorName}</span></button>)}</section>)}</div>:record.tasks.map(task=><article key={task.id} className={styles.taskCard}><div><strong>{task.title}</strong><p>{statusLabels[task.status]} · {date(task.startsAt,task.timeZone)} – {date(task.endsAt,task.timeZone)} ({task.timeZone})</p><p className={styles.instructions}>{task.instructions}</p></div><button type="button" onClick={()=>setEditing(task)}>Edit task</button></article>)}
+        <form ref={taskForm} key={(editing?.id??'new')+':'+record.version+':'+draftRevision} className={styles.form} onSubmit={submitTask}>
+          <h3>{editing?'Edit task':'New task'}</h3><p>Each new task is added to this project. Assigned to <strong>{record.contractorName}</strong>. Enter times in <strong>{zone}</strong>; schedules retain the time zone.</p>
           <label>Task title<input name="title" required maxLength={150} defaultValue={editing?.title??''}/></label>
           <label>Instructions<textarea name="instructions" maxLength={4000} rows={4} defaultValue={editing?.instructions??''}/></label>
           <div className={styles.dates}><label>Starts<input name="startsAt" type="datetime-local" required defaultValue={localInput(editing?.startsAt)}/></label><label>Ends<input name="endsAt" type="datetime-local" required defaultValue={localInput(editing?.endsAt)}/></label></div>

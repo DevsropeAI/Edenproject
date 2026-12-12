@@ -28,7 +28,7 @@ export function createAdminOperations(db){
   return {
     async list(){
       const [rows]=await db.execute(`SELECT b.*,c.name AS customer_name,
-        s.name AS subcontractor_name FROM bookings b
+        s.name AS subcontractor_name,s.email AS subcontractor_email FROM bookings b
         LEFT JOIN users c ON c.id=b.customer_id
         LEFT JOIN users s ON s.id=COALESCE(b.contractor_id,b.assigned_contractor_id)
         ORDER BY b.id DESC`,[]);
@@ -39,7 +39,7 @@ export function createAdminOperations(db){
           title:workflow.projectName||d.serviceTitle||d.service||'Service request',
           customerName:row.customer_name||d.contactName||'Customer',
           address:d.property?.address??'',contractorId:row.contractor_id||row.assigned_contractor_id||null,
-          contractorName:row.subcontractor_name||null,dispatchStatus:row.dispatch_status,
+          contractorName:row.subcontractor_name||null,contractorEmail:row.subcontractor_email||null,dispatchStatus:row.dispatch_status,
           quotationStatus:d.customerQuotation?.status??null,
           convertedAt:workflow.convertedAt??null,tasks:workflow.tasks??[]};
       })};

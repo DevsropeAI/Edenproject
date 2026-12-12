@@ -20,3 +20,15 @@ node --test backend/admin-operations.test.mjs backend/booking-distribution.test.
 ```
 
 Run `npm run build` from `admin` to check the production build.
+
+## Finding assignments and creating multiple tasks
+
+The app's Leads screen has **Active leads** and **Converted** tabs. Converted leads also appear in Projects; conversion does not leave an active lead duplicate. The signed-in account email is shown above the list. Search works across titles, customer, address and request ID. Tasks and Schedule provide status filters.
+
+The admin assignment picker and selected-record panel show the subcontractor's email. **Verify subcontractor visibility** reads the same account-scoped workspace as the mobile app and reports whether that record appears under Active leads or Projects/Converted, with its task count. This is read-only and requires an admin session and admin backend authentication.
+
+Project tasks support multiple records. Use **+ New task** to start a blank task; saving resets the form and preserves the other tasks. **List / Board** changes the view, with board columns grouped by status. Click a task to edit its status. The server returns the updated booking version after each save so consecutive additions use the current version.
+
+Houzz Pro's public guides document a Task Center, per-project/lead task lists, multiple tasks, assignees, due dates and status filters. Our board is an additional view; it is not presented as an exact copy of an undocumented Houzz Kanban feature.
+
+References: https://pro.houzz.com/pro-help/r/how-to-create-and-manage-your-tasks and https://pro.houzz.com/pro-help/r/how-to-use-tasks-on-the-mobile-app
