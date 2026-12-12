@@ -8,7 +8,7 @@ export async function contractorWorkspace(db,user){
   return {account:{id:user.id,email:user.email??'',name:user.name??''},records:rows.filter(row=>(row.contractor_id||row.assigned_contractor_id)===user.id&&!parse(row.details).customerDeleted).map(row=>{
     const d=parse(row.details),w=d.adminWorkflow??{},q=d.customerQuotation;
     return {id:String(row.id),title:w.projectName||d.serviceTitle||d.service||'Service request',
-      stage:w.stage==='project'?'project':'lead',bookingStatus:row.status,
+      stage:w.stage==='project'?'project':'lead',workflowStatus:w.status||(w.stage==='project'?'Open':'New'),statusColor:w.statusColor??'#D6B34B',bookingStatus:row.status,
       customerName:row.customer_name||d.contactName||'Customer',
       convertedAt:w.convertedAt??null,assignmentNote:row.admin_note??'',
       request:{...publicProject(d),serviceTitle:d.serviceTitle??d.service,
@@ -19,6 +19,6 @@ export async function contractorWorkspace(db,user){
       quotation:q?{status:q.status,number:q.number,note:q.note??'',currency:q.currency??'CAD',
         totalCents:q.totalCents??q.budgetCents??null,lineItems:q.lineItems??[],createdAt:q.createdAt}:null,
       tasks:(w.tasks??[]).filter(task=>task.contractorId===user.id).map(task=>({id:task.id,title:task.title,
-        instructions:task.instructions,status:task.status,startsAt:task.startsAt,endsAt:task.endsAt,timeZone:task.timeZone}))};
+        instructions:task.instructions,phase:task.phase??'General',status:task.status,startsAt:task.startsAt,endsAt:task.endsAt,timeZone:task.timeZone}))};
   })};
 }

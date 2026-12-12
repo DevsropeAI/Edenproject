@@ -32,3 +32,25 @@ Project tasks support multiple records. Use **+ New task** to start a blank task
 Houzz Pro's public guides document a Task Center, per-project/lead task lists, multiple tasks, assignees, due dates and status filters. Our board is an additional view; it is not presented as an exact copy of an undocumented Houzz Kanban feature.
 
 References: https://pro.houzz.com/pro-help/r/how-to-create-and-manage-your-tasks and https://pro.houzz.com/pro-help/r/how-to-use-tasks-on-the-mobile-app
+
+## Project workspace layout
+
+Opening a lead or project from Operations now opens its full workspace. The contextual left sidebar provides Overview, Tasks, Task board and Schedule, plus a link back to the parent list and the original request/quotation.
+
+The task list, four-column status board and chronological schedule occupy the main content area. New task and Edit open a separate, keyboard-accessible right-hand editor. The editor closes after saving; the workspace remains visible with all tasks. Overview keeps assignment, conversion and access-verification controls separate from task management.
+
+This layout update requires rebuilding/redeploying the admin only. The existing backend and mobile data contracts remain unchanged.
+
+## Reference-led mobile workspace and statuses
+
+This update uses the user-provided Houzz Pro screenshots and transcript (YouTube reference `_8XiYtnfE-Q`). Direct video access was unavailable; the implementation is based on the supplied visual and written reference, not a paid Houzz account.
+
+- Contractor sign-in now opens Home: searchable workspace shortcuts, Projects, Leads, Estimates and upcoming tasks. Desktop widths use two columns; phone widths prioritize the workspace and assigned project cards.
+- Subcontractor project/lead details provide Overview, Tasks, Schedule and Estimates views. Creation controls are absent. Unsupported areas show an explicit no-shared-content state rather than a blank page.
+- Admin Overview can set lead/project workflow statuses, custom labels and colors. Conversion sets the project status to Open and preserves Won as the prior lead outcome. These are independent of legacy booking status and quotation approval.
+- The admin project index has List / Status board views. Status definitions used on a record persist with it; the board groups currently loaded records by their saved status.
+- Admin workspace Estimates uses the existing itemized quotation editor. Assigned and completed workflow records can receive estimates; sending/approving an estimate does not reopen the booking or alter recorded payment totals. Only customer approval applies proposed request changes.
+- Tasks have a schedule phase. Admin Schedule includes a phase-grouped timeline (up to 90 days from the earliest task) and an agenda. Timeline date columns are UTC; item editing and agenda show explicit local/saved time zones.
+- The app schedule has a seven-day date strip, Today and week navigation, status filtering and a chronological read-only task list. Times are shown in the device's local time zone.
+
+No database migration is required. Rebuild/redeploy backend, admin and Flutter together. AI estimation, QuickBooks integration, room scanning, selections, and other services shown in the reference video are not newly implemented by this update. Existing payment/invoicing functionality is not represented as a new copy of those external services.

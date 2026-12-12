@@ -337,8 +337,10 @@ class _ContractorWorkListState extends ConsumerState<ContractorWorkList> {
                               section == 'Estimates'
                                   ? 'Quotation ${_status(quotation['status'])}'
                                   : record['stage'] == 'project'
-                                  ? 'Project · ${_maps(record['tasks']).length} tasks'
-                                  : 'Assigned lead',
+                                  ? '${record['workflowStatus'] ?? 'Open'} · ${_maps(record['tasks']).length} tasks'
+                                  : _label(record['workflowStatus']).isEmpty
+                                  ? 'New'
+                                  : _label(record['workflowStatus']),
                             ),
                           ],
                         ],
@@ -353,12 +355,19 @@ class _ContractorWorkListState extends ConsumerState<ContractorWorkList> {
       );
 }
 
-class ContractorWorkDetail extends ConsumerWidget {
+class ContractorWorkDetail extends ConsumerStatefulWidget {
   const ContractorWorkDetail({super.key, required this.recordId});
   final String recordId;
-
   @override
-  Widget build(BuildContext context, WidgetRef ref) => Scaffold(
+  ConsumerState<ContractorWorkDetail> createState() =>
+      _ContractorWorkDetailState();
+}
+
+class _ContractorWorkDetailState extends ConsumerState<ContractorWorkDetail> {
+  String _view = 'Overview';
+  String get recordId => widget.recordId;
+  @override
+  Widget build(BuildContext context) => Scaffold(
     backgroundColor: Colors.white,
     appBar: AppBar(
       title: const Text('Work details'),
@@ -394,6 +403,13 @@ class ContractorWorkDetail extends ConsumerWidget {
             final request = _map(record['request']);
             final property = _map(request['property']);
             final quotation = _map(record['quotation']);
+            if (_view == 'Schedule')
+              return Column(
+                children: [
+                  _workNav(),
+                  Expanded(child: ContractorSchedule(recordId: recordId)),
+                ],
+              );
             return RefreshIndicator(
               onRefresh: () async {
                 ref.invalidate(contractorWorkspaceProvider);
@@ -417,120 +433,166 @@ class ContractorWorkDetail extends ConsumerWidget {
                     '${record['stage'] == 'project' ? 'Project' : 'Lead'} #$recordId · ${record['customerName']}',
                     style: const TextStyle(color: Color(0xFF7B8277)),
                   ),
+                  const SizedBox(height: 10),
+                  Text(
+                    'Status: ${record['workflowStatus'] ?? (record['stage'] == 'project' ? 'Open' : 'New')}',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: Color(0xFF7B8277),
+                    ),
+                  ),
+                  _workNav(),
                   const SizedBox(height: 20),
                   const Text(
                     'Assignments, project stages and schedules are managed by your admin.',
                     style: TextStyle(fontSize: 12, color: Color(0xFF7B8277)),
                   ),
-                  _section('Request details', [
-                    _field('Service', request['serviceTitle']),
-                    _field('Contact name', request['contactName']),
-                    _field('Contact phone', request['contactPhone']),
-                    _field(
-                      'Additional comments',
-                      request['additionalComments'],
-                    ),
-                    _field('Address', property['address']),
-                    _field('Property type', property['type']),
-                    _field('Purpose', request['purpose']),
-                    _field('Start timeframe', request['startTimeframe']),
-                    _field('Instructions', request['notes']),
-                    _field('Property instructions', property['notes']),
-                    _field('Assignment note', record['assignmentNote']),
-                    if (request['estimatedBudgetCents'] is num)
+                  if (_view == 'Overview')
+                    _section('Request details', [
+                      _field('Service', request['serviceTitle']),
+                      _field('Contact name', request['contactName']),
+                      _field('Contact phone', request['contactPhone']),
                       _field(
-                        'Customer budget',
-                        _money(
-                          request['estimatedBudgetCents'],
-                          request['currency'],
+                        'Additional comments',
+                        request['additionalComments'],
+                      ),
+                      _field('Address', property['address']),
+                      _field('Property type', property['type']),
+                      _field('Purpose', request['purpose']),
+                      _field('Start timeframe', request['startTimeframe']),
+                      _field('Instructions', request['notes']),
+                      _field('Property instructions', property['notes']),
+                      _field('Assignment note', record['assignmentNote']),
+                      if (request['estimatedBudgetCents'] is num)
+                        _field(
+                          'Customer budget',
+                          _money(
+                            request['estimatedBudgetCents'],
+                            request['currency'],
+                          ),
                         ),
-                      ),
-                    for (final answer in _maps(
-                      _map(request['questionnaire'])['answers'],
-                    ))
-                      _field(
-                        _label(answer['label']),
-                        answer['value'] is List
-                            ? (answer['value'] as List).join(', ')
-                            : answer['value'],
-                      ),
-                    _photo(request['referencePhoto']),
-                    _photo(property['photo']),
-                  ]),
-                  _section(
-                    'Quotation',
-                    quotation.isEmpty
-                        ? [const Text('No quotation has been issued yet.')]
-                        : [
-                            _StatusPill(_status(quotation['status'])),
-                            const SizedBox(height: 12),
-                            _field('Revision', quotation['number']),
-                            for (final line in _maps(quotation['lineItems']))
+                      for (final answer in _maps(
+                        _map(request['questionnaire'])['answers'],
+                      ))
+                        _field(
+                          _label(answer['label']),
+                          answer['value'] is List
+                              ? (answer['value'] as List).join(', ')
+                              : answer['value'],
+                        ),
+                      _photo(request['referencePhoto']),
+                      _photo(property['photo']),
+                    ]),
+                  if (_view == 'Estimates')
+                    _section(
+                      'Quotation',
+                      quotation.isEmpty
+                          ? [const Text('No quotation has been issued yet.')]
+                          : [
+                              _StatusPill(_status(quotation['status'])),
+                              const SizedBox(height: 12),
+                              _field('Revision', quotation['number']),
+                              for (final line in _maps(quotation['lineItems']))
+                                _field(
+                                  _label(line['description'] ?? line['name']),
+                                  _money(
+                                    line['priceCents'] ??
+                                        line['amountCents'] ??
+                                        line['totalCents'],
+                                    quotation['currency'],
+                                  ),
+                                ),
                               _field(
-                                _label(line['description'] ?? line['name']),
+                                'Total',
                                 _money(
-                                  line['priceCents'] ??
-                                      line['amountCents'] ??
-                                      line['totalCents'],
+                                  quotation['totalCents'],
                                   quotation['currency'],
                                 ),
                               ),
-                            _field(
-                              'Total',
-                              _money(
-                                quotation['totalCents'],
-                                quotation['currency'],
-                              ),
-                            ),
-                            _field('Quotation note', quotation['note']),
-                          ],
-                  ),
-                  _section('Tasks & schedule', [
-                    if (_maps(record['tasks']).isEmpty)
-                      const Text('No tasks scheduled by admin yet.'),
-                    for (final task in _maps(record['tasks']))
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 12),
-                        child: _WorkCard(
-                          child: Padding(
-                            padding: const EdgeInsets.all(14),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  _label(task['title']),
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w700,
-                                    fontSize: 15,
+                              _field('Quotation note', quotation['note']),
+                            ],
+                    ),
+                  if (_view == 'Tasks')
+                    _section('Tasks & schedule', [
+                      if (_maps(record['tasks']).isEmpty)
+                        const Text('No tasks scheduled by admin yet.'),
+                      for (final task in _maps(record['tasks']))
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 12),
+                          child: _WorkCard(
+                            child: Padding(
+                              padding: const EdgeInsets.all(14),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    _label(task['title']),
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 15,
+                                    ),
                                   ),
-                                ),
-                                const SizedBox(height: 8),
-                                _StatusPill(_status(task['status'])),
-                                const SizedBox(height: 12),
-                                _field(
-                                  'Starts (your local time)',
-                                  _time(task['startsAt']),
-                                ),
-                                _field(
-                                  'Ends (your local time)',
-                                  _time(task['endsAt']),
-                                ),
-                                _field(
-                                  'Admin scheduling timezone',
-                                  task['timeZone'],
-                                ),
-                                _field('Instructions', task['instructions']),
-                              ],
+                                  const SizedBox(height: 8),
+                                  _StatusPill(_status(task['status'])),
+                                  const SizedBox(height: 12),
+                                  _field(
+                                    'Starts (your local time)',
+                                    _time(task['startsAt']),
+                                  ),
+                                  _field(
+                                    'Ends (your local time)',
+                                    _time(task['endsAt']),
+                                  ),
+                                  _field(
+                                    'Admin scheduling timezone',
+                                    task['timeZone'],
+                                  ),
+                                  _field('Instructions', task['instructions']),
+                                ],
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                  ]),
+                    ]),
                 ],
               ),
             );
           },
         ),
+  );
+  Widget _workNav() => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 14),
+    child: Row(
+      children: [
+        for (final e in <(String, IconData)>[
+          ('Overview', Icons.dashboard_outlined),
+          ('Tasks', Icons.format_list_bulleted),
+          ('Schedule', Icons.segment),
+          ('Estimates', Icons.calculate),
+        ])
+          Expanded(
+            child: InkWell(
+              onTap: () => setState(() => _view = e.$1),
+              child: Column(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: _view == e.$1
+                          ? const Color(0xFFECEEE7)
+                          : const Color(0xFFF7F7F4),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Icon(e.$2, size: 23),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(e.$1, style: const TextStyle(fontSize: 10)),
+                ],
+              ),
+            ),
+          ),
+      ],
+    ),
   );
 }
 
@@ -615,4 +677,274 @@ class _StatusPill extends StatelessWidget {
       style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
     ),
   );
+}
+
+class ContractorSchedule extends ConsumerStatefulWidget {
+  const ContractorSchedule({super.key, this.recordId});
+  final String? recordId;
+  @override
+  ConsumerState<ContractorSchedule> createState() => _ContractorScheduleState();
+}
+
+class _ContractorScheduleState extends ConsumerState<ContractorSchedule> {
+  DateTime _week = DateTime.now().subtract(
+    Duration(days: DateTime.now().weekday - 1),
+  );
+  DateTime? _day;
+  String _filter = 'all';
+  bool sameDay(DateTime a, DateTime b) =>
+      a.year == b.year && a.month == b.month && a.day == b.day;
+  @override
+  Widget build(BuildContext context) => ref
+      .watch(contractorWorkspaceProvider)
+      .when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (_, _) => Center(
+          child: TextButton(
+            onPressed: () => ref.invalidate(contractorWorkspaceProvider),
+            child: const Text('Retry schedule'),
+          ),
+        ),
+        data: (records) {
+          final entries = [
+            for (final r in records)
+              if (widget.recordId == null || '${r['id']}' == widget.recordId)
+                for (final t in _maps(r['tasks'])) {'record': r, 'task': t},
+          ];
+          entries.sort(
+            (a, b) => '${_map(a['task'])['startsAt']}'.compareTo(
+              '${_map(b['task'])['startsAt']}',
+            ),
+          );
+          final shown = entries.where((e) {
+            final t = _map(e['task']);
+            final start = DateTime.tryParse(_label(t['startsAt']))?.toLocal(),
+                end = DateTime.tryParse(_label(t['endsAt']))?.toLocal();
+            return (_filter == 'all' || t['status'] == _filter) &&
+                (_day == null ||
+                    (start != null &&
+                        end != null &&
+                        !DateTime(
+                          _day!.year,
+                          _day!.month,
+                          _day!.day + 1,
+                        ).isBefore(start) &&
+                        !DateTime(
+                          _day!.year,
+                          _day!.month,
+                          _day!.day,
+                        ).isAfter(end)));
+          }).toList();
+          return ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: DropdownButtonFormField<String>(
+                      initialValue: _filter,
+                      decoration: const InputDecoration(
+                        labelText: 'Task status',
+                        isDense: true,
+                        border: OutlineInputBorder(),
+                      ),
+                      items: [
+                        for (final s in [
+                          'all',
+                          'scheduled',
+                          'in_progress',
+                          'completed',
+                          'cancelled',
+                        ])
+                          DropdownMenuItem(
+                            value: s,
+                            child: Text(
+                              _status(s),
+                              style: const TextStyle(fontSize: 12),
+                            ),
+                          ),
+                      ],
+                      onChanged: (s) => setState(() => _filter = s ?? 'all'),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  TextButton(
+                    onPressed: () => setState(() => _day = null),
+                    child: const Text('All dates'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  IconButton(
+                    tooltip: 'Previous week',
+                    onPressed: () => setState(
+                      () => _week = _week.subtract(const Duration(days: 7)),
+                    ),
+                    icon: const Icon(Icons.chevron_left),
+                  ),
+                  Expanded(
+                    child: Text(
+                      '${DateFormat('MMM d').format(_week)} – ${DateFormat('MMM d').format(_week.add(const Duration(days: 6)))}',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 14,
+                      ),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () => setState(() {
+                      _week = DateTime.now().subtract(
+                        Duration(days: DateTime.now().weekday - 1),
+                      );
+                      _day = DateTime.now();
+                    }),
+                    child: const Text('Today'),
+                  ),
+                  IconButton(
+                    tooltip: 'Next week',
+                    onPressed: () => setState(
+                      () => _week = _week.add(const Duration(days: 7)),
+                    ),
+                    icon: const Icon(Icons.chevron_right),
+                  ),
+                ],
+              ),
+              Row(
+                children: [
+                  for (var i = 0; i < 7; i++)
+                    Expanded(
+                      child: Builder(
+                        builder: (context) {
+                          final d = _week.add(Duration(days: i));
+                          final selected = _day != null && sameDay(_day!, d);
+                          final has = entries.any((e) {
+                            final start = DateTime.tryParse(
+                              _label(_map(e['task'])['startsAt']),
+                            )?.toLocal();
+                            return start != null && sameDay(start, d);
+                          });
+                          return InkWell(
+                            onTap: () => setState(() => _day = d),
+                            borderRadius: BorderRadius.circular(25),
+                            child: Container(
+                              margin: const EdgeInsets.symmetric(horizontal: 2),
+                              padding: const EdgeInsets.symmetric(vertical: 12),
+                              decoration: BoxDecoration(
+                                color: selected
+                                    ? const Color(0xFF282B26)
+                                    : const Color(0xFFF6F6F2),
+                                borderRadius: BorderRadius.circular(25),
+                              ),
+                              child: Column(
+                                children: [
+                                  Text(
+                                    DateFormat('E').format(d),
+                                    style: TextStyle(
+                                      fontSize: 10,
+                                      color: selected
+                                          ? Colors.white
+                                          : Colors.grey,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 6),
+                                  Text(
+                                    '${d.day}',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                      color: selected
+                                          ? Colors.white
+                                          : const Color(0xFF30332D),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 5),
+                                  Text(
+                                    has ? '•' : ' ',
+                                    style: TextStyle(
+                                      color: selected
+                                          ? Colors.white
+                                          : Colors.grey,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 22),
+              Text(
+                _day == null
+                    ? 'All scheduled work'
+                    : DateFormat('EEEE, MMM d').format(_day!),
+                style: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 14),
+              if (shown.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 40),
+                  child: Center(
+                    child: Text('No scheduled tasks for this view.'),
+                  ),
+                ),
+              for (final entry in shown)
+                Builder(
+                  builder: (context) {
+                    final t = _map(entry['task']), r = _map(entry['record']);
+                    return Container(
+                      margin: const EdgeInsets.only(bottom: 14),
+                      decoration: const BoxDecoration(
+                        color: Color(0xFFF7F7F4),
+                        border: Border(
+                          left: BorderSide(color: Color(0xFFE4C75B), width: 4),
+                        ),
+                      ),
+                      child: Material(
+                        color: Colors.transparent,
+                        child: ListTile(
+                          title: Text(
+                            _label(t['title']),
+                            style: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          subtitle: Text(
+                            '${t['phase'] ?? 'General'} · ${r['title']}\n${_time(t['startsAt'])} — ${_time(t['endsAt'])}',
+                            style: const TextStyle(fontSize: 11),
+                          ),
+                          trailing: Text(
+                            _status(t['status']),
+                            style: const TextStyle(fontSize: 10),
+                          ),
+                          onTap: widget.recordId != null
+                              ? null
+                              : () => Navigator.push(
+                                  context,
+                                  MaterialPageRoute<void>(
+                                    builder: (_) => ContractorWorkDetail(
+                                      recordId: '${r['id']}',
+                                    ),
+                                  ),
+                                ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              const Text(
+                'Schedules are managed by admin. Times use your device’s time zone.',
+                style: TextStyle(fontSize: 11, color: Colors.grey),
+              ),
+            ],
+          );
+        },
+      );
 }

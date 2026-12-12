@@ -17,7 +17,8 @@ export function validateTask(body,contractorId,previous){
   try{new Intl.DateTimeFormat('en',{timeZone:body.timeZone}).format();}catch{fail(400,'Choose a valid time zone.');}
   if(typeof body.timeZone!=='string'||body.timeZone.length>100)fail(400,'Choose a valid time zone.');
   const now=new Date().toISOString();
-  return {id:previous?.id??randomUUID(),title,instructions,contractorId,
+  const phase=text(body.phase??previous?.phase??'General',100,true);
+  return {id:previous?.id??randomUUID(),title,instructions,phase,contractorId,
     startsAt:new Date(body.startsAt).toISOString(),endsAt:new Date(body.endsAt).toISOString(),
     timeZone:body.timeZone,status:body.status,createdAt:previous?.createdAt??now,updatedAt:now};
 }
@@ -35,7 +36,7 @@ export function createAdminOperations(db){
       return {records:rows.filter(row=>!parse(row.details).customerDeleted).map(row=>{
         const d=parse(row.details), workflow=d.adminWorkflow??{};
         return {id:String(row.id),version:row.version,status:row.status,
-          stage:workflow.stage==='project'?'project':'lead',
+          stage:workflow.stage==='project'?'project':'lead',workflowStatus:workflow.status||(workflow.stage==='project'?'Open':'New'),statusOptions:workflow.statusOptions??[],statusColor:workflow.statusColor??'#D6B34B',customerQuotation:d.customerQuotation??null,request:d,
           title:workflow.projectName||d.serviceTitle||d.service||'Service request',
           customerName:row.customer_name||d.contactName||'Customer',
           address:d.property?.address??'',contractorId:row.contractor_id||row.assigned_contractor_id||null,
@@ -46,7 +47,7 @@ export function createAdminOperations(db){
     },
     async mutate(id,body){
       if(!Number.isSafeInteger(body.version)||body.version<0)fail(400,'Refresh the record and try again.');
-      if(!['convert','saveTask'].includes(body.action))fail(400,'Unknown workflow action.');
+      if(!['convert','saveTask','setStatus'].includes(body.action))fail(400,'Unknown workflow action.');
       const c=await db.getConnection();
       try{
         await c.beginTransaction();
@@ -56,14 +57,18 @@ export function createAdminOperations(db){
         const details=parse(row.details);
         if(details.customerDeleted)fail(409,'This customer request was deleted.');
         const contractorId=row.contractor_id||row.assigned_contractor_id;
-        if(!contractorId)fail(409,'Assign a subcontractor before converting or scheduling work.');
-        const [[contractor]]=await c.execute('SELECT id FROM users WHERE id=? AND contractor=1 AND blocked=0 FOR UPDATE',[contractorId]);
+        if(!contractorId&&body.action!=='setStatus')fail(409,'Assign a subcontractor before converting or scheduling work.');
+        const [[contractor]]=contractorId?await c.execute('SELECT id FROM users WHERE id=? AND contractor=1 AND blocked=0 FOR UPDATE',[contractorId]):[[true]];
         if(!contractor)fail(409,'The assigned subcontractor is unavailable.');
         const workflow={...(details.adminWorkflow??{})};
-        if(body.action==='convert'){
+        if(body.action==='setStatus'){
+          workflow.status=text(body.status,60,true);
+          if(typeof body.color!=='string'||!/^#[0-9a-fA-F]{6}$/.test(body.color))fail(400,'Choose a status color.');
+          workflow.statusColor=body.color;workflow.statusOptions=[...new Set([...(workflow.statusOptions??[]),workflow.status])].slice(-50);
+        }else if(body.action==='convert'){
           if(workflow.stage==='project')fail(409,'This lead is already a project.');
           workflow.projectName=text(body.projectName,150,true);
-          workflow.stage='project';workflow.convertedAt=new Date().toISOString();
+          workflow.leadStatus='Won';workflow.status='Open';workflow.statusColor='#D6B34B';workflow.stage='project';workflow.convertedAt=new Date().toISOString();
           workflow.tasks=[];
         }else{
           if(workflow.stage!=='project')fail(409,'Convert this lead to a project before scheduling tasks.');

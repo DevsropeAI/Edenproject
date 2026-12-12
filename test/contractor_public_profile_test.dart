@@ -1,3 +1,4 @@
+import 'package:eden_frontend/features/home/presentation/screens/contractor_workspace.dart';
 import 'package:eden_frontend/features/home/presentation/screens/contractor_public_profile.dart';
 import 'package:eden_frontend/features/home/presentation/screens/contractor_home_screen.dart';
 import 'package:flutter/material.dart';
@@ -15,6 +16,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            contractorWorkspaceProvider.overrideWith((ref) async => []),
             contractorPublicProfileProvider.overrideWith(
               (ref) async => {
                 'slug': 'sample-business',
@@ -35,6 +37,8 @@ void main() {
           child: const MaterialApp(home: ContractorHomeScreen()),
         ),
       );
+      await tester.tap(find.text('More'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Profile'));
       await tester.pumpAndSettle();
       expect(find.text('Sample Business'), findsWidgets);

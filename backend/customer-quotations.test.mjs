@@ -27,11 +27,10 @@ test('quotation is pending until owner approves; unchanged quotations remain opt
   const f=fixture();
   const result=await f.quotes.propose(1,{version:0,patch:{estimatedBudgetCents:22000,notes:'Proposed'}});
   assert.equal(result.emailStatus,'unavailable');assert.equal(f.row.details.notes,'Original');
-  await assert.rejects(assignLongTerm(f.db,1,{action:'assign',contractorId:'a'.repeat(64)}),{status:409});
+  await assignLongTerm(f.db,1,{action:'assign',contractorId:'a'.repeat(64)});assert.equal(f.row.details.customerQuotation.status,'pending');
   await assert.rejects(f.quotes.review({id:'other',role:'customer'},1,{revisionId:result.revisionId,decision:'approve'}),{status:404});
   await f.quotes.review({id:'customer',role:'customer'},1,{revisionId:result.revisionId,decision:'approve'});
   assert.equal(f.row.details.estimatedBudgetCents,22000);assert.equal(f.row.details.notes,'Proposed');assert.deepEqual(f.row.details.messages,[{text:'Keep chat'}]);
-  await assignLongTerm(f.db,1,{action:'assign',contractorId:'a'.repeat(64)});
   assert.equal(f.row.dispatch_status,'assigned');
   const optional=fixture();await assignLongTerm(optional.db,1,{action:'assign',contractorId:'a'.repeat(64)});
   assert.equal(optional.row.dispatch_status,'assigned');
@@ -40,7 +39,7 @@ test('rejection preserves details and a later quotation supersedes the earlier d
   const f=fixture();const first=await f.quotes.propose(1,{version:0,patch:{notes:'Proposed'}});
   await f.quotes.review({id:'customer',role:'customer'},1,{revisionId:first.revisionId,decision:'reject'});
   assert.equal(f.row.details.notes,'Original');assert.equal(f.row.details.customerQuotation.status,'rejected');
-  await assert.rejects(assignLongTerm(f.db,1,{action:'assign',contractorId:'a'.repeat(64)}),{status:409});
+  await assignLongTerm(f.db,1,{action:'assign',contractorId:'a'.repeat(64)});assert.equal(f.row.details.customerQuotation.status,'rejected');
   const second=await f.quotes.propose(1,{version:f.row.version,patch:{notes:'Revised'}});
   await assert.rejects(f.quotes.review({id:'customer',role:'customer'},1,{revisionId:first.revisionId,decision:'approve'}),{status:409});
   await f.quotes.review({id:'customer',role:'customer'},1,{revisionId:second.revisionId,decision:'approve'});
@@ -82,4 +81,9 @@ test('itemized quotations total integer cents and apply only after customer appr
   const bad=fixture();
   for(const lineItems of [[],[{name:' ',priceCents:100}],[{name:'Test',priceCents:0}],[{name:'Test',priceCents:1.2}],[{name:'Test',priceCents:100000000},{name:'More',priceCents:1}]])
     await assert.rejects(bad.quotes.propose(1,{version:0,lineItems}),{status:400});
+});
+
+test('admin can issue an estimate on an already completed workflow record without reopening its booking',async()=>{
+  const f=fixture();f.row.status='completed';await f.quotes.propose(1,{version:0,lineItems:[{name:'Additional work',priceCents:12000}]});
+  assert.equal(f.row.status,'completed');assert.equal(f.row.details.customerQuotation.status,'pending');assert.equal(f.row.details.customerQuotation.totalCents,12000);
 });

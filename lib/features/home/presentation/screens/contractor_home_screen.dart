@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../marketplace.dart';
 import 'contractor_workspace.dart';
+import 'contractor_dashboard.dart';
 import 'contractor_public_profile.dart';
 
 const _ink = Color(0xFF292C29);
@@ -19,13 +20,13 @@ class ContractorHomeScreen extends StatefulWidget {
 }
 
 class _ContractorHomeScreenState extends State<ContractorHomeScreen> {
-  int _tab = 4;
+  int _tab = 0;
   String? _section;
-  static const _tabs = ['Home', 'Projects', 'Create', 'Leads', 'More'];
+  static const _tabs = ['Home', 'Projects', 'Workspace', 'Leads', 'More'];
   static const _tabIcons = [
     Icons.villa,
     Icons.construction,
-    Icons.add_circle,
+    Icons.apps,
     Icons.contact_page,
     Icons.more_horiz,
   ];
@@ -167,13 +168,36 @@ class _ContractorHomeScreenState extends State<ContractorHomeScreen> {
     );
   }
 
+  void _openWorkspace(String section) {
+    if (section == 'Projects') {
+      _select(1);
+    } else if (section == 'Leads') {
+      _select(3);
+    } else {
+      setState(() => _section = section);
+    }
+  }
+
   Widget _body() {
+    if (_section == null && (_tab == 0 || _tab == 2))
+      return ContractorDashboard(onOpen: _openWorkspace);
     if (_section == 'Profile') return const ContractorPublicProfile();
+    if (_section == 'Schedule') return const ContractorSchedule();
     if (['Tasks', 'Schedule', 'Estimates'].contains(_section)) {
       return ContractorWorkList(section: _section!);
     }
     if (_section == 'Messages') return const _ContractorMessages();
-    if (_section != null) return const SizedBox.expand();
+    if (_section != null)
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Text(
+            'No admin-shared content is available in $_section yet.',
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: Color(0xFF7B8277), fontSize: 13),
+          ),
+        ),
+      );
     if (_tab == 3) return const ContractorWorkList(section: 'Leads');
     if (_tab == 1) return const ContractorWorkList(section: 'Projects');
     if (_tab != 4) return const SizedBox.expand();

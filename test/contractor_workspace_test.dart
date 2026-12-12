@@ -20,6 +20,8 @@ void main() {
           child: const MaterialApp(home: ContractorHomeScreen()),
         ),
       );
+      await tester.tap(find.text('More').last);
+      await tester.pumpAndSettle();
       expect(find.text('3D Floor Plans'), findsOneWidget);
       expect(find.text('Time & Expenses'), findsOneWidget);
       expect(find.text('Help'), findsOneWidget);
@@ -28,7 +30,7 @@ void main() {
       await tester.tap(find.text('Tasks'));
       await tester.pumpAndSettle();
       expect(find.text('Tasks'), findsOneWidget);
-      expect(find.text('Create'), findsOneWidget);
+      expect(find.text('Workspace'), findsOneWidget);
       await tester.tap(find.byType(BackButton));
       await tester.pumpAndSettle();
       expect(find.text('3D Floor Plans'), findsOneWidget);

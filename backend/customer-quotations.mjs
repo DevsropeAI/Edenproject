@@ -33,7 +33,7 @@ export function createCustomerQuotations(db, sendEmail) {
         const [[row]] = await c.execute('SELECT * FROM bookings WHERE id=? FOR UPDATE', [id]);
         if (!row) fail(404, 'Booking unavailable.');
         const details = parse(row.details);
-        if (details.customerDeleted || ['completed','cancelled'].includes(row.status)) fail(409, 'This job is read-only.');
+        if (details.customerDeleted) fail(409, 'This job is read-only.');
         if (row.version !== body.version) fail(409, 'This request changed. Refresh before sending a quotation.');
         const priced=body.lineItems===undefined?null:quotationItems(body.lineItems);
         const input = priced ? {estimatedBudgetCents:priced.totalCents} : body.patch ?? {};
@@ -70,7 +70,7 @@ export function createCustomerQuotations(db, sendEmail) {
         const [[row]] = await c.execute('SELECT * FROM bookings WHERE id=? AND customer_id=? FOR UPDATE', [id,user.id]);
         if (!row) fail(404, 'Booking unavailable.');
         const details = parse(row.details), q = details.customerQuotation;
-        if (!q || q.id !== body.revisionId || details.customerDeleted || ['completed','cancelled'].includes(row.status)) fail(409, 'This quotation is no longer available.');
+        if (!q || q.id !== body.revisionId || details.customerDeleted) fail(409, 'This quotation is no longer available.');
         const status = body.decision === 'approve' ? 'approved' : 'rejected';
         if (q.status === status) { await c.commit(); return {status}; }
         if (q.status !== 'pending') fail(409, 'This quotation has already been reviewed.');

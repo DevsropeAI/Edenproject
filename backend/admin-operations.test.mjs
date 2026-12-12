@@ -94,3 +94,14 @@ test('one project retains multiple independent tasks when creating and editing s
   await f.api.mutate(12,{action:'saveTask',version:7,...schedule,taskId:tasks[1].id,title:'Updated task 2'});
   assert.deepEqual(f.row.details.adminWorkflow.tasks.map(t=>t.title),['Task 1','Updated task 2','Task 3']);
 });
+
+test('custom admin workflow statuses and colors persist without changing quotation or booking status',async()=>{
+  const f=fixture();await f.api.mutate(12,{action:'setStatus',version:3,status:'Site Prep',color:'#34C9BC'});
+  assert.equal(f.row.details.adminWorkflow.status,'Site Prep');assert.equal(f.row.details.adminWorkflow.statusColor,'#34C9BC');assert.equal(f.row.status,'searching');assert.equal(f.row.details.customerQuotation.status,'approved');
+  await f.api.mutate(12,{action:'convert',version:4,projectName:'Renovation'});assert.equal(f.row.details.adminWorkflow.status,'Open');
+  await f.api.mutate(12,{action:'setStatus',version:5,status:'Permitting',color:'#DEBB53'});
+  await f.api.mutate(12,{action:'saveTask',version:6,...schedule,phase:'Site preparation'});
+  assert.equal(f.row.details.adminWorkflow.status,'Permitting');assert.equal(f.row.details.adminWorkflow.tasks[0].phase,'Site preparation');
+  await assert.rejects(f.api.mutate(12,{action:'setStatus',version:7,status:'Bad color',color:'url(unsafe)'}),{status:400});
+});
+test('unassigned leads can have their admin-managed stage updated',async()=>{const f=fixture({assigned_contractor_id:null});await f.api.mutate(12,{action:'setStatus',version:3,status:'Contacted',color:'#AA7733'});assert.equal(f.row.details.adminWorkflow.status,'Contacted');});

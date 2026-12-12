@@ -29,7 +29,7 @@ function QuotationEditor({record,services,expanded}){
   const router=useRouter();
   const amounts=rows.map(row=>priceCents(row.price));
   const total=amounts.reduce((sum,amount)=>sum+(amount??0),0);
-  const readOnly=record.assigned||['completed','cancelled'].includes(record.status);
+  const readOnly=record.customerDeleted===true;
   const change=(index,key,value)=>setRows(previous=>previous.map((row,i)=>i===index?{...row,[key]:value}:row));
   async function send(event){
     event.preventDefault();if(busy)return;
