@@ -69,8 +69,8 @@ test('admin assignment locks the request and allows any active contractor, witho
   assert.deepEqual(events.slice(-2),['commit','release']);
   assert.match(events[1],/FOR UPDATE/);
 });
-test('admin cannot assign public, accepted, deleted or already assigned requests',async()=>{
-  for(const change of [{status:'accepted'},{details:{...detail,customerDeleted:true}},{dispatch_status:'assigned',assigned_contractor_id:worker.id}]){
+test('admin cannot assign public, deleted or already assigned requests',async()=>{
+  for(const change of [{contractor_id:worker.id},{details:{...detail,customerDeleted:true}},{dispatch_status:'assigned',assigned_contractor_id:worker.id}]){
     let rollback=false;
     const c={beginTransaction:async()=>{},commit:async()=>assert.fail('Unexpected commit'),rollback:async()=>{rollback=true;},release(){},execute:async sql=>{assert.match(sql,/^SELECT \*/);return [[{...row,...change}]];}};
     await assert.rejects(assignLongTerm({getConnection:async()=>c},1,{action:'assign',contractorId:worker.id}),{status:409});

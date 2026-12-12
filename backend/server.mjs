@@ -1,5 +1,6 @@
 import {createContractorOnboarding} from './contractor-onboarding.mjs';
 import {createAdminOperations} from './admin-operations.mjs';
+import {contractorWorkspace} from './contractor-workspace.mjs';
 import {ensureContractorPublicProfile} from './contractor-public-profile-identity.mjs';
 import {createContractorPortfolio} from './contractor-portfolio.mjs';
 import {createPublicContractors} from './public-contractor-profile.mjs';
@@ -566,6 +567,7 @@ export function createApi({
       WHERE sessions.token = ? AND sessions.expires > ? AND users.blocked = 0
     `, session, Date.now());
     if (!user) fail(401, 'Sign in to continue.');
+    if(path==='/api/contractor-workspace'&&method==='GET')return contractorWorkspace(db,user);
     if(path==='/api/contractor-public-profile'&&method==='GET'){
       if(user.role!=='contractor')fail(403,'Switch to contractor mode.');
       if(!contractorPublicProfiles&&!contractorShowcase)return {profile:null};

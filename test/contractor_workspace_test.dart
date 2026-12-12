@@ -1,3 +1,5 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:eden_frontend/features/home/presentation/screens/contractor_workspace.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:eden_frontend/features/home/presentation/screens/contractor_home_screen.dart';
@@ -10,7 +12,14 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
-      await tester.pumpWidget(const MaterialApp(home: ContractorHomeScreen()));
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            contractorWorkspaceProvider.overrideWith((ref) async => []),
+          ],
+          child: const MaterialApp(home: ContractorHomeScreen()),
+        ),
+      );
       expect(find.text('3D Floor Plans'), findsOneWidget);
       expect(find.text('Time & Expenses'), findsOneWidget);
       expect(find.text('Help'), findsOneWidget);

@@ -113,7 +113,7 @@ export function Dashboard({ data, section, search, result, mapData, mapError, ma
           <div className="toolbar">
             <h2>{section==='ServiceRequests'?'Service requests':section}</h2>
             {section==='Contractors'&&<a className="button-primary" style={{textDecoration:'none'}} href="/contractors/new">Add contractor</a>}
-            {section==='ServiceRequests'&&<p>Review requests, open Quotations to prepare a price, then assign a contractor. Requests leave this queue only on assignment.</p>}
+            {section==='ServiceRequests'&&<p>Review requests and assign a subcontractor at any time. Quotations stay attached to the request and do not block assignment.</p>}
             {section!=='Map'&&<form action="/" method="get" className="record-actions">
               <input type="hidden" name="section" value={section} />
               <label>Search <input key={section + ':' + search} type="search" name="search" defaultValue={search} /></label>
@@ -165,8 +165,7 @@ function LongTermRequest({record, contractors,services, section, search}) {
     </section><form action={dispatchJob.bind(null,record.id,section,search)} className="request-assignment"><h4>Assign this request</h4>
       <label htmlFor={'contractor-'+record.id}>Contractor</label><select id={'contractor-'+record.id} name="contractorId" required defaultValue=""><option value="" disabled>Choose a contractor</option>{contractors.filter(c=>c.status==='Active').map(c=><option value={c.id} key={c.id}>{c.title} — {c.detail}</option>)}</select>
       <label htmlFor={'note-'+record.id}>Admin note <span>(optional)</span></label><input id={'note-'+record.id} name="note" maxLength={2000}/>
-      <button type="submit" disabled={!!record.customerQuotation&&record.customerQuotation.status!=='approved'}>Assign request</button>
-      {record.customerQuotation&&record.customerQuotation.status!=='approved'&&<p role="status">{record.customerQuotation.status==='rejected'?'The customer rejected this quotation. Send a revision and obtain approval before assigning.':'Waiting for customer approval. This request stays here until the quotation is approved and a contractor is assigned.'}</p>}
+      <button type="submit">Assign request</button>
     </form></div></details>
   </article>;
 }

@@ -29,7 +29,7 @@ test('assigned lead converts once, preserves booking and quotation; tasks can be
   assert.equal(f.commits,3);assert.equal(f.rollbacks,1);assert.equal(f.releases,4);
 });
 
-for(const [name,override] of [['unassigned',{assigned_contractor_id:null}],['cancelled',{status:'cancelled'}],['completed',{status:'completed'}],['unapproved quotation',{details:{customerQuotation:{status:'pending'}}}],['deleted request',{details:{customerDeleted:true}}]]){
+for(const [name,override] of [['unassigned',{assigned_contractor_id:null}],['deleted request',{details:{customerDeleted:true}}]]){
   test('conversion rejects '+name,async()=>{
     const f=fixture(override);await assert.rejects(f.api.mutate(12,{action:'convert',version:3,projectName:'Project'}),{status:409});
     assert.equal(f.commits,0);assert.equal(f.rollbacks,1);assert.equal(f.releases,1);
@@ -75,3 +75,14 @@ test('operations API requires the admin key for both reads and writes',async t=>
   const response=await fetch(base,{headers:{Authorization:'Bearer test-operations-admin'}});
   assert.equal(response.status,200);assert.deepEqual(await response.json(),{records:[]});
 });
+
+
+for(const status of ['searching','completed','cancelled'])for(const quotation of ['pending','rejected','approved']){
+  test(`admin converts and schedules independently: ${status}, quote ${quotation}`,async()=>{
+    const f=fixture({status,details:{customerQuotation:{status:quotation}}});
+    await f.api.mutate(12,{action:'convert',version:3,projectName:'Admin controlled project'});
+    await f.api.mutate(12,{action:'saveTask',version:4,...schedule});
+    assert.equal(f.row.status,status);assert.equal(f.row.details.customerQuotation.status,quotation);
+    assert.equal(f.row.details.adminWorkflow.tasks.length,1);
+  });
+}

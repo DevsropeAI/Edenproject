@@ -1,7 +1,6 @@
 import {randomUUID} from 'node:crypto';
 const fail=(status,message)=>{throw Object.assign(Error(message),{status});};
 const parse=value=>typeof value==='string'?JSON.parse(value):value??{};
-const terminal=row=>['completed','cancelled'].includes(row.status);
 const text=(value,max,required=false)=>{
   if(typeof value!=='string'||value.length>max||(required&&!value.trim()))fail(400,'Check the task title and instructions.');
   return value.trim();
@@ -24,7 +23,7 @@ export function validateTask(body,contractorId,previous){
 }
 
 // Used exclusively behind the admin-key boundary. Workflow is independent of
-// booking/dispatch status; conversion must never accept a job or bypass quotes.
+// booking/dispatch status; conversion never accepts a job or approves a quote.
 export function createAdminOperations(db){
   return {
     async list(){
@@ -55,7 +54,7 @@ export function createAdminOperations(db){
         if(!row)fail(404,'Request unavailable.');
         if(row.version!==body.version)fail(409,'This record changed. Refresh before saving.');
         const details=parse(row.details);
-        if(details.customerDeleted||terminal(row))fail(409,'Completed or cancelled requests are read-only.');
+        if(details.customerDeleted)fail(409,'This customer request was deleted.');
         const contractorId=row.contractor_id||row.assigned_contractor_id;
         if(!contractorId)fail(409,'Assign a subcontractor before converting or scheduling work.');
         const [[contractor]]=await c.execute('SELECT id FROM users WHERE id=? AND contractor=1 AND blocked=0 FOR UPDATE',[contractorId]);
@@ -63,7 +62,6 @@ export function createAdminOperations(db){
         const workflow={...(details.adminWorkflow??{})};
         if(body.action==='convert'){
           if(workflow.stage==='project')fail(409,'This lead is already a project.');
-          if(details.customerQuotation&&details.customerQuotation.status!=='approved')fail(409,'The customer must approve the latest quotation first.');
           workflow.projectName=text(body.projectName,150,true);
           workflow.stage='project';workflow.convertedAt=new Date().toISOString();
           workflow.tasks=[];

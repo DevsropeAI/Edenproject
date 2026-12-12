@@ -1,0 +1,103 @@
+import 'package:eden_frontend/features/home/presentation/screens/contractor_home_screen.dart';
+import 'package:eden_frontend/features/home/presentation/screens/contractor_workspace.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+final work = <Map<String, dynamic>>[
+  {
+    'id': '8',
+    'title': 'Assigned snow lead',
+    'stage': 'lead',
+    'customerName': 'Customer One',
+    'bookingStatus': 'searching',
+    'request': {
+      'purpose': 'Clear driveway',
+      'property': {'address': '123 Maple Street'},
+    },
+    'quotation': {'status': 'pending', 'totalCents': 12000, 'currency': 'CAD'},
+    'tasks': <Map<String, dynamic>>[],
+  },
+  {
+    'id': '5',
+    'title': 'Admin converted project',
+    'stage': 'project',
+    'customerName': 'Customer Two',
+    'bookingStatus': 'searching',
+    'request': {
+      'property': {'address': '456 Pine Street'},
+    },
+    'tasks': [
+      {
+        'id': 'task1',
+        'title': 'Install cabinets',
+        'status': 'scheduled',
+        'instructions': 'Use approved plan',
+        'startsAt': '2026-12-20T14:00:00Z',
+        'endsAt': '2026-12-20T18:00:00Z',
+        'timeZone': 'America/Toronto',
+      },
+    ],
+  },
+];
+void main() {
+  testWidgets(
+    'assigned lead with pending quote and admin project appear in separate tabs',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            contractorWorkspaceProvider.overrideWith((ref) async => work),
+          ],
+          child: const MaterialApp(home: ContractorHomeScreen()),
+        ),
+      );
+      await tester.tap(find.text('Leads').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Assigned snow lead'), findsOneWidget);
+      expect(find.text('Admin converted project'), findsNothing);
+      await tester.tap(find.text('Assigned snow lead'));
+      await tester.pumpAndSettle();
+      expect(find.text('Clear driveway'), findsOneWidget);
+      expect(find.text('pending'), findsOneWidget);
+      expect(find.text('CAD 120.00'), findsOneWidget);
+      expect(find.text('Convert to project'), findsNothing);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Projects'));
+      await tester.pumpAndSettle();
+      expect(find.text('Admin converted project'), findsOneWidget);
+      expect(find.text('Assigned snow lead'), findsNothing);
+      await tester.tap(find.text('Admin converted project'));
+      await tester.pumpAndSettle();
+      expect(find.text('Install cabinets'), findsOneWidget);
+      expect(find.text('Use approved plan'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+  for (final section in ['Tasks', 'Schedule'])
+    testWidgets('$section menu shows admin assigned task', (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            contractorWorkspaceProvider.overrideWith((ref) async => work),
+          ],
+          child: const MaterialApp(home: ContractorHomeScreen()),
+        ),
+      );
+      await tester.tap(find.text(section));
+      await tester.pumpAndSettle();
+      expect(find.text('Install cabinets'), findsOneWidget);
+      expect(find.text('scheduled'), findsOneWidget);
+      expect(find.textContaining('Admin converted project'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+}

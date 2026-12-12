@@ -9,9 +9,9 @@ Open `/operations` in the admin panel, or select Leads, Projects, Tasks or Sched
 
 The editor labels the administrator's browser time zone. Instants are stored in UTC together with the selected browser time zone; agenda entries display their saved time zone. Editing from another time zone translates those instants into that administrator's local time.
 
-Assignments and conversions preserve existing quotation approval requirements. Cancelled/completed bookings are read-only. Writes lock the booking row and require its current version to avoid overwriting concurrent changes.
+Admin assignment and conversion do not require quotation approval. Admin can convert and schedule assigned records even when their older booking status is completed or cancelled; doing so does not reopen the booking or approve its quotation. Writes lock the booking row and require its current version to avoid overwriting concurrent changes.
 
-Deploy the updated backend and admin together. No database migration or new environment variable is required: workflow data is stored in the existing booking JSON. These APIs require the admin key, and the admin page and actions require the admin session. The metadata is excluded from customer/subcontractor booking responses until the mobile integration is implemented separately.
+Deploy the updated backend and admin together. No database migration or new environment variable is required: workflow data is stored in the existing booking JSON. These APIs require the admin key, and the admin page and actions require the admin session. The workflow remains excluded from customer booking responses. The read-only `/api/contractor-workspace` endpoint supplies the signed-in subcontractor with their assigned leads, admin-converted projects, own tasks, schedules and quotation summaries. Leads and Projects in the app follow the admin workflow stage independently of booking acceptance; Tasks and Schedule show only tasks assigned to that subcontractor. The app refreshes automatically every 15 seconds while these screens are open and supports manual refresh. Rebuild and deploy the Flutter app along with the admin and backend.
 
 Verification:
 

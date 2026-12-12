@@ -77,7 +77,7 @@ function RecordDetail({record,contractors,view}){
   const [busy,setBusy]=useState(false),[feedback,setFeedback]=useState(null),[editing,setEditing]=useState(null);
   const [zone,setZone]=useState('UTC');
   useEffect(()=>setZone(Intl.DateTimeFormat().resolvedOptions().timeZone),[]);
-  const readOnly=closed(record);
+
   async function save(body){
     setBusy(true);setFeedback(null);
     try{const result=await saveOperation(record.id,{version:record.version,...body});setFeedback(result);if(result.ok){setEditing(null);router.refresh();}}
@@ -94,19 +94,17 @@ function RecordDetail({record,contractors,view}){
     <dl className={styles.facts}><div><dt>Customer</dt><dd>{record.customerName}</dd></div><div><dt>Subcontractor</dt><dd>{record.contractorName||'Not assigned'}</dd></div><div><dt>Address</dt><dd>{record.address||'Not provided'}</dd></div><div><dt>Quotation</dt><dd>{record.quotationStatus||'Not issued'}</dd></div></dl>
     <a className={styles.link} href={'/?'+new URLSearchParams({section:record.contractorId?'Orders':'ServiceRequests',search:'#'+record.id})}>View full customer request, photos & quotation →</a>
     {feedback&&<p className={feedback.ok?styles.success:styles.error} role={feedback.ok?'status':'alert'}>{feedback.message}</p>}
-    {readOnly&&<p>This booking is {record.status}. Its project and tasks are read-only.</p>}
-    <fieldset disabled={busy||readOnly} className={styles.fieldset}>
+    <p>Admin controls project conversion and scheduling independently of the booking and quotation status.</p>
+    <fieldset disabled={busy} className={styles.fieldset}>
       {!record.contractorId?<form className={styles.form} onSubmit={e=>{e.preventDefault();const form=new FormData(e.currentTarget);save({action:'assign',contractorId:form.get('contractorId'),note:form.get('note')});}}>
         <h3>Assign lead to a subcontractor</h3><p>Assignment keeps this as a lead. Convert it separately when you are ready.</p>
         <label>Subcontractor<select name="contractorId" required defaultValue=""><option value="" disabled>Choose a subcontractor</option>{contractors.filter(c=>c.status==='Active').map(c=><option key={c.id} value={c.id}>{c.title}</option>)}</select></label>
         <label>Assignment note<textarea name="note" maxLength={2000} rows={3}/></label>
-        <button type="submit" className="button-primary" disabled={!!record.quotationStatus&&record.quotationStatus!=='approved'}>{busy?'Assigning…':'Assign lead'}</button>
-        {record.quotationStatus&&record.quotationStatus!=='approved'&&<p>The customer must approve the latest quotation before assignment.</p>}
+        <button type="submit" className="button-primary">{busy?'Assigning…':'Assign lead'}</button>
       </form>:record.stage==='lead'?<form className={styles.form} onSubmit={e=>{e.preventDefault();save({action:'convert',projectName:new FormData(e.currentTarget).get('projectName')});}}>
         <h3>Convert lead to project</h3><p>The customer request, assigned subcontractor, files and history stay on this same record. Conversion does not accept the booking or change its price.</p>
         <label>Project name<input name="projectName" required maxLength={150} defaultValue={record.title}/></label>
-        <button type="submit" className="button-primary" disabled={!!record.quotationStatus&&record.quotationStatus!=='approved'}>{busy?'Converting…':'Convert to project'}</button>
-        {record.quotationStatus&&record.quotationStatus!=='approved'&&<p>The customer must approve the latest quotation before conversion.</p>}
+        <button type="submit" className="button-primary">{busy?'Converting…':'Convert to project'}</button>
       </form>:<>
         <div className={styles.heading}><h3>Project tasks</h3><span>{record.tasks.length} total</span></div>
         {record.tasks.length===0&&<p>No tasks scheduled yet.</p>}

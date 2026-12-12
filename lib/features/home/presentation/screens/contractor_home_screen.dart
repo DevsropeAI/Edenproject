@@ -3,10 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../marketplace.dart';
-import 'contractor_jobs_browser.dart';
+import 'contractor_workspace.dart';
 import 'contractor_public_profile.dart';
-import 'demo_settings_screen.dart';
-import 'marketplace_screens.dart' show bookingDateLabel;
 
 const _ink = Color(0xFF292C29);
 const _muted = Color(0xFFA4A395);
@@ -86,6 +84,16 @@ class _ContractorHomeScreenState extends State<ContractorHomeScreen> {
             ),
           ),
           actions: [
+            if (_tab == 1 ||
+                _tab == 3 ||
+                ['Tasks', 'Schedule', 'Estimates'].contains(_section))
+              Consumer(
+                builder: (context, ref, _) => IconButton(
+                  tooltip: 'Refresh work',
+                  onPressed: () => ref.invalidate(contractorWorkspaceProvider),
+                  icon: const Icon(Icons.refresh),
+                ),
+              ),
             IconButton(
               tooltip: 'Notifications',
               onPressed: () => context.push('/notifications'),
@@ -161,10 +169,13 @@ class _ContractorHomeScreenState extends State<ContractorHomeScreen> {
 
   Widget _body() {
     if (_section == 'Profile') return const ContractorPublicProfile();
+    if (['Tasks', 'Schedule', 'Estimates'].contains(_section)) {
+      return ContractorWorkList(section: _section!);
+    }
     if (_section == 'Messages') return const _ContractorMessages();
     if (_section != null) return const SizedBox.expand();
-    if (_tab == 3) return const _ContractorLeads();
-    if (_tab == 1) return const _ContractorProjects();
+    if (_tab == 3) return const ContractorWorkList(section: 'Leads');
+    if (_tab == 1) return const ContractorWorkList(section: 'Projects');
     if (_tab != 4) return const SizedBox.expand();
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -218,59 +229,6 @@ class _ContractorHomeScreenState extends State<ContractorHomeScreen> {
               ),
             );
           },
-        );
-      },
-    );
-  }
-}
-
-class _ContractorLeads extends ConsumerWidget {
-  const _ContractorLeads();
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final available = ref.watch(demoSettingsProvider).available;
-    final jobs = ref
-        .watch(bookingsProvider)
-        .where((job) => !job.declined)
-        .toList();
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(16),
-      child: ContractorJobsBrowser(
-        jobs: jobs,
-        available: available,
-        onAvailabilityChanged: (value) =>
-            ref.read(demoSettingsProvider.notifier).update(available: value),
-        onRefresh: () => ref.read(bookingsProvider.notifier).refresh(),
-        onOpen: (job) => context.push('/job-details/${job.id}'),
-      ),
-    );
-  }
-}
-
-class _ContractorProjects extends ConsumerWidget {
-  const _ContractorProjects();
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final jobs = ref
-        .watch(bookingsProvider)
-        .where(
-          (job) =>
-              !job.declined &&
-              job.status != JobStatus.searching &&
-              job.status != JobStatus.cancelled,
-        )
-        .toList();
-    if (jobs.isEmpty) return const Center(child: Text('No projects yet.'));
-    return ListView.separated(
-      itemCount: jobs.length,
-      separatorBuilder: (_, _) => const Divider(height: 1),
-      itemBuilder: (context, index) {
-        final job = jobs[index];
-        return ListTile(
-          title: Text(job.service.label),
-          subtitle: Text('${bookingDateLabel(job)} · ${job.status.label}'),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () => context.push('/job-details/${job.id}'),
         );
       },
     );
