@@ -1,0 +1,600 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../../../../core/config/app_config.dart';
+import '../../../../core/network/api_client.dart';
+import '../../../auth/providers/auth_provider.dart';
+
+final contractorPublicProfileProvider =
+    FutureProvider.autoDispose<Map<String, dynamic>?>((ref) async {
+      ref.watch(activeAccountIdProvider);
+      final response = await ref
+          .watch(apiClientProvider)
+          .get('/contractor-public-profile');
+      final profile = response.data['profile'];
+      return profile is Map ? Map<String, dynamic>.from(profile) : null;
+    });
+
+class ContractorPublicProfile extends ConsumerWidget {
+  const ContractorPublicProfile({super.key});
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => ref
+      .watch(contractorPublicProfileProvider)
+      .when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (_, _) => Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text('Your profile could not be loaded.'),
+              TextButton(
+                onPressed: () =>
+                    ref.invalidate(contractorPublicProfileProvider),
+                child: const Text('Retry'),
+              ),
+            ],
+          ),
+        ),
+        data: (profile) => profile == null
+            ? const Center(
+                child: Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Text(
+                    'Your public profile has not been published yet. Once your administrator publishes it, it will appear here.',
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+              )
+            : _ProfilePage(profile: profile),
+      );
+}
+
+const _ink = Color(0xFF16171F);
+const _muted = Color(0xFF646B64);
+const _soft = Color(0xFFEAF4D9);
+const _forest = Color(0xFF203B16);
+const _line = Color(0xFFE6E9E3);
+List<String> _strings(dynamic value) =>
+    value is List ? value.whereType<String>().toList() : [];
+List<Map> _records(dynamic value) =>
+    value is List ? value.whereType<Map>().toList() : [];
+String _text(dynamic value) => value is String ? value : '';
+
+class _ProfilePage extends StatefulWidget {
+  const _ProfilePage({required this.profile});
+  final Map<String, dynamic> profile;
+  @override
+  State<_ProfilePage> createState() => _ProfilePageState();
+}
+
+class _ProfilePageState extends State<_ProfilePage> {
+  final _keys = <String, GlobalKey>{};
+  bool _expanded = false;
+  bool _videos = false;
+  Map<String, dynamic> get p => widget.profile;
+  String get name => _text(p['businessName']);
+  String _media(String id) =>
+      '${AppConfig.apiBaseUrl.replaceAll(RegExp(r'/+$'), '')}/public-contractors/${Uri.encodeComponent(_text(p['slug']))}/media/${Uri.encodeComponent(id)}';
+
+  Future<void> _open(String value) async {
+    final uri = Uri.tryParse(value);
+    if (uri == null || !['https', 'http', 'tel'].contains(uri.scheme)) return;
+    try {
+      if (await launchUrl(uri, mode: LaunchMode.externalApplication)) return;
+    } catch (_) {}
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Unable to open this link.')),
+      );
+    }
+  }
+
+  Widget _image(String id, {BoxFit fit = BoxFit.cover}) => Image.network(
+    _media(id),
+    fit: fit,
+    width: double.infinity,
+    errorBuilder: (_, _, _) => const ColoredBox(
+      color: _soft,
+      child: Center(child: Icon(Icons.image_outlined, color: _forest)),
+    ),
+  );
+
+  Widget _section(String id, String title, List<Widget> children) => Container(
+    key: _keys.putIfAbsent(id, GlobalKey.new),
+    width: double.infinity,
+    padding: const EdgeInsets.symmetric(vertical: 28),
+    decoration: const BoxDecoration(
+      border: Border(bottom: BorderSide(color: _line)),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (title.isNotEmpty) ...[
+          Text(
+            title,
+            style: const TextStyle(
+              fontSize: 20,
+              fontWeight: FontWeight.w700,
+              letterSpacing: -.4,
+            ),
+          ),
+          const SizedBox(height: 14),
+        ],
+        ...children,
+      ],
+    ),
+  );
+
+  Widget _detail(String title, String value, {String? url}) => Padding(
+    padding: const EdgeInsets.only(bottom: 18),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          title,
+          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+        ),
+        const SizedBox(height: 3),
+        if (url == null)
+          Text(value, style: const TextStyle(color: _muted))
+        else
+          InkWell(
+            onTap: () => _open(url),
+            child: Text(value, style: const TextStyle(color: _forest)),
+          ),
+      ],
+    ),
+  );
+
+  Future<void> _gallery(
+    String title,
+    List<String> images,
+    List<String> videos,
+  ) => showDialog<void>(
+    context: context,
+    builder: (context) => Dialog.fullscreen(
+      backgroundColor: Colors.white,
+      child: Column(
+        children: [
+          AppBar(
+            title: Text(title),
+            automaticallyImplyLeading: false,
+            actions: [CloseButton(onPressed: () => Navigator.pop(context))],
+          ),
+          Expanded(
+            child: PageView(
+              children: [
+                for (final id in images)
+                  InteractiveViewer(child: _image(id, fit: BoxFit.contain)),
+                for (final id in videos)
+                  Center(
+                    child: TextButton.icon(
+                      onPressed: () => _open(_media(id)),
+                      icon: const Icon(Icons.play_circle),
+                      label: const Text('Play video'),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+
+  Widget _cards(
+    List<Map> cards, {
+    bool ideabooks = false,
+    bool videos = false,
+  }) {
+    if (cards.isEmpty) {
+      return Text(
+        videos ? 'No videos yet.' : 'No projects yet.',
+        style: const TextStyle(color: _muted),
+      );
+    }
+    return LayoutBuilder(
+      builder: (context, constraints) => Wrap(
+        spacing: 10,
+        runSpacing: 18,
+        children: cards.map((card) {
+          final cover = _text(card[videos ? 'thumbnail' : 'cover']);
+          final images = {
+            if (cover.isNotEmpty) cover,
+            ..._strings(card['images']),
+          }.toList();
+          final files = [
+            if (_text(card['file']).isNotEmpty) _text(card['file']),
+            ..._strings(card['videos']),
+          ];
+          final title = _text(card[videos ? 'title' : 'name']);
+          return SizedBox(
+            width: (constraints.maxWidth - 10) / 2,
+            child: InkWell(
+              onTap: () {
+                if (videos && _text(card['url']).isNotEmpty) {
+                  _open(_text(card['url']));
+                  return;
+                }
+                if (images.isNotEmpty || files.isNotEmpty) {
+                  _gallery(title, images, files);
+                }
+              },
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: AspectRatio(
+                      aspectRatio: 1.4,
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          if (images.isNotEmpty)
+                            _image(images.first)
+                          else
+                            const ColoredBox(
+                              color: _soft,
+                              child: Icon(
+                                Icons.photo_library_outlined,
+                                color: _forest,
+                                size: 32,
+                              ),
+                            ),
+                          if (videos)
+                            const Center(
+                              child: Icon(
+                                Icons.play_circle_fill,
+                                color: Colors.white,
+                                size: 42,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  if (ideabooks)
+                    Text(
+                      '${card['imageCount'] ?? _strings(card['images']).length} Images',
+                      style: const TextStyle(fontSize: 12, color: _muted),
+                    ),
+                ],
+              ),
+            ),
+          );
+        }).toList(),
+      ),
+    );
+  }
+
+  Widget _logo() {
+    final logo = _text(p['logo']);
+    Widget fallback = Center(
+      child: Text(
+        name.isEmpty ? 'C' : name.characters.first.toUpperCase(),
+        style: const TextStyle(
+          fontSize: 32,
+          fontWeight: FontWeight.w800,
+          color: _forest,
+        ),
+      ),
+    );
+    if (logo.isNotEmpty) {
+      try {
+        fallback = Image.memory(
+          base64Decode(logo.contains(',') ? logo.split(',').last : logo),
+          fit: BoxFit.cover,
+          errorBuilder: (_, _, _) => const Icon(Icons.business),
+        );
+      } catch (_) {}
+    }
+    return Container(
+      width: 76,
+      height: 76,
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: _soft,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Colors.white, width: 3),
+      ),
+      child: fallback,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final stats = p['stats'] is Map ? p['stats'] as Map : {};
+    final covers = _strings(p['coverImages']);
+    final services = _strings(p['services']);
+    final areas = _strings(p['areas']);
+    final credentials = _records(p['credentials']);
+    final books = _records(p['ideabooks']);
+    final sections = <String, String>{
+      if (_text(p['about']).isNotEmpty) 'about': 'About Us',
+      'projects': 'Projects',
+      'business': 'Business',
+      if (services.isNotEmpty) 'services': 'Services',
+      if (areas.isNotEmpty) 'areas': 'Areas',
+      if (credentials.isNotEmpty) 'credentials': 'Credentials',
+      if (books.isNotEmpty) 'ideabooks': 'Ideabooks',
+    };
+    return Theme(
+      data: Theme.of(context).copyWith(
+        textTheme: Theme.of(context).textTheme.apply(
+          fontFamily: 'PlusJakartaSans',
+          bodyColor: _ink,
+          displayColor: _ink,
+        ),
+      ),
+      child: Builder(
+        builder: (context) => DefaultTextStyle(
+          style: Theme.of(context).textTheme.bodyMedium!
+              .copyWith(fontSize: 14, height: 1.6),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(14),
+                  child: AspectRatio(
+                    aspectRatio: 1.7,
+                    child: covers.isEmpty
+                        ? const DecoratedBox(
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                colors: [
+                                  _soft,
+                                  Color(0xFFF7F8F6),
+                                  Color(0xFFDFE9CF),
+                                ],
+                              ),
+                            ),
+                          )
+                        : PageView(children: covers.map(_image).toList()),
+                  ),
+                ),
+                Transform.translate(
+                  offset: const Offset(0, -24),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _logo(),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Padding(
+                            padding: const EdgeInsets.only(top: 30),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  name,
+                                  style: const TextStyle(
+                                    fontSize: 24,
+                                    height: 1.14,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: -.72,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  '${stats['totalProjects'] ?? 0} Projects · ${stats['totalFollowers'] ?? 0} Followers',
+                                  style: const TextStyle(
+                                    fontSize: 13,
+                                    color: _muted,
+                                  ),
+                                ),
+                                if (_strings(p['mainServices']).isNotEmpty)
+                                  Text(
+                                    _strings(p['mainServices']).join(' · '),
+                                    style: const TextStyle(
+                                      fontSize: 13,
+                                      color: _forest,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    OutlinedButton.icon(
+                      onPressed: () async {
+                        const site = String.fromEnvironment(
+                          'EDEN_WEBSITE_URL',
+                          defaultValue: 'https://qualitycopilot.ca',
+                        );
+                        await Clipboard.setData(
+                          ClipboardData(
+                            text:
+                                '${site.replaceAll(RegExp(r'/+$'), '')}/${p['slug']}',
+                          ),
+                        );
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('Profile link copied.'),
+                            ),
+                          );
+                        }
+                      },
+                      icon: const Icon(Icons.share_outlined, size: 16),
+                      label: const Text('Share'),
+                    ),
+                    if (_text(p['website']).isNotEmpty)
+                      OutlinedButton(
+                        onPressed: () => _open(_text(p['website'])),
+                        child: const Text('Website ↗'),
+                      ),
+                    if (_text(p['phone']).isNotEmpty)
+                      OutlinedButton(
+                        onPressed: () => _open('tel:${p['phone']}'),
+                        child: const Text('Call'),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 22),
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      for (final section in sections.entries)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 18),
+                          child: TextButton(
+                            onPressed: () {
+                              final target = _keys[section.key]?.currentContext;
+                              if (target != null) {
+                                Scrollable.ensureVisible(
+                                  target,
+                                  duration: const Duration(milliseconds: 300),
+                                );
+                              }
+                            },
+                            child: Text(
+                              section.value,
+                              style: const TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                                color: _muted,
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                const Divider(height: 1, color: _line),
+                if (_text(p['about']).isNotEmpty)
+                  _section('about', '', [
+                    Text(
+                      _text(p['about']),
+                      maxLines: _expanded ? null : 3,
+                      overflow: _expanded ? null : TextOverflow.ellipsis,
+                    ),
+                    TextButton(
+                      onPressed: () => setState(() => _expanded = !_expanded),
+                      child: Text(_expanded ? 'Read less' : 'Read more'),
+                    ),
+                  ]),
+                _section('projects', '', [
+                  Row(
+                    children: [
+                      ChoiceChip(
+                        label: const Text('Projects'),
+                        selected: !_videos,
+                        onSelected: (_) => setState(() => _videos = false),
+                      ),
+                      const SizedBox(width: 8),
+                      ChoiceChip(
+                        label: const Text('Videos'),
+                        selected: _videos,
+                        onSelected: (_) => setState(() => _videos = true),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 18),
+                  _cards(
+                    _records(p[_videos ? 'videos' : 'projects']),
+                    videos: _videos,
+                  ),
+                ]),
+                _section('business', 'Business Details', [
+                  _detail('Business Name', name),
+                  _detail(
+                    'Followers',
+                    '${stats['totalFollowers'] ?? 0} Followers',
+                  ),
+                  if (_text(p['phone']).isNotEmpty)
+                    _detail(
+                      'Phone Number',
+                      p['phone'],
+                      url: 'tel:${p['phone']}',
+                    ),
+                  if (_records(p['socialLinks']).isNotEmpty)
+                    Wrap(
+                      spacing: 12,
+                      children: [
+                        for (final link in _records(p['socialLinks']))
+                          TextButton(
+                            onPressed: () => _open(_text(link['url'])),
+                            child: Text(_text(link['label'])),
+                          ),
+                      ],
+                    ),
+                  if (_text(p['website']).isNotEmpty)
+                    _detail('Website', p['website'], url: p['website']),
+                  if (_text(p['address']).isNotEmpty)
+                    _detail('Address', p['address']),
+                ]),
+                if (services.isNotEmpty)
+                  _section('services', 'Services Provided', [
+                    Wrap(
+                      spacing: 24,
+                      runSpacing: 8,
+                      children: services.map((s) => Text(s)).toList(),
+                    ),
+                  ]),
+                if (areas.isNotEmpty)
+                  _section('areas', 'Areas Served', [
+                    Wrap(
+                      spacing: 24,
+                      runSpacing: 8,
+                      children: areas.map((s) => Text(s)).toList(),
+                    ),
+                  ]),
+                if (credentials.isNotEmpty)
+                  _section('credentials', 'Credentials', [
+                    Text(
+                      '${credentials.length} Credentials',
+                      style: const TextStyle(color: _muted, fontSize: 13),
+                    ),
+                    for (final item in credentials)
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: SizedBox(
+                          width: 42,
+                          height: 42,
+                          child: _text(item['badge']).isEmpty
+                              ? const Icon(
+                                  Icons.verified_outlined,
+                                  color: _forest,
+                                )
+                              : _image(item['badge']),
+                        ),
+                        title: Text(_text(item['name'])),
+                      ),
+                  ]),
+                if (books.isNotEmpty)
+                  _section('ideabooks', '${books.length} Ideabooks', [
+                    _cards(books, ideabooks: true),
+                  ]),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

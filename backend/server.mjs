@@ -561,6 +561,15 @@ export function createApi({
       WHERE sessions.token = ? AND sessions.expires > ? AND users.blocked = 0
     `, session, Date.now());
     if (!user) fail(401, 'Sign in to continue.');
+    if(path==='/api/contractor-public-profile'&&method==='GET'){
+      if(user.role!=='contractor')fail(403,'Switch to contractor mode.');
+      if(!contractorPublicProfiles&&!contractorShowcase)return {profile:null};
+      const identity=await first('SELECT slug,published FROM contractor_public_profiles WHERE contractor_id=?',user.id);
+      if(!identity?.published)return {profile:null};
+      return {profile:contractorShowcase
+        ?await showcase.publicProfile(identity.slug)
+        :await publicContractors.profile(identity.slug)};
+    }
     if(path.startsWith('/api/home-content')||path==='/api/home-saved')return homeContent.route({path,method,user,read:()=>readJson(req)});
     if(path.startsWith('/api/contractor-onboarding'))return onboarding.route({path,method,user,read:()=>readJson(req,3_000_000)});
     if(path==='/api/contractor-portfolio'||path.startsWith('/api/contractor-portfolio/')){

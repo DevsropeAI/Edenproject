@@ -84,6 +84,9 @@ flutter:
   # the material Icons class.
   uses-material-design: true
   fonts:
+    - family: PlusJakartaSans
+      fonts:
+        - asset: assets/fonts/PlusJakartaSans.ttf
     - family: NunitoSans
       fonts:
         - asset: assets/fonts/NunitoSans.ttf
