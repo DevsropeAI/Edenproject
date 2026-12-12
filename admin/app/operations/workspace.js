@@ -1,7 +1,8 @@
 'use client';
-import {useEffect,useState} from 'react';
+import {useEffect,useRef,useState} from 'react';
 import {useRouter} from 'next/navigation';
 import {saveOperation} from '../operations-actions';
+import AdminSidebar,{AdminPageHeader} from '../admin-sidebar';
 import styles from './workspace.module.css';
 
 const views={leads:'Leads',projects:'Projects',tasks:'Tasks',schedule:'Schedule'};
@@ -14,45 +15,65 @@ function utcInput(value){const d=new Date(value);if(!Number.isFinite(d.getTime()
 export default function OperationsWorkspace({records,contractors,view,selectedId}){
   const [search,setSearch]=useState('');
   const [filter,setFilter]=useState('all');
+  const [page,setPage]=useState(1),[pageSize,setPageSize]=useState(10);
   const selected=records.find(r=>r.id===selectedId);
+  const taskView=['tasks','schedule'].includes(view);
   const matches=r=>[r.title,r.customerName,r.contractorName,r.address,'#'+r.id].filter(Boolean).join(' ').toLowerCase().includes(search.toLowerCase());
   const visible=records.filter(r=>matches(r)&&(view==='leads'?r.stage==='lead':r.stage==='project')&&(filter==='all'||(filter==='unassigned'?!r.contractorId:filter==='assigned'?!!r.contractorId:closed(r))));
-  const tasks=records.flatMap(record=>(record.tasks??[]).map(task=>({record,task}))).filter(({record,task})=>matches(record)&&(filter==='all'||task.status===filter)).sort((a,b)=>a.task.startsAt.localeCompare(b.task.startsAt));
+  const tasks=records.flatMap(record=>(record.tasks??[]).map(task=>({record,task}))).filter(({record,task})=>(matches(record)||task.title.toLowerCase().includes(search.toLowerCase()))&&(filter==='all'||task.status===filter)).sort((a,b)=>a.task.startsAt.localeCompare(b.task.startsAt));
+  const results=taskView?tasks:visible;
+  const pages=Math.max(1,Math.ceil(results.length/pageSize)),currentPage=Math.min(page,pages);
+  const displayed=results.slice((currentPage-1)*pageSize,currentPage*pageSize);
+  const filters=taskView?{all:'All tasks',...statusLabels}:{all:'All',assigned:'Assigned',unassigned:'Unassigned',closed:'Completed / cancelled'};
   return <div className="shell">
-    <aside><a className="brand" href="/" aria-label="Quality Copilot admin home"><img src="/brand/qualitycopilot-logo.png" alt="Quality Copilot" width={680} height={130}/><span>Admin</span></a>
-      <nav aria-label="Operations"><a href="/">Dashboard</a><a href="/?section=ServiceRequests">Customer requests</a>
-        {Object.entries(views).map(([key,label])=><a key={key} href={'/operations?view='+key} aria-current={view===key?'page':undefined}>{label}</a>)}
-        <a href="/?section=Quotations">Quotations</a><a href="/?section=Contractors">Subcontractors</a><a href="/?section=Orders">Orders</a>
-      </nav>
-    </aside>
+    <AdminSidebar><nav aria-label="Operations"><a href="/">Dashboard</a><a href="/?section=ServiceRequests">Customer requests</a>
+      {Object.entries(views).map(([key,label])=><a key={key} href={'/operations?view='+key} aria-current={view===key?'page':undefined}>{label}</a>)}
+      <a href="/?section=Quotations">Quotations</a><a href="/?section=Contractors">Subcontractors</a><a href="/?section=Orders">Orders</a>
+    </nav></AdminSidebar>
     <main className={styles.main}>
-      <header className={styles.heading}><div><span className={styles.eyebrow}>ADMIN WORKSPACE</span><h1>{views[view]}</h1><p>Customer request → assigned lead → project → scheduled tasks</p></div><a className="button-secondary" href="/?section=ServiceRequests">View customer requests</a></header>
+      <AdminPageHeader/>
       <div className={styles.metrics}>
-        {[['Unassigned leads',records.filter(r=>r.stage==='lead'&&!r.contractorId&&!closed(r)).length],['Assigned leads',records.filter(r=>r.stage==='lead'&&r.contractorId&&!closed(r)).length],['Projects',records.filter(r=>r.stage==='project').length],['Open tasks',records.flatMap(r=>r.tasks??[]).filter(t=>!['completed','cancelled'].includes(t.status)).length]].map(([label,count])=><article key={label}><span>{label}</span><strong>{count}</strong></article>)}
+        {[['Unassigned leads',records.filter(r=>r.stage==='lead'&&!r.contractorId&&!closed(r)).length],['Assigned leads',records.filter(r=>r.stage==='lead'&&r.contractorId&&!closed(r)).length],['Projects',records.filter(r=>r.stage==='project').length],['Open tasks',records.flatMap(r=>r.tasks??[]).filter(t=>!['completed','cancelled'].includes(t.status)).length]].map(([label,count],i)=><article key={label}><span className={styles.metricIcon}>{['↗','◎','▤','✓'][i]}</span><div><span>{label}</span><strong>{count}</strong></div></article>)}
       </div>
-      <div className={styles.toolbar}><label>Search<input type="search" placeholder="Customer, subcontractor, address or #ID" value={search} onChange={e=>setSearch(e.target.value)}/></label><label>Filter<select value={filter} onChange={e=>setFilter(e.target.value)}>
-        <option value="all">All</option>{['tasks','schedule'].includes(view)?Object.entries(statusLabels).map(([value,label])=><option key={value} value={value}>{label}</option>):<><option value="assigned">Assigned</option><option value="unassigned">Unassigned</option><option value="closed">Completed / cancelled</option></>}
-      </select></label></div>
-      {selected&&<RecordDetail key={selected.id} record={selected} contractors={contractors} view={view}/>}
-      {['tasks','schedule'].includes(view)?<section className={styles.list} aria-label={views[view]}>
-        {tasks.length===0&&<p>No matching tasks. Open a project to schedule its first task.</p>}
-        {tasks.map(({record,task})=><article className={styles.taskCard} key={task.id}>
-          <div><span className={styles.badge}>{statusLabels[task.status]}</span><h3>{task.title}</h3><p>{record.title} · #{record.id} · {record.contractorName}</p><p>{date(task.startsAt,task.timeZone)} – {date(task.endsAt,task.timeZone)} <strong>({task.timeZone})</strong></p>{task.instructions&&<p className={styles.instructions}>{task.instructions}</p>}</div>
-          <a className="button-secondary" href={'/operations?view='+view+'&id='+record.id}>Open project / edit task</a>
-        </article>)}
-      </section>:<section className={styles.list} aria-label={views[view]}>
-        {!visible.length&&<p>No matching {view}.</p>}
-        {visible.map(record=><article className={styles.record} key={record.id}>
-          <div><span className={styles.badge}>{record.stage==='project'?'Project':record.contractorId?'Assigned lead':'Awaiting assignment'}</span><h3>{record.title} <small>#{record.id}</small></h3><p>{record.customerName} · {record.address||'Address not provided'}</p><p>Subcontractor: <strong>{record.contractorName||'Not assigned'}</strong> · Booking: {record.status}</p>{record.stage==='project'&&<p>{record.tasks.length} tasks · Converted {date(record.convertedAt)}</p>}</div>
-          <a className="button-primary" href={'/operations?view='+view+'&id='+record.id}>Open {record.stage}</a>
-        </article>)}
-      </section>}
+      <section className={styles.panel}>
+        <div className={styles.panelHeading}><div><h2>{views[view]}</h2><p>{view==='leads'?'Manage customer requests, subcontractor assignments and project conversions.':view==='projects'?'Track assigned projects and organize the work ahead.':'Review scheduled work, instructions and task progress.'}</p></div><a className="button-primary" href="/?section=ServiceRequests">View customer requests</a></div>
+        <div className={styles.viewTabs}>{Object.entries(views).map(([key,label])=><a key={key} href={'/operations?view='+key} aria-current={view===key?'page':undefined}>{label}</a>)}</div>
+        <div className={styles.toolbar}><label>Search {views[view].toLowerCase()}<div className={styles.search}><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg><input type="search" placeholder="Search customer, subcontractor, address or #ID…" value={search} onChange={e=>{setSearch(e.target.value);setPage(1);}}/></div></label><div className={styles.resultCount}>{results.length} {taskView?'tasks':view} found<label>Show<select aria-label="Rows per page" value={pageSize} onChange={e=>{setPageSize(Number(e.target.value));setPage(1);}}>{[10,25,50].map(n=><option key={n}>{n}</option>)}</select></label></div></div>
+        <div className={styles.filterBar} aria-label="Status filters">{Object.entries(filters).map(([key,label])=><button type="button" key={key} aria-pressed={filter===key} onClick={()=>{setFilter(key);setPage(1);}}>{label}</button>)}</div>
+        <div className={styles.tableScroll}><table className={styles.table}>
+          <thead><tr>{(taskView?['Task','Project','Subcontractor','Schedule','Status','']:['Request / project','Customer','Address','Subcontractor',view==='projects'?'Tasks':'Quotation','Status','']).map((label,i)=><th scope="col" key={i}>{label||<span className={styles.srOnly}>Actions</span>}</th>)}</tr></thead>
+          <tbody>{!displayed.length&&<tr><td colSpan={taskView?6:7} className={styles.empty}><strong>No matching {taskView?'tasks':view}</strong><span>{taskView?'Open a project to schedule its first task.':'Try another search or status filter.'}</span></td></tr>}
+            {taskView?displayed.map(({record,task})=><tr key={task.id}><td><strong>{task.title}</strong><span className={styles.secondary}>{task.instructions||'No additional instructions'}</span></td><td>{record.title}<span className={styles.secondary}>#{record.id}</span></td><td>{record.contractorName||'Not assigned'}</td><td><span>{date(task.startsAt,task.timeZone)}</span><span className={styles.secondary}>Until {date(task.endsAt,task.timeZone)} · {task.timeZone}</span></td><td><span className={styles.badge} data-status={task.status}>{statusLabels[task.status]}</span></td><td><a className={styles.rowAction} href={'/operations?view='+view+'&id='+record.id}>Manage <span aria-hidden="true">↗</span></a></td></tr>):displayed.map(record=><tr key={record.id}>
+              <td><a className={styles.titleLink} href={'/operations?view='+view+'&id='+record.id}>{record.title}</a><span className={styles.secondary}>#{record.id} · {record.stage==='project'?'Project':'Customer request'}</span></td><td>{record.customerName}</td><td><span className={styles.address}>{record.address||'Not provided'}</span></td><td>{record.contractorName?<span className={styles.person}><span>{record.contractorName.slice(0,1)}</span>{record.contractorName}</span>:<span className={styles.secondary}>Not assigned</span>}</td><td>{record.stage==='project'?record.tasks.length+' tasks':<span className={styles.quotation}>{record.quotationStatus||'Not issued'}</span>}</td><td><span className={styles.badge} data-status={closed(record)?'cancelled':record.contractorId?'assigned':'unassigned'}>{closed(record)?record.status:record.stage==='project'?'Project':record.contractorId?'Assigned':'Unassigned'}</span></td><td><a className={styles.rowAction} href={'/operations?view='+view+'&id='+record.id}>Open <span aria-hidden="true">↗</span></a></td>
+            </tr>)}
+          </tbody>
+        </table></div>
+        <div className={styles.pagination}><span>{results.length?`${(currentPage-1)*pageSize+1}–${Math.min(currentPage*pageSize,results.length)} of ${results.length}`:'0 results'}</span><div><button type="button" disabled={currentPage===1} onClick={()=>setPage(currentPage-1)}>← Previous</button><span>{currentPage} / {pages}</span><button type="button" disabled={currentPage===pages} onClick={()=>setPage(currentPage+1)}>Next →</button></div></div>
+      </section>
+      {selected&&<><a className={styles.detailBackdrop} href={'/operations?view='+view} aria-label="Close record details"/><RecordDetail key={selected.id} record={selected} contractors={contractors} view={view}/></>}
     </main>
   </div>;
 }
 
 function RecordDetail({record,contractors,view}){
   const router=useRouter();
+  const panel=useRef(null);
+  useEffect(()=>{
+    const previous=document.activeElement;
+    const overflow=document.body.style.overflow;
+    document.body.style.overflow='hidden';
+    panel.current?.focus();
+    const keyboard=event=>{
+      if(event.key==='Escape'){event.preventDefault();router.push('/operations?view='+view);}
+      if(event.key!=='Tab')return;
+      const focusable=Array.from(panel.current?.querySelectorAll('a[href],button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled)')??[]).filter(el=>el.getClientRects().length&&!el.closest('fieldset:disabled'));
+      const first=focusable[0],last=focusable.at(-1);
+      if(event.shiftKey&&(document.activeElement===first||document.activeElement===panel.current)){event.preventDefault();last?.focus();}
+      else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first?.focus();}
+    };
+    document.addEventListener('keydown',keyboard);
+    return()=>{document.body.style.overflow=overflow;document.removeEventListener('keydown',keyboard);if(previous?.isConnected)previous.focus();};
+  },[router,view]);
   const [busy,setBusy]=useState(false),[feedback,setFeedback]=useState(null),[editing,setEditing]=useState(null);
   const [zone,setZone]=useState('UTC');
   useEffect(()=>setZone(Intl.DateTimeFormat().resolvedOptions().timeZone),[]);
@@ -68,7 +89,7 @@ function RecordDetail({record,contractors,view}){
     try{await save({action:'saveTask',...(editing?{taskId:editing.id}:{}),title:form.get('title'),instructions:form.get('instructions'),status:form.get('status'),startsAt:utcInput(form.get('startsAt')),endsAt:utcInput(form.get('endsAt')),timeZone:zone});}
     catch(error){setFeedback({ok:false,message:error.message});}
   }
-  return <section className={styles.detail} aria-label="Selected record">
+  return <section ref={panel} tabIndex={-1} role="dialog" aria-modal="true" className={styles.detail} aria-label="Selected record">
     <div className={styles.heading}><div><span className={styles.eyebrow}>{record.stage==='project'?'PROJECT':'LEAD'} #{record.id}</span><h2>{record.title}</h2></div><a href={'/operations?view='+view}>Close</a></div>
     <dl className={styles.facts}><div><dt>Customer</dt><dd>{record.customerName}</dd></div><div><dt>Subcontractor</dt><dd>{record.contractorName||'Not assigned'}</dd></div><div><dt>Address</dt><dd>{record.address||'Not provided'}</dd></div><div><dt>Quotation</dt><dd>{record.quotationStatus||'Not issued'}</dd></div></dl>
     <a className={styles.link} href={'/?'+new URLSearchParams({section:record.contractorId?'Orders':'ServiceRequests',search:'#'+record.id})}>View full customer request, photos & quotation →</a>

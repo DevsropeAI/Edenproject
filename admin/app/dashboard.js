@@ -1,3 +1,4 @@
+import AdminSidebar,{AdminPageHeader} from './admin-sidebar';
 import QuotationPanel from './quotation-panel';
 import ServiceImageInput from './service-image-input';
 import { updateStatus, createService, dispatchJob } from './actions';
@@ -83,8 +84,7 @@ export function Dashboard({ data, section, search, result, mapData, mapError, ma
   return (
     <AdminNotificationRoot key={section+':'+search} section={section} targets={records.map(record=>String(record.id))}><div className="shell">
       <RequestPanelRefresh section={section}/>
-      <aside>
-        <a className="brand" href="/" aria-label="QualityCopilot Admin home"><img src="/brand/qualitycopilot-logo.png" alt="QualityCopilot" width={680} height={130}/><span>Admin</span></a>
+      <AdminSidebar>
         <nav aria-label="Operations">
           {Object.keys(data).map(name => (
             <a key={name} href={'/?section=' + encodeURIComponent(name)} aria-current={name === section ? 'page' : undefined}>
@@ -101,9 +101,9 @@ export function Dashboard({ data, section, search, result, mapData, mapError, ma
           <a href="/content/ideas">Home photo posts</a>
           <a href="/content/blogs">Home blogs</a>
         </nav>
-      </aside>
+      </AdminSidebar>
       <main>
-        <header className="admin-topbar"><h1>Marketplace operations</h1><AdminNotificationBell/></header>
+        <AdminPageHeader><AdminNotificationBell/></AdminPageHeader>
         <LiveJourneyAlerts/>
         <QuotationAlerts/>
         <section className="metrics" aria-label="Marketplace metrics">
@@ -156,7 +156,7 @@ function LongTermRequest({record, contractors,services, section, search}) {
     ['Driveway',measurements.driveway],['Walkway',measurements.walkway],['Front yard',yard('frontYard')],['Backyard',yard('backyard')]];
   return <article className="long-term-request" id={'request-'+record.id}>
     <header className="request-heading"><div><span className="request-eyebrow">Awaiting assignment</span><h3>{record.title}</h3><p>{record.detail}</p></div><span className="request-number">#{record.id}</span></header>
-    <div className="request-content"><section aria-label="Job information"><h4>Job information</h4><p className="request-address">{record.address}</p>
+    <details className="request-expand"><summary>View request details & assign subcontractor</summary><div className="request-content"><section aria-label="Job information"><h4>Job information</h4><p className="request-address">{record.address}</p>
       <ProjectAnswers data={record}/>
       <a className="button-primary" href={'/?'+new URLSearchParams({section:'Quotations',search:'#'+record.id})+'#quotation-'+record.id}>Prepare / view quotation</a>
       {record.customerQuotation&&<p role="status">Quotation {record.customerQuotation.status} · Email {record.customerQuotation.emailStatus}</p>}
@@ -167,6 +167,6 @@ function LongTermRequest({record, contractors,services, section, search}) {
       <label htmlFor={'note-'+record.id}>Admin note <span>(optional)</span></label><input id={'note-'+record.id} name="note" maxLength={2000}/>
       <button type="submit" disabled={!!record.customerQuotation&&record.customerQuotation.status!=='approved'}>Assign request</button>
       {record.customerQuotation&&record.customerQuotation.status!=='approved'&&<p role="status">{record.customerQuotation.status==='rejected'?'The customer rejected this quotation. Send a revision and obtain approval before assigning.':'Waiting for customer approval. This request stays here until the quotation is approved and a contractor is assigned.'}</p>}
-    </form></div>
+    </form></div></details>
   </article>;
 }

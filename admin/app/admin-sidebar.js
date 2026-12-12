@@ -1,0 +1,33 @@
+'use client';
+import {Children,cloneElement,isValidElement,useState} from 'react';
+
+export function AdminIcon({href='',name=''}){
+  const key=(href+' '+name).toLowerCase();
+  let paths=['M3 3h7v7H3z','M14 3h7v7h-7z','M3 14h7v7H3z','M14 14h7v7h-7z'];
+  if(/customer|contractor|lead|verification/.test(key))paths=['M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2','M16 3a4 4 0 0 1 0 8','M22 21v-2a4 4 0 0 0-3-3.87','M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0'];
+  else if(/schedule|calendar/.test(key))paths=['M8 2v4m8-4v4','M3 10h18','M5 4h14a2 2 0 0 1 2 2v14H3V6a2 2 0 0 1 2-2Z'];
+  else if(/task/.test(key))paths=['m3 6 2 2 4-4','M13 6h8','m3 16 2 2 4-4','M13 16h8'];
+  else if(/project|orders/.test(key))paths=['M3 7h7l2 2h9v11H3Z','M3 7V4h6l3 3'];
+  else if(/quotation|payment|service|support/.test(key))paths=['M6 3h9l4 4v14H6Z','M14 3v5h5','M9 12h7m-7 4h7'];
+  else if(/content|website/.test(key))paths=['M3 3h18v18H3Z','m3 16 5-5 4 4 3-3 6 6','M15 7h.01'];
+  return <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths.map((d,i)=><path d={d} key={i}/>)}</svg>;
+}
+function decorate(children){return Children.map(children,child=>{
+  if(!isValidElement(child))return child;
+  if(child.type==='a'){
+    const label=Children.toArray(child.props.children).filter(value=>typeof value==='string').join(' ').trim()||child.props.href;
+    return cloneElement(child,{title:label,'aria-label':label},<><AdminIcon href={child.props.href}/><span className="admin-nav-label">{child.props.children}</span></>);
+  }
+  if(child.type==='nav')return cloneElement(child,{},decorate(child.props.children));
+  return child;
+});}
+export default function AdminSidebar({children}){
+  const [collapsed,setCollapsed]=useState(false);
+  return <aside className={'admin-sidebar'+(collapsed?' admin-sidebar--collapsed':'')}>
+    <div className="admin-sidebar-brand"><a href="/" aria-label="Quality Copilot admin home"><span className="admin-brand-mark">Q</span><span className="admin-brand-name">Quality Copilot<small>Operations workspace</small></span></a><button type="button" onClick={()=>setCollapsed(!collapsed)} aria-label={collapsed?'Expand navigation':'Collapse navigation'} aria-expanded={!collapsed}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d={collapsed?'m9 6 6 6-6 6':'m15 6-6 6 6 6'}/></svg></button></div>
+    <span className="admin-nav-caption">MAIN NAVIGATION</span>
+    <div className="admin-sidebar-links">{decorate(children)}</div>
+    <div className="admin-sidebar-account"><span className="admin-avatar">A</span><span className="admin-nav-label"><strong>Administrator</strong><small>Admin access</small></span></div>
+  </aside>;
+}
+export function AdminPageHeader({children}){return <header className="admin-control-header"><div><span>PROJECT & LEAD MANAGEMENT</span><h1>Admin Control Center</h1></div><div className="admin-header-actions">{children}<span className="admin-header-divider"/><span className="admin-header-avatar" aria-label="Signed in as administrator">A</span></div></header>;}
