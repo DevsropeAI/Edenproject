@@ -1,3 +1,4 @@
+import {appendContractorEvent} from './contractor-events.mjs';
 import {quotationItems} from './quotation-items.mjs';
 import { randomUUID } from 'node:crypto';
 import { validateAdminPatch } from './admin-booking-updates.mjs';
@@ -47,6 +48,7 @@ export function createCustomerQuotations(db, sendEmail) {
         const previous = details.customerQuotation;
         const history = [...(details.quotationHistory ?? []), ...(previous ? [{id:previous.id,number:previous.number,status:previous.status,createdAt:previous.createdAt,reviewedAt:previous.reviewedAt,budgetCents:previous.budgetCents}] : [])].slice(-20);
         const next = { ...details, quotationNumber: quotation.number, quotationHistory: history, customerQuotation: quotation };
+        appendContractorEvent(next,{contractorId:row.contractor_id||row.assigned_contractor_id,category:'quotations',title:'Estimate issued',message:'Estimate '+quotation.number+' is available for your assigned work.',id:'estimate:'+quotation.id,createdAt:quotation.createdAt});
         await c.execute('UPDATE bookings SET details=?,version=version+1 WHERE id=? AND version=?', [JSON.stringify(next),id,row.version]);
         await c.commit();
       } catch (error) { await c.rollback(); throw error; } finally { c.release(); }
@@ -77,6 +79,7 @@ export function createCustomerQuotations(db, sendEmail) {
         const next = body.decision === 'approve' ? applyAdminPatch(details, q.patch) : {...details};
         if(body.decision==='approve'&&q.lineItems)next.quotationLineItems=q.lineItems;
         next.customerQuotation = {...q,status,reviewedAt:new Date().toISOString()};
+        appendContractorEvent(next,{contractorId:row.contractor_id||row.assigned_contractor_id,category:'quotations',title:'Estimate '+status,message:'The customer '+status+' estimate '+(q.number??'')+'.',id:'estimate:'+q.id+':'+status});
         await c.execute('UPDATE bookings SET details=?,version=version+1 WHERE id=? AND version=?',[JSON.stringify(next),id,row.version]);
         await c.commit(); return {status};
       } catch (error) { await c.rollback(); throw error; } finally { c.release(); }

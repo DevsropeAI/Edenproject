@@ -1,3 +1,4 @@
+import {appendContractorEvent} from './contractor-events.mjs';
 import {randomUUID} from 'node:crypto';
 const fail=(status,message)=>{throw Object.assign(Error(message),{status});};
 const parse=value=>typeof value==='string'?JSON.parse(value):value??{};
@@ -20,7 +21,8 @@ export function validateTask(body,contractorId,previous){
   const phase=text(body.phase??previous?.phase??'General',100,true);
   return {id:previous?.id??randomUUID(),title,instructions,phase,contractorId,
     startsAt:new Date(body.startsAt).toISOString(),endsAt:new Date(body.endsAt).toISOString(),
-    timeZone:body.timeZone,status:body.status,createdAt:previous?.createdAt??now,updatedAt:now};
+    timeZone:body.timeZone,status:body.status,createdAt:previous?.createdAt??now,updatedAt:now,
+    ...(body.status==='completed'?{completedAt:previous?.status==='completed'?previous.completedAt??now:now,...(previous?.status==='completed'&&previous.completedBy?{completedBy:previous.completedBy}:{})}:{})};
 }
 
 // Used exclusively behind the admin-key boundary. Workflow is independent of
@@ -61,6 +63,7 @@ export function createAdminOperations(db){
         const [[contractor]]=contractorId?await c.execute('SELECT id FROM users WHERE id=? AND contractor=1 AND blocked=0 FOR UPDATE',[contractorId]):[[true]];
         if(!contractor)fail(409,'The assigned subcontractor is unavailable.');
         const workflow={...(details.adminWorkflow??{})};
+        const previousTask=(workflow.tasks??[]).find(t=>t.id===body.taskId);
         if(body.action==='setStatus'){
           workflow.status=text(body.status,60,true);
           if(typeof body.color!=='string'||!/^#[0-9a-fA-F]{6}$/.test(body.color))fail(400,'Choose a status color.');
@@ -81,6 +84,13 @@ export function createAdminOperations(db){
           workflow.tasks=tasks;
         }
         details.adminWorkflow=workflow;
+        if(body.action==='convert')appendContractorEvent(details,{contractorId,category:'projects',title:'Lead converted to project',message:workflow.projectName+' is now in Projects.'});
+        if(body.action==='setStatus')appendContractorEvent(details,{contractorId,category:workflow.stage==='project'?'projects':'jobs',title:'Status updated',message:(workflow.projectName||details.serviceTitle||'Your lead')+' · '+workflow.status});
+        if(body.action==='saveTask'){
+          const task=body.taskId?workflow.tasks.find(t=>t.id===body.taskId):workflow.tasks.at(-1);
+          const scheduleChanged=!previousTask||previousTask.startsAt!==task.startsAt||previousTask.endsAt!==task.endsAt||previousTask.timeZone!==task.timeZone;
+          appendContractorEvent(details,{contractorId,category:scheduleChanged?'schedules':'tasks',title:!previousTask?'New task scheduled':scheduleChanged?'Schedule updated':'Task updated',message:task.title+' · '+task.status.replaceAll('_',' '),id:'task:'+task.id+':'+(row.version+1),entityId:task.id,createdAt:task.updatedAt});
+        }
         const [saved]=await c.execute('UPDATE bookings SET details=?,version=version+1 WHERE id=? AND version=?',[JSON.stringify(details),id,row.version]);
         if(!saved.affectedRows)fail(409,'This record changed. Refresh before saving.');
         await c.commit();return {version:row.version+1,stage:workflow.stage};

@@ -27,11 +27,11 @@ export function createHomeContent(run){
     const rows=await run("SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('home_content','home_saved_content')");
     return rows.length===2;
   }
-  return {async route({path,method,user,admin=false,read}){
+  return {async route({path,method,user,admin=false,publicRead=false,read}){
     const root=admin?'/api/admin/home-content':'/api/home-content';
     const savedPath='/api/home-saved';
     if(!path.startsWith(root)&&!( !admin&&path===savedPath))return undefined;
-    if(!admin&&user?.role!=='customer')fail(403,'Customer sign-in is required.');
+    if(!admin&&user?.role!=='customer'&&!(publicRead&&method==='GET'&&path!==savedPath))fail(403,'Customer sign-in is required.');
     if(!await ready())fail(503,'Home content is awaiting database migration 008.');
     if(path===savedPath){
       if(method==='GET'){

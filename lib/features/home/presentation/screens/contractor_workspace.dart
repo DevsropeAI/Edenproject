@@ -270,6 +270,27 @@ class _ContractorWorkListState extends ConsumerState<ContractorWorkList> {
                 final record = _map(entry['record']);
                 final task = _map(entry['task']);
                 final quotation = _map(record['quotation']);
+                if (taskView)
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      TextButton.icon(
+                        onPressed: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => ContractorWorkDetail(
+                              recordId: _label(record['id']),
+                            ),
+                          ),
+                        ),
+                        icon: const Icon(Icons.folder_outlined, size: 16),
+                        label: Text(_label(record['title'])),
+                      ),
+                      ContractorTaskCard(
+                        task: task,
+                        recordId: _label(record['id']),
+                      ),
+                    ],
+                  );
                 return _WorkCard(
                   child: InkWell(
                     onTap: () => Navigator.of(context).push(
@@ -447,21 +468,28 @@ class _ContractorWorkDetailState extends ConsumerState<ContractorWorkDetail> {
                     'Assignments, project stages and schedules are managed by your admin.',
                     style: TextStyle(fontSize: 12, color: Color(0xFF7B8277)),
                   ),
-                  if (_view == 'Overview')
-                    _section('Request details', [
+                  if (_view == 'Overview') ...[
+                    _infoCard('Customer', Icons.person_outline, [
+                      _field(
+                        'Name',
+                        request['contactName'] ?? record['customerName'],
+                      ),
+                      _field('Phone', request['contactPhone']),
+                    ]),
+                    _infoCard('Property', Icons.location_on_outlined, [
+                      _field('Address', property['address']),
+                      _field('Property type', property['type']),
+                      _field('Property instructions', property['notes']),
+                    ]),
+                    _infoCard('Scope of work', Icons.assignment_outlined, [
                       _field('Service', request['serviceTitle']),
-                      _field('Contact name', request['contactName']),
-                      _field('Contact phone', request['contactPhone']),
+                      _field('Purpose', request['purpose']),
+                      _field('Start timeframe', request['startTimeframe']),
+                      _field('Instructions', request['notes']),
                       _field(
                         'Additional comments',
                         request['additionalComments'],
                       ),
-                      _field('Address', property['address']),
-                      _field('Property type', property['type']),
-                      _field('Purpose', request['purpose']),
-                      _field('Start timeframe', request['startTimeframe']),
-                      _field('Instructions', request['notes']),
-                      _field('Property instructions', property['notes']),
                       _field('Assignment note', record['assignmentNote']),
                       if (request['estimatedBudgetCents'] is num)
                         _field(
@@ -480,9 +508,14 @@ class _ContractorWorkDetailState extends ConsumerState<ContractorWorkDetail> {
                               ? (answer['value'] as List).join(', ')
                               : answer['value'],
                         ),
-                      _photo(request['referencePhoto']),
-                      _photo(property['photo']),
                     ]),
+                    if (request['referencePhoto'] != null ||
+                        property['photo'] != null)
+                      _infoCard('Photos', Icons.photo_library_outlined, [
+                        _photo(request['referencePhoto']),
+                        _photo(property['photo']),
+                      ]),
+                  ],
                   if (_view == 'Estimates')
                     _section(
                       'Quotation',
@@ -513,46 +546,11 @@ class _ContractorWorkDetailState extends ConsumerState<ContractorWorkDetail> {
                             ],
                     ),
                   if (_view == 'Tasks')
-                    _section('Tasks & schedule', [
+                    _section('Project tasks', [
                       if (_maps(record['tasks']).isEmpty)
                         const Text('No tasks scheduled by admin yet.'),
                       for (final task in _maps(record['tasks']))
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 12),
-                          child: _WorkCard(
-                            child: Padding(
-                              padding: const EdgeInsets.all(14),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    _label(task['title']),
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w700,
-                                      fontSize: 15,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 8),
-                                  _StatusPill(_status(task['status'])),
-                                  const SizedBox(height: 12),
-                                  _field(
-                                    'Starts (your local time)',
-                                    _time(task['startsAt']),
-                                  ),
-                                  _field(
-                                    'Ends (your local time)',
-                                    _time(task['endsAt']),
-                                  ),
-                                  _field(
-                                    'Admin scheduling timezone',
-                                    task['timeZone'],
-                                  ),
-                                  _field('Instructions', task['instructions']),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
+                        ContractorTaskCard(task: task, recordId: recordId),
                     ]),
                 ],
               ),
@@ -596,6 +594,186 @@ class _ContractorWorkDetailState extends ConsumerState<ContractorWorkDetail> {
   );
 }
 
+Widget _infoCard(String title, IconData icon, List<Widget> children) => Padding(
+  padding: const EdgeInsets.only(top: 18),
+  child: _WorkCard(
+    child: Padding(
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(icon, size: 20),
+              const SizedBox(width: 10),
+              Text(
+                title,
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ),
+          const Divider(height: 30),
+          ...children,
+        ],
+      ),
+    ),
+  ),
+);
+
+class ContractorTaskCard extends ConsumerStatefulWidget {
+  const ContractorTaskCard({
+    super.key,
+    required this.task,
+    required this.recordId,
+  });
+  final Map<String, dynamic> task;
+  final String recordId;
+  @override
+  ConsumerState<ContractorTaskCard> createState() => _ContractorTaskCardState();
+}
+
+class _ContractorTaskCardState extends ConsumerState<ContractorTaskCard> {
+  bool busy = false;
+  @override
+  Widget build(BuildContext context) {
+    final task = widget.task;
+    final completed = task['status'] == 'completed';
+    final cancelled = task['status'] == 'cancelled';
+    final due = DateTime.tryParse(_label(task['endsAt']))?.toLocal();
+    final overdue =
+        !completed && !cancelled && due != null && due.isBefore(DateTime.now());
+    final color = overdue
+        ? const Color(0xFFB42318)
+        : completed
+        ? const Color(0xFF23734C)
+        : const Color(0xFF48645A);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: _WorkCard(
+        child: Padding(
+          padding: const EdgeInsets.all(18),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    completed
+                        ? Icons.check_circle
+                        : Icons.radio_button_unchecked,
+                    color: color,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      _label(task['title']),
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                        height: 1.4,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  _StatusPill(_status(task['status'])),
+                  if (_label(task['phase']).isNotEmpty)
+                    _StatusPill(_label(task['phase'])),
+                ],
+              ),
+              const SizedBox(height: 16),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: .07),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      completed
+                          ? 'Completed'
+                          : cancelled
+                          ? 'Cancelled'
+                          : overdue
+                          ? 'Overdue · Deadline passed'
+                          : 'Deadline · your local time',
+                      style: TextStyle(
+                        color: color,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      completed
+                          ? (task['completedAt'] == null
+                                ? 'Task completed'
+                                : _time(task['completedAt']))
+                          : due == null
+                          ? 'Not scheduled'
+                          : DateFormat('EEE, MMM d, y · h:mm a').format(due),
+                      style: TextStyle(
+                        color: color,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 14),
+              _field('Starts · your local time', _time(task['startsAt'])),
+              if (completed)
+                _field('Deadline · your local time', _time(task['endsAt'])),
+              _field('Schedule timezone', task['timeZone']),
+              _field('Instructions', task['instructions']),
+              if (!completed && !cancelled)
+                FilledButton.icon(
+                  onPressed: busy
+                      ? null
+                      : () async {
+                          setState(() => busy = true);
+                          try {
+                            await ref
+                                .read(apiClientProvider)
+                                .post(
+                                  '/contractor-workspace/${widget.recordId}/tasks/${task['id']}/complete',
+                                );
+                            ref.invalidate(contractorWorkspaceProvider);
+                          } catch (_) {
+                            if (context.mounted)
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text(
+                                    'Could not complete task. Refresh and try again.',
+                                  ),
+                                ),
+                              );
+                          } finally {
+                            if (mounted) setState(() => busy = false);
+                          }
+                        },
+                  icon: Icon(busy ? Icons.hourglass_top : Icons.check),
+                  label: Text(busy ? 'Saving…' : 'Mark complete'),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 String _money(dynamic cents, dynamic currency) => cents is num
     ? '${currency ?? 'CAD'} ${(cents / 100).toStringAsFixed(2)}'
     : '';
@@ -625,7 +803,10 @@ Widget _field(String title, dynamic value) => _label(value).isEmpty
               style: const TextStyle(fontSize: 11, color: Color(0xFF7B8277)),
             ),
             const SizedBox(height: 3),
-            Text(_label(value), style: const TextStyle(fontSize: 14)),
+            SelectableText(
+              _label(value),
+              style: const TextStyle(fontSize: 14, height: 1.55),
+            ),
           ],
         ),
       );

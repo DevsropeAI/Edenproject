@@ -112,6 +112,8 @@ export default function CategoryManager({categories,icons}){
   // Called as a function (not <Row/>) so open forms keep their state across re-renders.
   function row(category,list,index){
     const count=category.projectCount;
+    const childCount=categories.filter(item=>item.parentId===category.id).length;
+    const deleteReason=count>0?'Move or delete the projects in this category before deleting it.':childCount>0?'Move or delete its subcategories before deleting this category.':'';
     return <div key={category.id}>
       <div className={ui.cat}>
         {category.hasImage
@@ -120,12 +122,13 @@ export default function CategoryManager({categories,icons}){
         <div>
           <h3>{category.name}</h3>
           <p>{category.parentId?'Subcategory':'Main category'} · /categories/{category.slug} · {count} project{count===1?'':'s'}</p>
+          {deleteReason&&<p className={ui.hint}>{deleteReason}</p>}
         </div>
         <div className={ui.rowActions}>
           <button type="button" className={ui.ghost} aria-label={'Move '+category.name+' up'} disabled={busy||index===0} onClick={()=>move(list,index,-1)}>↑</button>
           <button type="button" className={ui.ghost} aria-label={'Move '+category.name+' down'} disabled={busy||index===list.length-1} onClick={()=>move(list,index,1)}>↓</button>
           <button type="button" className={ui.secondary} disabled={busy} onClick={()=>setEditing(editing===category.id?null:category.id)}>Edit</button>
-          <button type="button" className={ui.danger} disabled={busy} onClick={()=>remove(category)}>Delete</button>
+          <button type="button" className={ui.danger} disabled={busy||Boolean(deleteReason)} title={deleteReason||'Delete empty category'} aria-label={'Delete '+category.name} onClick={()=>remove(category)}>Delete</button>
         </div>
       </div>
       {editing===category.id&&<CategoryForm category={category} mains={mains} icons={icons} onDone={done} onCancel={()=>setEditing(null)}/>}

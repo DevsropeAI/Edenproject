@@ -32,6 +32,16 @@ export default function ProjectList({projects,categories,siteUrl}){
     else router.refresh();
   }
 
+  async function remove(project){
+    if(!confirm('Delete “'+project.title+'” and all of its images? This cannot be undone.'))return;
+    setBusy(true);setError('');
+    const result=await websiteProjectsAction('DELETE','/projects/'+project.id);
+    setBusy(false);
+    if(!result.ok){setError(result.message);return;}
+    setOrder(current=>current.filter(item=>item.id!==project.id));
+    router.refresh();
+  }
+
   if(!projects.length){
     return <p className={ui.empty}>No projects yet. Click “Add project” to create the first one.</p>;
   }
@@ -70,6 +80,7 @@ export default function ProjectList({projects,categories,siteUrl}){
             <button type="button" className={ui.ghost} aria-label={'Move '+project.title+' up'} disabled={busy||filtering||index===0} onClick={()=>move(index,-1)}>↑</button>
             <button type="button" className={ui.ghost} aria-label={'Move '+project.title+' down'} disabled={busy||filtering||index===order.length-1} onClick={()=>move(index,1)}>↓</button>
             <a className={ui.secondary} href={'/website-projects/'+project.id}>Edit</a>
+            <button type="button" className={ui.danger} disabled={busy} onClick={()=>remove(project)} aria-label={'Delete '+project.title}>Delete</button>
           </div>
         </article>;
       })}

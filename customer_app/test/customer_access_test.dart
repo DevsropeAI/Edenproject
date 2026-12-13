@@ -1,0 +1,183 @@
+import 'package:eden_frontend/core/network/api_client.dart';
+import 'package:eden_frontend/core/storage/secure_storage.dart';
+import 'package:eden_frontend/core/router/app_router.dart';
+import 'package:eden_frontend/features/auth/domain/auth_state.dart';
+import 'package:eden_frontend/features/auth/data/models/user.dart';
+import 'package:eden_frontend/features/auth/providers/auth_provider.dart';
+import 'package:eden_frontend/features/home/marketplace.dart';
+import 'package:eden_frontend/features/home/presentation/screens/customer_inspiration_home.dart';
+import 'package:eden_frontend/features/home/presentation/screens/published_projects.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:dio/dio.dart';
+
+class GuestAuth extends AuthNotifier {
+  @override
+  AuthState build() => const AuthState.unauthenticated();
+  void signIn() => state = const AuthState.authenticated(
+    User(
+      id: 'customer',
+      email: 'customer@example.test',
+      name: 'Customer',
+      role: 'customer',
+    ),
+  );
+}
+
+class PublicApi extends ApiClient {
+  PublicApi() : super(SecureStorage());
+  final calls = <String>[];
+  @override
+  Future<Response> get(
+    String path, {
+    Map<String, dynamic>? queryParameters,
+  }) async {
+    calls.add(path);
+    return Response(
+      requestOptions: RequestOptions(path: path),
+      data: path == '/services'
+          ? [
+              {'id': 'snow', 'title': 'Snow Removal', 'priceCents': 4500},
+            ]
+          : path == '/website-projects'
+          ? {'projects': []}
+          : [],
+    );
+  }
+}
+
+const idea = {
+  'id': 1,
+  'kind': 'idea',
+  'title': 'Kitchen inspiration',
+  'caption': 'Natural light',
+  'coverUrl': '',
+  'media': [
+    {'id': 'photo', 'url': '', 'caption': 'Kitchen'},
+  ],
+  'body': [],
+};
+void main() {
+  for (final width in [390.0, 1280.0]) {
+    testWidgets('guest discovery and ideas are visible at $width', (
+      tester,
+    ) async {
+      tester.view.physicalSize = Size(width, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final api = PublicApi();
+      final container = ProviderContainer(
+        overrides: [
+          authProvider.overrideWith(GuestAuth.new),
+          apiClientProvider.overrideWithValue(api),
+          homeContentProvider.overrideWith((_) async => [idea]),
+          publishedCatalogProvider.overrideWith(
+            (_) async => {
+              'categories': [
+                {
+                  'id': 'rooms',
+                  'slug': 'rooms',
+                  'name': 'Rooms',
+                  'parentId': null,
+                  'hasImage': false,
+                },
+                {
+                  'id': 'kitchen',
+                  'slug': 'kitchen',
+                  'name': 'Kitchen',
+                  'parentId': 'rooms',
+                  'hasImage': false,
+                },
+              ],
+              'projects': [
+                {
+                  'id': 'sample-house',
+                  'title': 'Published home renovation',
+                  'description': 'Admin published project details',
+                  'category': 'kitchen',
+                  'categoryName': 'Kitchen',
+                  'typeSlug': 'rooms',
+                  'photos': [
+                    {'id': 'photo-one', 'title': 'Kitchen view one'},
+                    {'id': 'photo-two', 'title': 'Kitchen view two'},
+                  ],
+                },
+              ],
+            },
+          ),
+          serviceDetailsProvider.overrideWith(
+            (_) async => [
+              {'id': 'snow', 'title': 'Snow Removal', 'imageUrl': ''},
+            ],
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      final router = container.read(appRouterProvider);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp.router(routerConfig: router),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Find Professionals'), findsNothing);
+      expect(find.text('Pros'), findsNothing);
+      expect(find.byType(ProjectPost), findsOneWidget);
+      expect(find.text('1/2'), findsOneWidget);
+      expect(
+        Theme.of(tester.element(find.byType(Scaffold).last))
+            .scaffoldBackgroundColor,
+        Colors.white,
+      );
+      expect(find.text('Sign in'), findsOneWidget);
+      expect(api.calls, isNot(contains('/home-saved')));
+      await tester.tap(find.text('Ideas'));
+      await tester.pumpAndSettle();
+      expect(find.byType(ProjectIdeasScreen), findsOneWidget);
+      expect(find.text('Browse photos by category'), findsOneWidget);
+      await tester.tap(find.text('Rooms').last);
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<ProjectIdeasScreen>(find.byType(ProjectIdeasScreen))
+            .categorySlug,
+        'rooms',
+      );
+      await tester.tap(find.widgetWithText(ChoiceChip, 'Kitchen'));
+      await tester.pumpAndSettle();
+      expect(find.text('1/2'), findsOneWidget);
+      await tester.ensureVisible(find.byTooltip('Next photo'));
+      await tester.tap(find.byTooltip('Next photo'));
+      await tester.pumpAndSettle();
+      expect(find.text('2/2'), findsOneWidget);
+      expect(find.text('Kitchen view two'), findsWidgets);
+      expect(tester.takeException(), isNull);
+      router.go('/projects/sample-house');
+      await tester.pumpAndSettle();
+      expect(find.text('Published home renovation'), findsOneWidget);
+      expect(find.text('Admin published project details'), findsOneWidget);
+      expect(
+        router.routeInformationProvider.value.uri.path,
+        '/projects/sample-house',
+      );
+      router.go('/request-service/snow');
+      await tester.pumpAndSettle();
+      expect(router.routeInformationProvider.value.uri.path, '/login');
+      expect(
+        router.routeInformationProvider.value.uri.queryParameters['from'],
+        '/request-service/snow',
+      );
+      (container.read(authProvider.notifier) as GuestAuth).signIn();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(
+        router.routeInformationProvider.value.uri.path,
+        '/request-service/snow',
+      );
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
+}

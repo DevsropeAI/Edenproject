@@ -4,6 +4,8 @@ import 'package:go_router/go_router.dart';
 
 import '../../marketplace.dart';
 import 'contractor_workspace.dart';
+import 'notification_inbox.dart';
+import '../../../auth/providers/auth_provider.dart';
 import 'contractor_dashboard.dart';
 import 'contractor_public_profile.dart';
 
@@ -12,14 +14,34 @@ const _muted = Color(0xFFA4A395);
 const _line = Color(0xFFDADCD3);
 
 /// Contractor workspace styled after the supplied mobile reference.
-class ContractorHomeScreen extends StatefulWidget {
+class ContractorHomeScreen extends ConsumerStatefulWidget {
   const ContractorHomeScreen({super.key});
 
   @override
-  State<ContractorHomeScreen> createState() => _ContractorHomeScreenState();
+  ConsumerState<ContractorHomeScreen> createState() =>
+      _ContractorHomeScreenState();
 }
 
-class _ContractorHomeScreenState extends State<ContractorHomeScreen> {
+class _ContractorHomeScreenState extends ConsumerState<ContractorHomeScreen> {
+  bool _signingOut = false;
+  Future<void> _signOut() async {
+    if (_signingOut) return;
+    setState(() => _signingOut = true);
+    try {
+      await ref.read(authProvider.notifier).logout();
+      if (mounted) context.go('/login');
+    } catch (_) {
+      if (mounted)
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Could not sign out. Please try again.'),
+          ),
+        );
+    } finally {
+      if (mounted) setState(() => _signingOut = false);
+    }
+  }
+
   int _tab = 0;
   String? _section;
   static const _tabs = ['Home', 'Projects', 'Workspace', 'Leads', 'More'];
@@ -44,6 +66,7 @@ class _ContractorHomeScreenState extends State<ContractorHomeScreen> {
     ('Online Payments', Icons.payments),
     ('Clients', Icons.group),
     ('Help', Icons.info),
+    ('Sign out', Icons.logout),
   ];
 
   void _select(int tab) => setState(() {
@@ -95,15 +118,7 @@ class _ContractorHomeScreenState extends State<ContractorHomeScreen> {
                   icon: const Icon(Icons.refresh),
                 ),
               ),
-            IconButton(
-              tooltip: 'Notifications',
-              onPressed: () => context.push('/notifications'),
-              icon: const Icon(
-                Icons.notifications,
-                color: Color(0xFF7C8077),
-                size: 27,
-              ),
-            ),
+            const NotificationInboxBell(),
             const SizedBox(width: 4),
             IconButton(
               tooltip: 'Messages',
@@ -221,6 +236,10 @@ class _ContractorHomeScreenState extends State<ContractorHomeScreen> {
                 ),
                 child: InkWell(
                   onTap: () {
+                    if (label == 'Sign out') {
+                      _signOut();
+                      return;
+                    }
                     if (label == 'Leads') {
                       _select(3);
                       return;

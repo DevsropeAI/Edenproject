@@ -1,3 +1,4 @@
+import {appendContractorEvent} from './contractor-events.mjs';
 import {randomUUID} from 'node:crypto';
 const fail=(status,message)=>{throw Object.assign(new Error(message),{status});};
 
@@ -18,6 +19,7 @@ export async function assignLongTerm(db,id,body) {
     // A new assignment can invite a contractor who previously declined/released it.
     details.releasedBy=(details.releasedBy??[]).filter(value=>value!==body.contractorId);
     details.assignmentEmail={id:randomUUID(),contractorId:body.contractorId,status:'pending',createdAt:new Date().toISOString()};
+    appendContractorEvent(details,{contractorId:body.contractorId,category:'jobs',title:'New lead assigned',message:details.serviceTitle??details.service??'Open your assigned lead.',id:'assignment:'+details.assignmentEmail.id,createdAt:details.assignmentEmail.createdAt});
     await c.execute('DELETE FROM declined_jobs WHERE booking_id=? AND contractor_id=?',[id,body.contractorId]);
     const [result]=await c.execute("UPDATE bookings SET details=?,dispatch_status='assigned',assigned_contractor_id=?,assigned_at=NOW(),admin_note=?,version=version+1 WHERE id=? AND version=? AND contractor_id IS NULL AND assigned_contractor_id IS NULL",[JSON.stringify(details),body.contractorId,body.note?.trim()||null,id,row.version]);
     if(!result.affectedRows)fail(409,'This request changed. Refresh and try again.');

@@ -1,9 +1,11 @@
+import '../../features/home/presentation/screens/contractor_workspace.dart';
 import '../../features/home/presentation/screens/contractor_business_screen.dart';
 import '../../features/home/presentation/screens/notification_inbox.dart';
 import '../../features/home/marketplace.dart';
 import '../../features/home/presentation/screens/service_question_wizard.dart';
 import '../../features/home/presentation/screens/customer_inspiration_home.dart';
 import '../../features/home/presentation/screens/explore_services_screen.dart';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -66,6 +68,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           path == '/account/recurring';
       final contractorOnly =
           path == '/contractor-home' ||
+          path.startsWith('/contractor-work/') ||
           path == '/contractor-business' ||
           path.startsWith('/job-details/') ||
           path == '/verification' ||
@@ -80,9 +83,25 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     },
     initialLocation: '/login',
     routes: [
-      GoRoute(path: '/contractor-business', builder: (context, state) => const ContractorBusinessScreen()),
-      GoRoute(path:'/notifications',builder:(context,state)=>const NotificationInboxScreen()),
-      GoRoute(path:'/quotations/:id',builder:(context,state)=>QuotationDetailScreen(id:int.tryParse(state.pathParameters['id']??'')??0)),
+      GoRoute(
+        path: '/contractor-business',
+        builder: (context, state) => const ContractorBusinessScreen(),
+      ),
+      GoRoute(
+        path: '/contractor-work/:id',
+        builder: (context, state) =>
+            ContractorWorkDetail(recordId: state.pathParameters['id']!),
+      ),
+      GoRoute(
+        path: '/notifications',
+        builder: (context, state) => const NotificationInboxScreen(),
+      ),
+      GoRoute(
+        path: '/quotations/:id',
+        builder: (context, state) => QuotationDetailScreen(
+          id: int.tryParse(state.pathParameters['id'] ?? '') ?? 0,
+        ),
+      ),
       GoRoute(
         path: '/account/:section',
         builder: (context, state) {
@@ -116,11 +135,32 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: '/register/contractor',
         redirect: (context, state) => '/login',
       ),
-      GoRoute(path:'/request-service/:service',builder:(context,state)=>DirectServiceRequestScreen(service:state.extra is Service?state.extra as Service:Service.fromId(state.pathParameters['service']!))),
-      GoRoute(path:'/service-search',builder:(context,state)=>const ServiceSearchScreen()),
-      GoRoute(path:'/saved-ideas',builder:(context,state)=>const SavedHomeScreen()),
-      GoRoute(path:'/home-post/:id',builder:(context,state)=>HomePostScreen(id:int.tryParse(state.pathParameters['id']??'')??0)),
-      GoRoute(path: '/explore-services', builder: (context, state) => const ExploreServicesScreen()),
+      GoRoute(
+        path: '/request-service/:service',
+        builder: (context, state) => DirectServiceRequestScreen(
+          service: state.extra is Service
+              ? state.extra as Service
+              : Service.fromId(state.pathParameters['service']!),
+        ),
+      ),
+      GoRoute(
+        path: '/service-search',
+        builder: (context, state) => const ServiceSearchScreen(),
+      ),
+      GoRoute(
+        path: '/saved-ideas',
+        builder: (context, state) => const SavedHomeScreen(),
+      ),
+      GoRoute(
+        path: '/home-post/:id',
+        builder: (context, state) => HomePostScreen(
+          id: int.tryParse(state.pathParameters['id'] ?? '') ?? 0,
+        ),
+      ),
+      GoRoute(
+        path: '/explore-services',
+        builder: (context, state) => const ExploreServicesScreen(),
+      ),
       GoRoute(
         path: '/customer-overview',
         builder: (context, state) => const CustomerHomeScreen(),

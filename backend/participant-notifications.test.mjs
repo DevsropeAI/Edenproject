@@ -9,8 +9,8 @@ test('quotation and assignment notices identify the service and contain no perso
   assert.ok(items.every(item=>item.service==='Bathroom remodeling'));
   assert.doesNotMatch(JSON.stringify(items),/invented-private/);
   const contractor=participantEvents([row],'contractor');
-  assert.equal(contractor.length,1);
-  assert.equal(contractor[0].path,'/job-details/7');
+  assert.equal(contractor.length,2);
+  assert.equal(contractor[0].path,'/contractor-work/7');
   assert.equal(participantEvents([{...row,assigned_contractor_id:null}],'contractor').length,0);
 });
 test('inbox is scoped to account and role; read acknowledgements preserve unrelated preferences',async()=>{
@@ -31,6 +31,15 @@ test('inbox is scoped to account and role; read acknowledgements preserve unrela
   assert.ok(preferences.requestLocation);
   await assert.rejects(participantNotifications({method:'POST',user,run,read:async()=>({ids:['quote:another-owner']})}),{status:400});
   await participantNotifications({method:'GET',user:{id:'contractor-a',role:'contractor'},run});
-  assert.ok(calls.some(([sql,args])=>sql.includes('(contractor_id=? OR assigned_contractor_id=?)')&&args.every(id=>id==='contractor-a')));
+  assert.ok(calls.some(([sql,args])=>sql.includes('COALESCE(contractor_id,assigned_contractor_id)=?')&&args.every(id=>id==='contractor-a')));
   await assert.rejects(participantNotifications({method:'GET',user:{role:'admin'},run}),{status:403});
+});
+
+test('contractor event history deduplicates assignments and excludes other assignees',()=>{
+ const sample=structuredClone(row);sample.details.contractorEvents=[{id:'assignment:a1',contractorId:'contractor-a',category:'jobs',title:'New lead assigned',message:'Lead assigned',createdAt:'2026-12-09T10:00:00Z'},{id:'workflow:1',contractorId:'contractor-a',category:'projects',title:'Lead converted to project',message:'Bathroom',createdAt:'2026-12-09T11:00:00Z'},{id:'task:t1:2',entityId:'t1',contractorId:'contractor-a',category:'schedules',title:'New task scheduled',message:'Measure space',createdAt:'2026-12-09T12:00:00Z'},{id:'task:t1:3',entityId:'t1',contractorId:'contractor-a',category:'schedules',title:'Schedule updated',message:'Measure space tomorrow',createdAt:'2026-12-09T13:00:00Z'},{id:'private',contractorId:'other',category:'tasks',title:'Private',createdAt:'2026-12-09T14:00:00Z'}];
+ sample.details.adminWorkflow={stage:'project',convertedAt:'2026-12-09T11:00:00Z',tasks:[{id:'t1',contractorId:'contractor-a',updatedAt:'2026-12-09T13:00:00Z'}]};
+ const result=participantEvents([sample],'contractor','contractor-a');
+ assert.equal(result.filter(e=>e.id==='assignment:a1').length,1);assert.equal(result.filter(e=>e.category==='schedules').length,2);assert.equal(result.filter(e=>e.category==='projects').length,1);assert.ok(!JSON.stringify(result).includes('private'));assert.equal(result[0].title,'Schedule updated');
+ assert.deepEqual(participantEvents([{...sample,contractor_id:'other'}],'contractor','contractor-a'),[]);
+ assert.ok(!participantEvents([sample],'customer').some(e=>e.category==='schedules'));
 });

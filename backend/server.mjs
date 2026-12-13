@@ -1,6 +1,7 @@
 import {createContractorOnboarding} from './contractor-onboarding.mjs';
 import {createAdminOperations} from './admin-operations.mjs';
 import {contractorWorkspace} from './contractor-workspace.mjs';
+import {completeContractorTask} from './contractor-task-completion.mjs';
 import {ensureContractorPublicProfile} from './contractor-public-profile-identity.mjs';
 import {createContractorPortfolio} from './contractor-portfolio.mjs';
 import {createPublicContractors} from './public-contractor-profile.mjs';
@@ -567,6 +568,7 @@ export function createApi({
       fail(404, 'Endpoint not found.');
     }
 
+    if(method==='GET'&&/^\/api\/home-content(?:\/[1-9]\d{0,9})?$/.test(path))return homeContent.route({path,method,publicRead:true});
     const session = digest(authorization.startsWith('Bearer ') ? authorization.slice(7) : '');
     const user = await first(`
       SELECT users.* FROM sessions JOIN users ON users.id = sessions.user_id
@@ -574,6 +576,8 @@ export function createApi({
     `, session, Date.now());
     if (!user) fail(401, 'Sign in to continue.');
     if(path==='/api/contractor-workspace'&&method==='GET')return contractorWorkspace(db,user);
+    const completeTask=/^\/api\/contractor-workspace\/(\d+)\/tasks\/([^/]+)\/complete$/.exec(path);
+    if(completeTask&&method==='POST')return completeContractorTask(db,user,Number(completeTask[1]),completeTask[2]);
     if(path==='/api/contractor-public-profile'&&method==='GET'){
       if(user.role!=='contractor')fail(403,'Switch to contractor mode.');
       if(!contractorPublicProfiles&&!contractorShowcase)return {profile:null};

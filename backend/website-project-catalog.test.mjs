@@ -70,3 +70,20 @@ test('service reports 503 until migration 012 is applied',async()=>{
   await assert.rejects(service.publicCatalog(),{status:503});
   await assert.rejects(service.overview(),{status:503});
 });
+
+test('categories can only be deleted after both projects and subcategories are removed',async()=>{
+  for(const blocked of ['projects','subcategories',null]){
+    let deleted=false;
+    const c={beginTransaction:async()=>{},commit:async()=>{},rollback:async()=>{},release:()=>{},execute:async(sql)=>{
+      if(sql.includes('WHERE id=? FOR UPDATE'))return [[{id,image_key:null}]];
+      if(sql.startsWith('SELECT id FROM website_project_categories'))return [blocked==='subcategories'?[{id}]:[]];
+      if(sql.startsWith('SELECT id FROM website_projects'))return [blocked==='projects'?[{id}]:[]];
+      if(sql.startsWith('DELETE')){deleted=true;return [{affectedRows:1}];}
+      throw Error(sql);
+    }};
+    const service=createWebsiteProjects({enabled:true,db:{getConnection:async()=>c}});
+    if(blocked)await assert.rejects(service.deleteCategory(id),{status:409});
+    else assert.deepEqual(await service.deleteCategory(id),{deleted:true});
+    assert.equal(deleted,blocked===null);
+  }
+});

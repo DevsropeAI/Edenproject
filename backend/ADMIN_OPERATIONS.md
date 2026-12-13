@@ -54,3 +54,11 @@ This update uses the user-provided Houzz Pro screenshots and transcript (YouTube
 - The app schedule has a seven-day date strip, Today and week navigation, status filtering and a chronological read-only task list. Times are shown in the device's local time zone.
 
 No database migration is required. Rebuild/redeploy backend, admin and Flutter together. AI estimation, QuickBooks integration, room scanning, selections, and other services shown in the reference video are not newly implemented by this update. Existing payment/invoicing functionality is not represented as a new copy of those external services.
+
+## Contractor sign-out and notifications
+
+More includes Sign out, using the existing logout/token-removal flow and returning to Login. The contractor header now uses the live inbox bell. While subscribed, the inbox refreshes every three seconds; this is foreground polling, not background phone push.
+
+Assignments, project conversion, workflow status changes, estimates, task updates and schedule changes record recipient-scoped events in the same transaction as the booking change. Opening a notification saves a read receipt and navigates to `/contractor-work/:id`, refreshing assigned-work data first. History retains up to 500 events per booking across the latest 500 assigned bookings. Current-state notices cover older projects, estimates and tasks that predate the event log.
+
+Read receipts remain in role-scoped preferences. Notification ownership follows the effective current assignee, and contractor event logs are excluded from customer booking responses. Deploy the backend and rebuild/redeploy Flutter for this update; no admin deployment or database migration is required.

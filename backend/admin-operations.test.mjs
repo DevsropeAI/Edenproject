@@ -105,3 +105,12 @@ test('custom admin workflow statuses and colors persist without changing quotati
   await assert.rejects(f.api.mutate(12,{action:'setStatus',version:7,status:'Bad color',color:'url(unsafe)'}),{status:400});
 });
 test('unassigned leads can have their admin-managed stage updated',async()=>{const f=fixture({assigned_contractor_id:null});await f.api.mutate(12,{action:'setStatus',version:3,status:'Contacted',color:'#AA7733'});assert.equal(f.row.details.adminWorkflow.status,'Contacted');});
+
+test('admin mutations retain notification history for conversion and every task change',async()=>{
+ const f=fixture();await f.api.mutate(12,{action:'convert',version:3,projectName:'Notification project'});
+ await f.api.mutate(12,{action:'saveTask',version:4,...schedule});
+ const task=f.row.details.adminWorkflow.tasks[0];
+ await f.api.mutate(12,{action:'saveTask',version:5,...schedule,taskId:task.id,startsAt:'2026-12-21T14:00:00.000Z',endsAt:'2026-12-21T18:00:00.000Z'});
+ await f.api.mutate(12,{action:'saveTask',version:6,...schedule,taskId:task.id,startsAt:'2026-12-21T14:00:00.000Z',endsAt:'2026-12-21T18:00:00.000Z',status:'completed'});
+ const events=f.row.details.contractorEvents;assert.equal(events.length,4);assert.equal(new Set(events.map(e=>e.id)).size,4);assert.deepEqual(events.map(e=>e.category),['projects','schedules','schedules','tasks']);assert.ok(events.every(e=>e.contractorId===contractor));
+});

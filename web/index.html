@@ -32,10 +32,24 @@
   <title>Quality Copilot</title>
   <link rel="manifest" href="manifest.json">
   <!-- Only a website-restricted Maps key is exported here, never OAuth secrets. -->
-  <script src="google_maps_config.js"></script>
-  <script src="google_maps_loader.js"></script>
+  <script defer src="google_maps_config.js"></script>
+  <script defer src="google_maps_loader.js"></script>
+  <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
+  <link rel="preconnect" href="https://backend.qualitycopilot.ca" crossorigin>
+  <meta name="theme-color" content="#ffffff">
+  <style>
+    html,body{margin:0;height:100%;background:#fff}
+    #app-loading{position:fixed;inset:0;display:grid;place-content:center;gap:14px;text-align:center;background:#fff;color:#253025;font:16px system-ui,sans-serif}
+    #app-loading strong{font-size:21px}
+    .loading-line{width:160px;height:3px;margin:auto;overflow:hidden;background:#edf2e9;border-radius:3px}
+    .loading-line::after{content:"";display:block;width:60px;height:100%;background:#81d73f;animation:loading 1.2s infinite ease-in-out}
+    @keyframes loading{from{transform:translateX(-60px)}to{transform:translateX(160px)}}
+    @media(prefers-reduced-motion:reduce){.loading-line::after{animation:none;width:100%}}
+  </style>
 </head>
 <body>
+  <div id="app-loading" role="status" aria-live="polite"><strong>Quality Copilot</strong><span>Opening your workspace…</span><div class="loading-line" aria-hidden="true"></div></div>
+  <script>window.addEventListener('flutter-first-frame',function(){document.getElementById('app-loading')?.remove();},{once:true});</script>
   <!--
     You can customize the "flutter_bootstrap.js" script.
     This is useful to provide a custom configuration to the Flutter loader

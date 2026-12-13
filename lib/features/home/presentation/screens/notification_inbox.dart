@@ -3,13 +3,22 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
 
 import '../../../../core/network/api_client.dart';
 import '../../../auth/providers/auth_provider.dart';
 import '../../../auth/domain/auth_state.dart';
 import '../../marketplace.dart';
 import 'customer_quotation.dart';
+import 'contractor_workspace.dart';
 import 'marketplace_screens.dart' show MarketPage;
+
+String _notificationTime(Map<String, dynamic> item) {
+  final at = DateTime.tryParse(item['createdAt']?.toString() ?? '');
+  return at == null
+      ? ''
+      : '\n${DateFormat('MMM d, h:mm a').format(at.toLocal())}';
+}
 
 final notificationInboxProvider =
     FutureProvider.autoDispose<List<Map<String, dynamic>>>((ref) async {
@@ -20,7 +29,7 @@ final notificationInboxProvider =
             orElse: () => null,
           );
       if (account == null) return [];
-      final timer = Timer(const Duration(seconds: 15), ref.invalidateSelf);
+      final timer = Timer(const Duration(seconds: 3), ref.invalidateSelf);
       ref.onDispose(timer.cancel);
       final response = await ref.watch(apiClientProvider).get('/notifications');
       return ((response.data as Map)['items'] as List)
@@ -111,6 +120,7 @@ class _NotificationInboxScreenState
             },
           );
       ref.invalidate(notificationInboxProvider);
+      ref.invalidate(contractorWorkspaceProvider);
       if (mounted) await context.push(item['path'] as String);
     } catch (_) {
       if (mounted) {
@@ -142,7 +152,12 @@ class _NotificationInboxScreenState
           children: [
             for (final tab in <String, String>{
               'all': 'All',
-              if (customer) 'quotations': 'Quotations',
+              'quotations': customer ? 'Quotations' : 'Estimates',
+              if (!customer) ...{
+                'projects': 'Projects',
+                'tasks': 'Tasks',
+                'schedules': 'Schedule',
+              },
               'jobs': 'Job assignments & updates',
             }.entries)
               ChoiceChip(
@@ -206,7 +221,7 @@ class _NotificationInboxScreenState
                         ),
                         title: Text(item['title'] as String),
                         subtitle: Text(
-                          'Request #${item['bookingId']}\n${item['message']}',
+                          'Request #${item['bookingId']}\n${item['message']}${_notificationTime(item)}',
                         ),
                         trailing: const Icon(Icons.chevron_right),
                         onTap: _opening ? null : () => _open(item),

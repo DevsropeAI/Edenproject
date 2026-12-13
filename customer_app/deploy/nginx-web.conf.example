@@ -1,0 +1,23 @@
+# Include inside the existing HTTPS server block, after setting its document root.
+# Use the same settings for the original Flutter app's static hosting.
+gzip on;
+gzip_vary on;
+gzip_min_length 1024;
+gzip_comp_level 6;
+gzip_types application/javascript text/javascript application/wasm application/json text/css image/svg+xml font/ttf font/otf;
+# Uncomment if nginx includes ngx_http_gzip_static_module and the .gz files are deployed:
+# gzip_static on;
+etag on;
+
+# Revalidate unversioned assets to avoid serving an old release after deployment.
+# The browser can reuse unchanged files through 304 responses.
+location ~* \.(?:js|mjs|wasm|json|css|ttf|otf)$ {
+    add_header Cache-Control "public, max-age=0, must-revalidate";
+    try_files $uri =404;
+}
+location = /index.html {
+    add_header Cache-Control "no-cache";
+}
+location / {
+    try_files $uri $uri/ /index.html;
+}
