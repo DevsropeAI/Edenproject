@@ -1,4 +1,7 @@
 import 'dart:async';
+
+import 'contractor_time_clock.dart';
+
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -737,6 +740,24 @@ class _ContractorTaskCardState extends ConsumerState<ContractorTaskCard> {
                 _field('Deadline · your local time', _time(task['endsAt'])),
               _field('Schedule timezone', task['timeZone']),
               _field('Instructions', task['instructions']),
+              if (task['workDate'] != null)
+                _field('Work date', task['workDate']),
+              if (task['createdAt'] != null)
+                _field('Created', _time(task['createdAt'])),
+              if (!completed && !cancelled)
+                OutlinedButton.icon(
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => ContractorTimeClock(
+                        initialProjectId: widget.recordId,
+                        initialTaskId: task['id'].toString(),
+                        initialSubject: _label(task['title']),
+                      ),
+                    ),
+                  ),
+                  icon: const Icon(Icons.timer_outlined),
+                  label: const Text('Track time'),
+                ),
               if (!completed && !cancelled)
                 FilledButton.icon(
                   onPressed: busy
@@ -899,8 +920,19 @@ class _ContractorScheduleState extends ConsumerState<ContractorSchedule> {
           );
           final shown = entries.where((e) {
             final t = _map(e['task']);
-            final start = DateTime.tryParse(_label(t['startsAt']))?.toLocal(),
-                end = DateTime.tryParse(_label(t['endsAt']))?.toLocal();
+            final dayOnly = DateTime.tryParse(_label(t['workDate']));
+            final start =
+                    DateTime.tryParse(_label(t['startsAt']))?.toLocal() ??
+                    DateTime.tryParse(_label(t['endsAt']))?.toLocal() ??
+                    dayOnly,
+                end =
+                    DateTime.tryParse(_label(t['endsAt']))?.toLocal() ??
+                    DateTime.tryParse(_label(t['startsAt']))?.toLocal() ??
+                    (dayOnly == null
+                        ? null
+                        : dayOnly
+                              .add(const Duration(days: 1))
+                              .subtract(const Duration(milliseconds: 1)));
             return (_filter == 'all' || t['status'] == _filter) &&
                 (_day == null ||
                     (start != null &&

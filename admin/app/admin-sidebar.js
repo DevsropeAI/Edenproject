@@ -5,6 +5,7 @@ export function AdminIcon({href='',name=''}){
   const key=(href+' '+name).toLowerCase();
   let paths=['M3 3h7v7H3z','M14 3h7v7h-7z','M3 14h7v7H3z','M14 14h7v7h-7z'];
   if(/customer|contractor|lead|verification/.test(key))paths=['M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2','M16 3a4 4 0 0 1 0 8','M22 21v-2a4 4 0 0 0-3-3.87','M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0'];
+  else if(/time-clock/.test(key))paths=['M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18','M12 7v5l3 2'];
   else if(/schedule|calendar/.test(key))paths=['M8 2v4m8-4v4','M3 10h18','M5 4h14a2 2 0 0 1 2 2v14H3V6a2 2 0 0 1 2-2Z'];
   else if(/task/.test(key))paths=['m3 6 2 2 4-4','M13 6h8','m3 16 2 2 4-4','M13 16h8'];
   else if(/project|orders/.test(key))paths=['M3 7h7l2 2h9v11H3Z','M3 7V4h6l3 3'];

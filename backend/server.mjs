@@ -1,6 +1,7 @@
 import {createContractorOnboarding} from './contractor-onboarding.mjs';
 import {createAdminOperations} from './admin-operations.mjs';
 import {contractorWorkspace} from './contractor-workspace.mjs';
+import {createTimeClock} from './time-clock.mjs';
 import {completeContractorTask} from './contractor-task-completion.mjs';
 import {ensureContractorPublicProfile} from './contractor-public-profile-identity.mjs';
 import {createContractorPortfolio} from './contractor-portfolio.mjs';
@@ -108,6 +109,7 @@ export function createApi({
   contractorPublicProfiles = false,
   contractorShowcase = false,
   websiteProjects: websiteProjectsEnabled = false,
+  timeTracking = false,
   phoneVerification,
   payments,
   structuredAddresses = false,
@@ -142,6 +144,7 @@ export function createApi({
   });
   const showcase=createContractorShowcase({db,enabled:contractorShowcase});
   const websiteProjects=createWebsiteProjects({db,enabled:websiteProjectsEnabled});
+  const timeClock=createTimeClock(db,{enabled:timeTracking});
   const userById = id => first('SELECT * FROM users WHERE id = ?', id);
   const publicUser = ({ id, email, name, phone, role, customer, contractor, area, service, city_id }) => ({
     id, email, name, phone, role, area, service, cityId: city_id ?? null,
@@ -355,6 +358,9 @@ export function createApi({
       if(questionAdmin&&method==='POST')return saveQuestions(run,questionAdmin[1],await readJson(req,100000));
       if(method==='POST'&&path==='/api/admin/service-images')return saveServiceImage((await readJson(req,3_000_000)).image);
       if(method==='GET'&&path==='/api/admin/operations')return operations.list();
+      if(method==='GET'&&path==='/api/admin/time-clock')return timeClock.list(null,new URL(req.url,'http://localhost').searchParams);
+      const approveTime=/^\/api\/admin\/time-clock\/([a-f0-9-]{36})\/approve$/.exec(path);
+      if(method==='POST'&&approveTime)return timeClock.approve(approveTime[1]);
       const visibility=/^\/api\/admin\/contractors\/([a-f0-9]{64})\/workspace$/.exec(path);
       if(visibility&&method==='GET'){
         const target=await first('SELECT id,name,email FROM users WHERE id=? AND contractor=1 AND blocked=0',visibility[1]);
@@ -576,6 +582,8 @@ export function createApi({
     `, session, Date.now());
     if (!user) fail(401, 'Sign in to continue.');
     if(path==='/api/contractor-workspace'&&method==='GET')return contractorWorkspace(db,user);
+    if(path==='/api/contractor-time-clock'&&method==='GET')return timeClock.list(user);
+    if(path==='/api/contractor-time-clock'&&method==='POST')return timeClock.mutate(user,await readJson(req));
     const completeTask=/^\/api\/contractor-workspace\/(\d+)\/tasks\/([^/]+)\/complete$/.exec(path);
     if(completeTask&&method==='POST')return completeContractorTask(db,user,Number(completeTask[1]),completeTask[2]);
     if(path==='/api/contractor-public-profile'&&method==='GET'){

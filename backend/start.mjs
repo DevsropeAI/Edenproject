@@ -2,6 +2,7 @@ import { openDatabase } from './db.mjs';
 import {contractorPublicProfilesReady} from './migrations/contractor-public-profiles.mjs';
 import {contractorShowcaseReady} from './migrations/contractor-showcase.mjs';
 import {websiteProjectsReady} from './migrations/website-projects.mjs';
+import {timeClockReady} from './migrations/contractor-time-clock.mjs';
 import {createAgreementMailer} from './contractor-agreement-mail.mjs';
 import {createBookingMailer} from './booking-emails.mjs';
 import { configureDatabase } from './local-setup.mjs';
@@ -66,6 +67,7 @@ const server = createApi({
   contractorPublicProfiles:await contractorPublicProfilesReady(db),
   contractorShowcase:await contractorShowcaseReady(db),
   websiteProjects:await websiteProjectsReady(db),
+  timeTracking:await timeClockReady(db),
   sendContractorAgreement:mail?createAgreementMailer(mail,EDEN_EMAIL_FROM,process.env.EDEN_ADMIN_EMAIL?.trim()||'info@qualitycopilot.ca'):undefined,
   largeJobsDispatch,
   walking,

@@ -96,7 +96,7 @@ export function Dashboard({ data, section, search, result, mapData, mapError, ma
           <a href="/operations?view=leads">Leads</a>
           <a href="/operations?view=projects">Projects</a>
           <a href="/operations?view=tasks">Tasks</a>
-          <a href="/operations?view=schedule">Schedule</a>
+          <a href="/operations?view=schedule">Schedule</a><a href="/time-clock">Time Clock</a>
           <a href="/website-projects">Website projects</a>
           <a href="/content/ideas">Home photo posts</a>
           <a href="/content/blogs">Home blogs</a>

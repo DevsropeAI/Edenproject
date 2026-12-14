@@ -1,3 +1,5 @@
+import 'contractor_time_clock.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -198,6 +200,8 @@ class _ContractorHomeScreenState extends ConsumerState<ContractorHomeScreen> {
       return ContractorDashboard(onOpen: _openWorkspace);
     if (_section == 'Profile') return const ContractorPublicProfile();
     if (_section == 'Schedule') return const ContractorSchedule();
+    if (_section == 'Time Clock')
+      return const ContractorTimeClock(embedded: true);
     if (['Tasks', 'Schedule', 'Estimates'].contains(_section)) {
       return ContractorWorkList(section: _section!);
     }

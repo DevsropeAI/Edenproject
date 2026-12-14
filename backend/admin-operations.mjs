@@ -12,15 +12,18 @@ export function validateTask(body,contractorId,previous){
   const statuses=['scheduled','in_progress','completed','cancelled'];
   if(!statuses.includes(body.status))fail(400,'Choose a valid task status.');
   for(const key of ['startsAt','endsAt']){
+    if(body[key]==null||body[key]==='')continue;
     if(typeof body[key]!=='string'||!/^\d{4}-\d{2}-\d{2}T.*Z$/.test(body[key])||!Number.isFinite(Date.parse(body[key])))fail(400,'Choose valid start and end times.');
   }
-  if(Date.parse(body.endsAt)<=Date.parse(body.startsAt))fail(400,'The task must end after it starts.');
+  if(body.startsAt&&body.endsAt&&Date.parse(body.endsAt)<=Date.parse(body.startsAt))fail(400,'The task must end after it starts.');
+  const workDate=body.workDate||null;
+  if(workDate&&(typeof workDate!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(workDate)||!Number.isFinite(Date.parse(workDate))||new Date(workDate).toISOString().slice(0,10)!==workDate))fail(400,'Choose a valid work date.');
   try{new Intl.DateTimeFormat('en',{timeZone:body.timeZone}).format();}catch{fail(400,'Choose a valid time zone.');}
   if(typeof body.timeZone!=='string'||body.timeZone.length>100)fail(400,'Choose a valid time zone.');
   const now=new Date().toISOString();
   const phase=text(body.phase??previous?.phase??'General',100,true);
   return {id:previous?.id??randomUUID(),title,instructions,phase,contractorId,
-    startsAt:new Date(body.startsAt).toISOString(),endsAt:new Date(body.endsAt).toISOString(),
+    workDate,startsAt:body.startsAt?new Date(body.startsAt).toISOString():null,endsAt:body.endsAt?new Date(body.endsAt).toISOString():null,
     timeZone:body.timeZone,status:body.status,createdAt:previous?.createdAt??now,updatedAt:now,
     ...(body.status==='completed'?{completedAt:previous?.status==='completed'?previous.completedAt??now:now,...(previous?.status==='completed'&&previous.completedBy?{completedBy:previous.completedBy}:{})}:{})};
 }
@@ -88,8 +91,8 @@ export function createAdminOperations(db){
         if(body.action==='setStatus')appendContractorEvent(details,{contractorId,category:workflow.stage==='project'?'projects':'jobs',title:'Status updated',message:(workflow.projectName||details.serviceTitle||'Your lead')+' · '+workflow.status});
         if(body.action==='saveTask'){
           const task=body.taskId?workflow.tasks.find(t=>t.id===body.taskId):workflow.tasks.at(-1);
-          const scheduleChanged=!previousTask||previousTask.startsAt!==task.startsAt||previousTask.endsAt!==task.endsAt||previousTask.timeZone!==task.timeZone;
-          appendContractorEvent(details,{contractorId,category:scheduleChanged?'schedules':'tasks',title:!previousTask?'New task scheduled':scheduleChanged?'Schedule updated':'Task updated',message:task.title+' · '+task.status.replaceAll('_',' '),id:'task:'+task.id+':'+(row.version+1),entityId:task.id,createdAt:task.updatedAt});
+          const scheduleChanged=previousTask?previousTask.startsAt!==task.startsAt||previousTask.endsAt!==task.endsAt||previousTask.workDate!==task.workDate||previousTask.timeZone!==task.timeZone:Boolean(task.startsAt||task.endsAt||task.workDate);
+          appendContractorEvent(details,{contractorId,category:scheduleChanged?'schedules':'tasks',title:!previousTask?(scheduleChanged?'New task scheduled':'New task assigned'):scheduleChanged?'Schedule updated':'Task updated',message:task.title+' · '+task.status.replaceAll('_',' '),id:'task:'+task.id+':'+(row.version+1),entityId:task.id,createdAt:task.updatedAt});
         }
         const [saved]=await c.execute('UPDATE bookings SET details=?,version=version+1 WHERE id=? AND version=?',[JSON.stringify(details),id,row.version]);
         if(!saved.affectedRows)fail(409,'This record changed. Refresh before saving.');

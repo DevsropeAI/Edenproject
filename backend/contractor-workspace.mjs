@@ -19,6 +19,6 @@ export async function contractorWorkspace(db,user){
       quotation:q?{status:q.status,number:q.number,note:q.note??'',currency:q.currency??'CAD',
         totalCents:q.totalCents??q.budgetCents??null,lineItems:q.lineItems??[],createdAt:q.createdAt}:null,
       tasks:(w.tasks??[]).filter(task=>task.contractorId===user.id).map(task=>({id:task.id,title:task.title,
-        instructions:task.instructions,phase:task.phase??'General',status:task.status,startsAt:task.startsAt,endsAt:task.endsAt,timeZone:task.timeZone,completedAt:task.completedAt??null}))};
+        instructions:task.instructions,phase:task.phase??'General',status:task.status,startsAt:task.startsAt,endsAt:task.endsAt,timeZone:task.timeZone,workDate:task.workDate??null,createdAt:task.createdAt??null,completedAt:task.completedAt??null}))};
   })};
 }

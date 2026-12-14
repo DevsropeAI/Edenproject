@@ -48,7 +48,8 @@ class _ContractorDashboardState extends ConsumerState<ContractorDashboard> {
           final tasks = [
             for (final r in filtered)
               for (final t in (r['tasks'] as List? ?? []))
-                if (!['completed', 'cancelled'].contains(t['status']))
+                if (!['completed', 'cancelled'].contains(t['status']) &&
+                    t['startsAt'] != null)
                   {'record': r, 'task': t},
           ];
           tasks.sort(
