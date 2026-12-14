@@ -702,34 +702,281 @@ class PublishedProjectsScreen extends ConsumerWidget {
                                     ProjectPhotoCard(project: projects[i]),
                               ),
                             )
-                    : ListView(
-                        padding: const EdgeInsets.all(20),
-                        children: [
-                          Text(
-                            selected['title'].toString(),
-                            style: const TextStyle(
-                              fontSize: 24,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            (selected['description'] ?? '').toString(),
-                            style: const TextStyle(height: 1.6),
-                          ),
-                          const SizedBox(height: 20),
-                          ProjectPhotoSlider(project: selected),
-                          FilledButton(
-                            onPressed: () => context.push('/service-search'),
-                            child: const Text(
-                              'Find a service for your project',
-                            ),
-                          ),
-                        ],
-                      ),
+                    : ProjectDetailsGallery(project: selected),
               ),
             );
           },
         ),
   );
+}
+
+/// The slider stays at the top; full-width, uncropped photos follow below it.
+class ProjectDetailsGallery extends StatelessWidget {
+  const ProjectDetailsGallery({super.key, required this.project});
+  final Map<String, dynamic> project;
+  @override
+  Widget build(BuildContext context) {
+    final photos = (project['photos'] as List? ?? [])
+        .whereType<Map>()
+        .map((p) => Map<String, dynamic>.from(p))
+        .toList();
+    return ListView.builder(
+      key: PageStorageKey('project-gallery-${project['id']}'),
+      padding: const EdgeInsets.all(20),
+      itemCount: photos.length + 2,
+      itemBuilder: (context, index) {
+        if (index == 0)
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                project['title'].toString(),
+                style: const TextStyle(
+                  fontSize: 24,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                (project['description'] ?? '').toString(),
+                style: const TextStyle(height: 1.6),
+              ),
+              const SizedBox(height: 20),
+              ProjectPhotoSlider(project: project),
+              const SizedBox(height: 28),
+              Text(
+                'All photos (${photos.length})',
+                style: const TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'Scroll to see every picture. Tap a photo to open the full-screen view and zoom.',
+                style: TextStyle(
+                  fontSize: 13,
+                  height: 1.6,
+                  color: Color(0xFF65705E),
+                ),
+              ),
+              const SizedBox(height: 20),
+            ],
+          );
+        if (index == photos.length + 1)
+          return Padding(
+            padding: const EdgeInsets.only(top: 8, bottom: 16),
+            child: FilledButton(
+              onPressed: () => context.push('/service-search'),
+              child: const Text('Find a service for your project'),
+            ),
+          );
+        final photoIndex = index - 1, photo = photos[index - 1];
+        final title = (photo['title'] ?? '').toString();
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 28),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Material(
+                color: const Color(0xFFF5F6F3),
+                clipBehavior: Clip.antiAlias,
+                borderRadius: BorderRadius.circular(12),
+                child: InkWell(
+                  key: ValueKey('open-project-photo-$photoIndex'),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      fullscreenDialog: true,
+                      builder: (_) => ProjectPhotoCanvas(
+                        photos: photos,
+                        initialIndex: photoIndex,
+                        projectTitle: project['title'].toString(),
+                      ),
+                    ),
+                  ),
+                  child: Semantics(
+                    button: true,
+                    label: 'Open photo ${photoIndex + 1} of ${photos.length}',
+                    child: SizedBox(
+                      width: double.infinity,
+                      child: HomePicture(
+                        url: '/api/website-projects/photo/${photo['id']}',
+                        label: title.isEmpty
+                            ? 'Project photo ${photoIndex + 1}'
+                            : title,
+                        fit: BoxFit.fitWidth,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                'Photo ${photoIndex + 1} of ${photos.length}',
+                style: const TextStyle(fontSize: 11, color: Color(0xFF7C8776)),
+              ),
+              if (title.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: SelectableText(
+                    title,
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      height: 1.5,
+                    ),
+                  ),
+                ),
+              if ((photo['description'] ?? '').toString().isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: SelectableText(
+                    photo['description'].toString(),
+                    style: const TextStyle(fontSize: 13, height: 1.6),
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Full-screen canvas preserves the entire image and supports pinch/wheel zoom.
+class ProjectPhotoCanvas extends StatefulWidget {
+  const ProjectPhotoCanvas({
+    super.key,
+    required this.photos,
+    required this.initialIndex,
+    required this.projectTitle,
+  });
+  final List<Map<String, dynamic>> photos;
+  final int initialIndex;
+  final String projectTitle;
+  @override
+  State<ProjectPhotoCanvas> createState() => _ProjectPhotoCanvasState();
+}
+
+class _ProjectPhotoCanvasState extends State<ProjectPhotoCanvas> {
+  final transform = TransformationController();
+  late int index;
+  @override
+  void initState() {
+    super.initState();
+    index = widget.initialIndex;
+  }
+
+  @override
+  void dispose() {
+    transform.dispose();
+    super.dispose();
+  }
+
+  void move(int offset) {
+    final next = index + offset;
+    if (next < 0 || next >= widget.photos.length) return;
+    setState(() {
+      index = next;
+      transform.value = Matrix4.identity();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final photo = widget.photos[index];
+    return Theme(
+      data: ThemeData(
+        brightness: Brightness.dark,
+        fontFamily: 'NunitoSans',
+        colorScheme: const ColorScheme.dark(surface: Color(0xFF151715)),
+      ),
+      child: Scaffold(
+        backgroundColor: const Color(0xFF101210),
+        appBar: AppBar(
+          backgroundColor: const Color(0xFF101210),
+          foregroundColor: Colors.white,
+          leading: IconButton(
+            tooltip: 'Close photo',
+            onPressed: () => Navigator.of(context).pop(),
+            icon: const Icon(Icons.close),
+          ),
+          title: Text(
+            'Photo ${index + 1} of ${widget.photos.length}',
+            style: const TextStyle(fontSize: 16),
+          ),
+          actions: [
+            IconButton(
+              tooltip: 'Reset zoom',
+              onPressed: () => transform.value = Matrix4.identity(),
+              icon: const Icon(Icons.fit_screen),
+            ),
+          ],
+        ),
+        body: SafeArea(
+          child: Column(
+            children: [
+              Expanded(
+                child: LayoutBuilder(
+                  builder: (_, constraints) => InteractiveViewer(
+                    transformationController: transform,
+                    minScale: 1,
+                    maxScale: 5,
+                    trackpadScrollCausesScale: true,
+                    child: SizedBox(
+                      width: constraints.maxWidth,
+                      height: constraints.maxHeight,
+                      child: HomePicture(
+                        key: ValueKey(photo['id']),
+                        url: '/api/website-projects/photo/${photo['id']}',
+                        label: (photo['title'] ?? widget.projectTitle)
+                            .toString(),
+                        fit: BoxFit.contain,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                child: Text(
+                  (photo['title'] ?? '').toString().isEmpty
+                      ? widget.projectTitle
+                      : photo['title'].toString(),
+                  textAlign: TextAlign.center,
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 14, color: Colors.white),
+                ),
+              ),
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                child: Text(
+                  'Pinch or scroll to zoom · Drag to move',
+                  style: TextStyle(fontSize: 11, color: Color(0xFFADB6A8)),
+                ),
+              ),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  TextButton.icon(
+                    onPressed: index > 0 ? () => move(-1) : null,
+                    icon: const Icon(Icons.chevron_left),
+                    label: const Text('Previous'),
+                  ),
+                  TextButton.icon(
+                    onPressed: index < widget.photos.length - 1
+                        ? () => move(1)
+                        : null,
+                    icon: const Icon(Icons.chevron_right),
+                    label: const Text('Next'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
