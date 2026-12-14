@@ -124,7 +124,15 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Find Professionals'), findsNothing);
+      expect(find.text('Find services'), findsOneWidget);
       expect(find.text('Pros'), findsNothing);
+      await tester.tap(find.text('Snow Removal').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Welcome to Quality Copilot'), findsOneWidget);
+      router.go('/customer-home');
+      await tester.pumpAndSettle();
+      await tester.drag(find.byType(CustomScrollView).last, const Offset(0, -350));
+      await tester.pumpAndSettle();
       expect(find.byType(ProjectPost), findsOneWidget);
       expect(find.text('1/2'), findsOneWidget);
       expect(
@@ -134,6 +142,8 @@ void main() {
       );
       expect(find.text('Sign in'), findsOneWidget);
       expect(api.calls, isNot(contains('/home-saved')));
+      await tester.ensureVisible(find.text('Ideas'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Ideas'));
       await tester.pumpAndSettle();
       expect(find.byType(ProjectIdeasScreen), findsOneWidget);

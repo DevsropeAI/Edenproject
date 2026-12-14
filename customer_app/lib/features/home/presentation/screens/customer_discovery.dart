@@ -21,13 +21,15 @@ class CustomerDiscovery extends ConsumerStatefulWidget {
 class _CustomerDiscoveryState extends ConsumerState<CustomerDiscovery> {
   // Retained for later: enable only when public professional discovery is wanted.
   static const _showProfessionals = false;
+  // Service ordering is separate from discovering individual subcontractors.
+  static const _showServices = true;
   String query = '';
   @override
   Widget build(BuildContext context) {
     final feed = widget.section == 'Home'
         ? const AsyncData<List<Map<String, dynamic>>>([])
         : ref.watch(homeContentProvider);
-    final services = _showProfessionals && widget.section == 'Home'
+    final services = _showServices && widget.section == 'Home'
         ? ref.watch(serviceDetailsProvider)
         : const AsyncData<List<Map<String, dynamic>>>([]);
     final home = widget.section == 'Home';
@@ -101,6 +103,8 @@ class _CustomerDiscoveryState extends ConsumerState<CustomerDiscovery> {
         body: RefreshIndicator(
           onRefresh: () async {
             if (home) {
+              ref.invalidate(serviceDetailsProvider);
+              ref.invalidate(serviceCatalogProvider);
               ref.invalidate(publishedCatalogProvider);
               await ref.read(publishedCatalogProvider.future);
             } else {
@@ -163,12 +167,12 @@ class _CustomerDiscoveryState extends ConsumerState<CustomerDiscovery> {
                               ],
                             ),
                             const SizedBox(height: 30),
-                            if (_showProfessionals) ...[
+                            if (_showServices) ...[
                               Row(
                                 children: [
                                   const Expanded(
                                     child: Text(
-                                      'Find Professionals',
+                                      'Find services',
                                       style: TextStyle(
                                         fontSize: 21,
                                         fontWeight: FontWeight.w700,
@@ -183,9 +187,9 @@ class _CustomerDiscoveryState extends ConsumerState<CustomerDiscovery> {
                                 ],
                               ),
                               const SizedBox(height: 12),
-                              if (services.isLoading)
+                              if (services.isLoading && !services.hasValue)
                                 const LinearProgressIndicator()
-                              else if (services.hasError)
+                              else if (services.hasError && !services.hasValue)
                                 TextButton(
                                   onPressed: () =>
                                       ref.invalidate(serviceDetailsProvider),
