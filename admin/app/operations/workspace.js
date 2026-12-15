@@ -34,7 +34,7 @@ export default function OperationsWorkspace({records,contractors,services,view,s
   return <div className="shell">
     <AdminSidebar>{selected?<nav aria-label="Project navigation"><a href={'/operations?view='+view}>← All {views[view].toLowerCase()}</a>{Object.entries({overview:'Overview',tasks:'Tasks',board:'Task board',schedule:'Schedule',estimates:'Estimates'}).map(([key,label])=><a key={key} href={'/operations?'+new URLSearchParams({view,id:selected.id,tab:key})} aria-current={activeTab===key?'page':undefined}>{label}</a>)}<a href={'/?'+new URLSearchParams({section:selected.contractorId?'Orders':'ServiceRequests',search:'#'+selected.id})}>Request & quotation ↗</a></nav>:<nav aria-label="Operations"><a href="/">Dashboard</a><a href="/?section=ServiceRequests">Customer requests</a>
       {Object.entries(views).map(([key,label])=><a key={key} href={'/operations?view='+key} aria-current={view===key?'page':undefined}>{label}</a>)}
-      <a href="/time-clock">Time Clock</a><a href="/?section=Quotations">Quotations</a><a href="/?section=Contractors">Subcontractors</a><a href="/?section=Orders">Orders</a>
+      <a href="/time-clock">Time Clock</a><a href="/email">Email</a><a href="/?section=Quotations">Quotations</a><a href="/?section=Contractors">Subcontractors</a><a href="/?section=Orders">Orders</a>
     </nav>}</AdminSidebar>
     <main className={styles.main}>
       <AdminPageHeader/>{selected?<ProjectWorkspace key={selected.id} record={selected} contractors={contractors} services={services} view={view} tab={activeTab}/>:<>

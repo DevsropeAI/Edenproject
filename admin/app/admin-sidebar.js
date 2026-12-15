@@ -5,6 +5,8 @@ export function AdminIcon({href='',name=''}){
   const key=(href+' '+name).toLowerCase();
   let paths=['M3 3h7v7H3z','M14 3h7v7h-7z','M3 14h7v7H3z','M14 14h7v7h-7z'];
   if(/customer|contractor|lead|verification/.test(key))paths=['M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2','M16 3a4 4 0 0 1 0 8','M22 21v-2a4 4 0 0 0-3-3.87','M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0'];
+  else if(/\/email/.test(key))paths=['M3 5h18v14H3Z','m3 5 9 8 9-8'];
+  else if(/\/backups/.test(key))paths=['M3 5c0-4 18-4 18 0s-18 4-18 0','M3 5v7c0 4 18 4 18 0V5','M3 12v7c0 4 18 4 18 0v-7'];
   else if(/time-clock/.test(key))paths=['M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18','M12 7v5l3 2'];
   else if(/schedule|calendar/.test(key))paths=['M8 2v4m8-4v4','M3 10h18','M5 4h14a2 2 0 0 1 2 2v14H3V6a2 2 0 0 1 2-2Z'];
   else if(/task/.test(key))paths=['m3 6 2 2 4-4','M13 6h8','m3 16 2 2 4-4','M13 16h8'];
@@ -27,7 +29,7 @@ export default function AdminSidebar({children}){
   return <aside className={'admin-sidebar'+(collapsed?' admin-sidebar--collapsed':'')}>
     <div className="admin-sidebar-brand"><a href="/" aria-label="Quality Copilot admin home"><span className="admin-brand-mark">Q</span><span className="admin-brand-name">Quality Copilot<small>Operations workspace</small></span></a><button type="button" onClick={()=>setCollapsed(!collapsed)} aria-label={collapsed?'Expand navigation':'Collapse navigation'} aria-expanded={!collapsed}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d={collapsed?'m9 6 6 6-6 6':'m15 6-6 6 6 6'}/></svg></button></div>
     <span className="admin-nav-caption">MAIN NAVIGATION</span>
-    <div className="admin-sidebar-links">{decorate(children)}</div>
+    <div className="admin-sidebar-links">{decorate(children)}{decorate(<nav><a href="/backups">Backups</a></nav>)}</div>
     <div className="admin-sidebar-account"><span className="admin-avatar">A</span><span className="admin-nav-label"><strong>Administrator</strong><small>Admin access</small></span></div>
   </aside>;
 }

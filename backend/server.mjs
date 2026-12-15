@@ -35,6 +35,7 @@ import {createAdminNotifications} from './admin-notifications.mjs';
 import {createAssignmentEmails} from './assignment-emails.mjs';
 import { mapData, markerConfig } from './map-data.mjs';
 import { createServer } from 'node:http';
+import {pipeline} from 'node:stream/promises';
 import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 
 const roles = new Set(['customer', 'contractor']);
@@ -110,6 +111,8 @@ export function createApi({
   contractorShowcase = false,
   websiteProjects: websiteProjectsEnabled = false,
   timeTracking = false,
+  emailCampaigns,
+  databaseBackups,
   phoneVerification,
   payments,
   structuredAddresses = false,
@@ -347,6 +350,16 @@ export function createApi({
     if (path.startsWith('/api/admin/')) {
       if (!adminKey || !timingSafeEqual(Buffer.from(digest(authorization)), Buffer.from(digest('Bearer ' + adminKey)))) {
         fail(401, 'Admin authentication required.');
+      }
+      if(path==='/api/admin/email'||path.startsWith('/api/admin/email/')){
+        if(!emailCampaigns)fail(503,'Email campaigns require database migration 014.');
+        return emailCampaigns.route({path,method,params:new URL(req.url,'http://localhost').searchParams,read:()=>readJson(req,path.endsWith('/contacts/import')?16_000_000:1_000_000)});
+      }
+      if(path==='/api/admin/backups'){
+        if(!databaseBackups)fail(503,'Database backups are unavailable.');
+        if(method==='GET')return databaseBackups.list();
+        if(method==='POST'){const body=await readJson(req);if(body?.confirm!==true)fail(400,'Confirm creating a database backup.');return databaseBackups.create();}
+        fail(405,'Method not allowed.');
       }
       if(walking&&(path.startsWith('/api/admin/walking/')||path.endsWith('/door-to-door'))){
         const result=await walking.route({method,path,admin:true,body:method==='POST'?await readJson(req):{},params:new URL(req.url,'http://localhost').searchParams});
@@ -790,6 +803,25 @@ export function createApi({
     }
     try {
       const path=new URL(req.url,'http://localhost').pathname;
+      const backupDownload=/^\/api\/admin\/backups\/([a-f0-9-]{36})\/download$/.exec(path);
+      if(backupDownload&&req.method==='GET'){
+        const authorization=req.headers.authorization??'';
+        if(!adminKey||!timingSafeEqual(Buffer.from(digest(authorization)),Buffer.from(digest('Bearer '+adminKey))))fail(401,'Admin authentication required.');
+        if(!databaseBackups)fail(503,'Database backups are unavailable.');
+        const file=await databaseBackups.download(backupDownload[1]);
+        res.writeHead(200,{'Content-Type':'application/sql','Content-Disposition':'attachment; filename="'+file.filename+'"','Content-Length':file.bytes,'X-Content-Type-Options':'nosniff','Cache-Control':'private, no-store'});
+        await pipeline(file.stream,res);return;
+      }
+      const unsubscribe=/^\/api\/email\/unsubscribe\/([a-f0-9]{64})$/.exec(path);
+      if(unsubscribe&&['GET','POST'].includes(req.method)){
+        if(!emailCampaigns?.enabled)fail(503,'Email preferences are temporarily unavailable.');
+        if(req.method==='POST'){
+          let size=0;for await(const chunk of req){size+=chunk.length;if(size>2048)fail(413,'Request too large.');}
+          await emailCampaigns.unsubscribe(unsubscribe[1]);
+        }
+        const completed=req.method==='POST';
+        res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; form-action 'self'; frame-ancestors 'none'"}).end('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Email preferences — Quality Copilot</title><body><h1>'+ (completed?'You are unsubscribed':'Unsubscribe from Quality Copilot marketing emails')+'</h1><p>'+(completed?'You will no longer receive these campaign emails.':'Choose Unsubscribe to stop receiving these emails. This does not affect essential messages about your account or orders.')+'</p>'+(completed?'':'<form method="POST"><button type="submit">Unsubscribe</button></form>')+'</body></html>');return;
+      }
       if(req.method==='GET'&&path.startsWith('/api/service-images/')){
         const file=await readServiceImage(path);
         if(!file)fail(404,'Service image not found.');
@@ -822,6 +854,7 @@ export function createApi({
       }
       res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(result));
     } catch (error) {
+      if(res.headersSent){res.destroy();return;}
       if (!error.status) console.error(error);
       res.writeHead(error.status ?? 500, { 'Content-Type': 'application/json' })
         .end(JSON.stringify({ message: error.status ? error.message : 'Something went wrong.' }));

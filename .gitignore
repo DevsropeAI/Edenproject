@@ -64,3 +64,5 @@ app.*.map.json
 
 # Runtime service photographs are deployment data, not source code.
 /backend/data/service-images/
+# Private database exports must never be committed or publicly served.
+/backend/private-backups/

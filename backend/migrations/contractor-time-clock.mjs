@@ -6,11 +6,11 @@ export async function timeClockReady(db){
   const [rows]=await db.execute('SELECT version FROM schema_migrations WHERE version=?',[version]);
   return rows.length===1;
 }
-export async function runTimeClockMigration(db){
-  const c=await db.getConnection();let locked=false;
+export async function runTimeClockMigration(db,{connection}={}){
+  const c=connection||await db.getConnection();let locked=false;
   try{
-    const [[lock]]=await c.query("SELECT GET_LOCK(CONCAT(DATABASE(), ':eden-migrations'),20) AS acquired");
-    if(Number(lock.acquired)!==1)throw Error('Could not acquire migration lock.');locked=true;
+    if(!connection){const [[lock]]=await c.query("SELECT GET_LOCK(CONCAT(DATABASE(), ':eden-migrations'),20) AS acquired");
+    if(Number(lock.acquired)!==1)throw Error('Could not acquire migration lock.');locked=true;}
     const sql=await readFile(new URL('./013_contractor_time_clock.review.sql',import.meta.url),'utf8');
     await c.query(sql.slice(sql.indexOf('CREATE TABLE')));
     const [columns]=await c.query('SHOW COLUMNS FROM contractor_time_entries');
@@ -19,5 +19,5 @@ export async function runTimeClockMigration(db){
     if(!keys.some(k=>k.Key_name==='one_open_timer_per_contractor'&&Number(k.Non_unique)===0))throw Error('Missing single-open-timer constraint.');
     await c.execute('INSERT IGNORE INTO schema_migrations (version) VALUES (?)',[version]);
     return {version,status:'ready'};
-  }finally{try{if(locked)await c.query("SELECT RELEASE_LOCK(CONCAT(DATABASE(), ':eden-migrations'))");}finally{c.release();}}
+  }finally{try{if(locked)await c.query("SELECT RELEASE_LOCK(CONCAT(DATABASE(), ':eden-migrations'))");}finally{if(!connection)c.release();}}
 }

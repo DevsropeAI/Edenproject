@@ -71,7 +71,7 @@ const schema = [
   ) ENGINE=InnoDB`,
 ];
 
-export async function openDatabase(uri) {
+export async function openDatabase(uri, {initialize=true}={}) {
   if (!uri) throw new Error('Set EDEN_MYSQL_URL to the MySQL database connection URL.');
   const config = new URL(uri);
   if (config.protocol !== 'mysql:') throw new Error('EDEN_MYSQL_URL must use mysql://.');
@@ -83,6 +83,7 @@ export async function openDatabase(uri) {
     ...(config.searchParams.get('tls') === 'true' ? { ssl: { rejectUnauthorized: true } } : {}),
   });
   try {
+    if(!initialize){await pool.query('SELECT 1');return pool;}
     for (const statement of schema) await pool.query(statement);
     for (const entry of [['snow', 'Snow Removal', 4500], ['lawn', 'Lawn Mowing', 3000], ['cleaning', 'House Cleaning', 8500]]) {
       await pool.execute('INSERT IGNORE INTO services (id, title, price_cents) VALUES (?, ?, ?)', entry);

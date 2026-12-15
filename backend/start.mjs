@@ -3,6 +3,8 @@ import {contractorPublicProfilesReady} from './migrations/contractor-public-prof
 import {contractorShowcaseReady} from './migrations/contractor-showcase.mjs';
 import {websiteProjectsReady} from './migrations/website-projects.mjs';
 import {timeClockReady} from './migrations/contractor-time-clock.mjs';
+import {emailCampaignsReady} from './migrations/email-campaigns.mjs';
+import {createEmailCampaigns,startEmailCampaignWorker} from './email-campaigns.mjs';
 import {createAgreementMailer} from './contractor-agreement-mail.mjs';
 import {createBookingMailer} from './booking-emails.mjs';
 import { configureDatabase } from './local-setup.mjs';
@@ -13,6 +15,8 @@ import nodemailer from 'nodemailer';
 import Stripe from 'stripe';
 import { createPayments } from './payments.mjs';
 import { createPhoneVerification } from './phone-verification.mjs';
+import {createDatabaseBackups} from './database-backups.mjs';
+import {runStartupMigrations} from './migrations/startup.mjs';
 import {
   addressesReady,
   runAddressMigration,
@@ -33,7 +37,15 @@ if (paymentConfig.some(Boolean) && !paymentConfig.every(Boolean)) throw new Erro
 const payments = STRIPE_SECRET_KEY ? createPayments(new Stripe(STRIPE_SECRET_KEY), STRIPE_WEBHOOK_SECRET, EDEN_PAYMENT_RETURN_URL) : undefined;
 
 const port = Number(process.env.PORT ?? 3001);
-const db = await openDatabase(databaseUrl);
+// Production startup never seeds or recreates base business tables. New installs use db:init.
+const db = await openDatabase(databaseUrl,{initialize:false});
+const databaseBackups=createDatabaseBackups({db,databaseUrl});
+try{await runStartupMigrations(db,databaseBackups);}catch(error){
+  await db.end();
+  console.error('[Migrations] Startup stopped before serving requests. '+(error.status?error.message:'Migration failed; check the database schema and backup configuration.'));
+  process.exit(1);
+}
+const emailCampaigns=createEmailCampaigns({db,transport:mail,from:EDEN_EMAIL_FROM,enabled:await emailCampaignsReady(db),publicBase:process.env.EDEN_EMAIL_PUBLIC_API_URL||'https://backend.qualitycopilot.ca/api'});
 // Enable only after reviewing and approving the migration for this database.
 if (process.env.EDEN_APPLY_ADDRESS_MIGRATION === 'true') await runAddressMigration(db);
 const structuredAddresses = await addressesReady(db);
@@ -59,6 +71,8 @@ const [walkingVersions]=migrationTables.length?await db.execute("SELECT version 
 const walking=walkingVersions.length&&process.env.EDEN_ENABLE_WALKING!=='false'?createWalking(db):undefined;
 const server = createApi({
   db,
+  emailCampaigns,
+  databaseBackups,
   structuredAddresses,
   servicesPricing: pricingVersions.length===1,
   serviceCategories: categoryVersions.length === 1,
@@ -85,6 +99,8 @@ const server = createApi({
 }).listen(port, process.env.HOST ?? '0.0.0.0', () => {
   console.log('Quality Copilot API listening on port ' + port);
 });
+const stopEmailWorker=startEmailCampaignWorker(emailCampaigns);
+server.once('close',stopEmailWorker);
 if(walking){
   let busy=false;
   const tick=async()=>{if(busy)return;busy=true;try{await walking.maintenance();}catch(e){console.error('Walking maintenance failed',e.code??e.name);}finally{busy=false;}};
