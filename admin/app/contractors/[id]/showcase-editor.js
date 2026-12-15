@@ -5,6 +5,7 @@ import {showcaseAction} from '../../showcase-actions';
 import {Carousel,MediaField,commitMedia,encode,existingItems,mediaUrl} from './showcase-media';
 import ServicePicker from './service-picker';
 import ui from './showcase.module.css';
+import PublicProfileLink from '../public-profile-link';
 
 export const showcaseSections=[
   ['profile','Profile information'],
@@ -302,14 +303,11 @@ function Publication({contractorId,identity,refresh,run,busy,setMessage,publicSi
     <section className={ui.panel}>
       <header className={ui.panelHeader}>
         <div><h2>Publication</h2>
-          <p>{identity?<>Public profile{' '}
-            {publicSiteUrl&&identity.published
-              ?<a href={publicSiteUrl+'/'+identity.slug} target="_blank" rel="noopener noreferrer">{publicSiteUrl+'/'+identity.slug}</a>
-              :<code>{(publicSiteUrl||'')+'/'+identity.slug}</code>}
-            {' · '}{identity.published?'Published — visible on the website':'Not published yet — tick “Publish” to make it visible'}</>
+          <p>{identity?<>{identity.published?'Published — visible on the website':'Not published yet — tick “Publish” to make it visible'}</>
             :'The profile address is created from the business name when the profile is saved.'}</p>
         </div>
       </header>
+      {identity&&<PublicProfileLink slug={identity.slug} published={identity.published} baseUrl={publicSiteUrl}/>}
       <div className={ui.checks}>
         <label><input type="checkbox" checked={published} onChange={event=>setPublished(event.target.checked)}/>Publish this business profile</label>
         <label><input type="checkbox" checked={showPhone} onChange={event=>setShowPhone(event.target.checked)}/>Show phone number publicly</label>
@@ -430,6 +428,7 @@ export default function ShowcaseEditor({contractorId,section='all',onBusyChange,
 
   return (
     <div className={ui.editor}>
+      {section!=='all'&&section!=='summary'&&data?.publicProfile&&<PublicProfileLink slug={data.publicProfile.slug} published={data.publicProfile.published} baseUrl={publicSiteUrl}/>}
       {section==='all'&&(
         <nav className={ui.tabs} aria-label="Contractor profile sections">
           {showcaseSections.map(([key,label])=>(

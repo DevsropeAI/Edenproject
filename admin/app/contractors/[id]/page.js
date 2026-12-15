@@ -6,6 +6,7 @@ import AgreementControls from './agreement-controls';
 import ShowcaseEditor from './showcase-editor';
 import ui from './showcase.module.css';
 import {publicSiteUrl} from '../../public-site';
+import PublicProfileLink from '../public-profile-link';
 
 export const dynamic='force-dynamic';
 
@@ -44,12 +45,7 @@ export default async function Page({params}){
           <h1>{name}</h1>
           <p>{services||'No main services selected'}</p>
           <p>{account.user.email} · {account.user.phone}</p>
-          {showcase.publicProfile&&(()=>{
-            const link=(publicSiteUrl()||'')+'/'+showcase.publicProfile.slug;
-            return <p>Public profile: {publicSiteUrl()
-              ?<a href={link} target="_blank" rel="noopener noreferrer">{link}</a>
-              :<code>{link}</code>} · {showcase.publicProfile.published?'Published':'Not published yet'}</p>;
-          })()}
+          {showcase.publicProfile&&<PublicProfileLink slug={showcase.publicProfile.slug} published={showcase.publicProfile.published} baseUrl={publicSiteUrl()}/>}
         </div>
       </div>
       <ShowcaseEditor contractorId={id} publicSiteUrl={publicSiteUrl()}/>
