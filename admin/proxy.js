@@ -29,6 +29,7 @@ export const config = {
     '/contractors/:path*',
     '/website-projects/:path*',
     '/team/:path*',
+    '/subcontractor-applications/:path*',
     '/team-board/:path*',
     '/project-management'
   ]

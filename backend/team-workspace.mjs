@@ -108,15 +108,31 @@ export function teamLocalTime(timeZone,stamp=Date.now()){
   };
 }
 
+export function teamOverdueDays(task,stamp=Date.now()){
+  if(task.status==='completed'||task.status==='cancelled')return 0;
+
+  const today=teamLocalTime(task.timeZone||'UTC',stamp).date;
+  const deadline=task.dueDate||task.workDate;
+
+  const elapsed=(
+    Date.parse(today+'T00:00:00Z')-
+    Date.parse(deadline+'T00:00:00Z')
+  )/86400000;
+
+  return Number.isFinite(elapsed)
+    ?Math.max(0,Math.round(elapsed))
+    :0;
+}
+
 export function teamTaskCategory(task,stamp=Date.now()){
   if(task.status==='completed')return 'completed';
   if(task.status==='cancelled')return 'cancelled';
 
   const today=teamLocalTime(task.timeZone,stamp).date;
 
-  if(task.workDate<today)return 'overdue';
+  if((task.dueDate||task.workDate)<today)return 'overdue';
   if(task.status==='in_progress')return 'in_progress';
-  if(task.workDate===today)return 'today';
+  if(task.workDate<=today)return 'today';
 
   return 'scheduled';
 }
@@ -130,6 +146,8 @@ function publicTask(row){
     instructions:row.instructions,
     phase:row.phase,
     workDate:row.workDate,
+    dueDate:row.dueDate||row.workDate,
+    projectToday:teamLocalTime(row.time_zone||'UTC').date,
     status:row.status,
     version:Number(row.version),
     assignmentVersion:Number(row.assignment_version),
@@ -144,6 +162,7 @@ function publicTask(row){
 
 const taskSelect=`
   SELECT t.*,DATE_FORMAT(t.work_date,'%Y-%m-%d') AS workDate,
+    DATE_FORMAT(t.due_date,'%Y-%m-%d') AS dueDate,
     p.time_zone,p.title AS project_title,p.status AS project_status
   FROM team_tasks t JOIN team_projects p ON p.id=t.project_id
 `;
@@ -192,6 +211,10 @@ export function publicBoardProjection(data,share,stamp=Date.now()){
       assigneeId:t.assigneeId,
       title:t.title,
       workDate:t.workDate,
+      dueDate:t.dueDate||t.workDate,
+      overdueDays:teamOverdueDays(t,stamp),
+      dueToday:activeStatuses.has(t.status)&&
+        (t.dueDate||t.workDate)===teamLocalTime(t.timeZone||'UTC',stamp).date,
       status:t.status,
       category:teamTaskCategory(t,stamp),
       createdAt:t.createdAt,
@@ -512,10 +535,9 @@ export function createTeamWorkspace({
 
       if(project.status!=='active')fail(409,'Project is not active.');
 
-      await checkMembership(c,projectId,assignee);
-
       const [[old]]=editing?await c.execute(`
-        SELECT *,DATE_FORMAT(work_date,'%Y-%m-%d') AS workDate
+        SELECT *,DATE_FORMAT(work_date,'%Y-%m-%d') AS workDate,
+          DATE_FORMAT(due_date,'%Y-%m-%d') AS dueDate
         FROM team_tasks WHERE id=? AND project_id=? FOR UPDATE
       `,[id,projectId]):[[]];
 
@@ -525,11 +547,40 @@ export function createTeamWorkspace({
         fail(409,'Task changed. Refresh and try again.');
       }
 
+      const dueDate=validateTeamDate(
+        body.dueDate??old?.dueDate??workDate
+      );
+
+      if(dueDate<workDate){
+        fail(400,'Due date cannot be before assigned date.');
+      }
+
+      // Membership changes require explicit administrator confirmation.
+      // Membership and task assignment use the same transaction.
+      if(assignee&&body.addProjectMember===true){
+        await validateMembers(c,[assignee]);
+
+        const [membership]=await c.execute(
+          'INSERT IGNORE INTO team_project_members (project_id,user_id) VALUES (?,?)',
+          [projectId,assignee]
+        );
+
+        if(membership.affectedRows){
+          await c.execute(
+            'UPDATE team_projects SET version=version+1,updated_at_ms=? WHERE id=?',
+            [Date.now(),projectId]
+          );
+        }
+      }
+
+      await checkMembership(c,projectId,assignee);
+
       const now=Date.now();
 
       const assignmentChanged=!old||
         old.assignee_id!==assignee||
         old.workDate!==workDate||
+        (old.dueDate||old.workDate)!==dueDate||
         old.title!==title||
         old.instructions!==instructions||
         (!activeStatuses.has(old.status)&&activeStatuses.has(status));
@@ -545,23 +596,23 @@ export function createTeamWorkspace({
       if(old){
         await c.execute(`
           UPDATE team_tasks
-          SET assignee_id=?,title=?,instructions=?,phase=?,work_date=?,
+          SET assignee_id=?,title=?,instructions=?,phase=?,work_date=?,due_date=?,
             status=?,version=version+1,assignment_version=?,
             updated_at_ms=?,completed_at_ms=?
           WHERE id=? AND project_id=?
         `,[
-          assignee,title,instructions,phase,workDate,status,
+          assignee,title,instructions,phase,workDate,dueDate,status,
           assignmentVersion,now,completedAt,id,projectId
         ]);
       }else{
         await c.execute(`
           INSERT INTO team_tasks
             (id,project_id,assignee_id,title,instructions,phase,
-            work_date,status,created_at_ms,updated_at_ms,completed_at_ms)
-          VALUES (?,?,?,?,?,?,?,?,?,?,?)
+            work_date,due_date,status,created_at_ms,updated_at_ms,completed_at_ms)
+          VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
         `,[
           id,projectId,assignee,title,instructions,phase,
-          workDate,status,now,now,completedAt
+          workDate,dueDate,status,now,now,completedAt
         ]);
       }
 
@@ -1034,17 +1085,19 @@ export function createTeamWorkspace({
         WHERE t.status IN ('scheduled','in_progress')
           AND p.status='active' AND u.blocked=0
           AND u.role='team_member'
-          AND t.work_date<=DATE_ADD(UTC_DATE(),INTERVAL 1 DAY)
+          AND COALESCE(t.due_date,t.work_date)<=DATE_ADD(UTC_DATE(),INTERVAL 1 DAY)
       `);
 
       for(const task of due){
         const local=teamLocalTime(task.time_zone,now);
 
-        if(local.hour<9||task.workDate>local.date)continue;
+        const deadline=task.dueDate||task.workDate;
+
+        if(local.hour<9||deadline>local.date)continue;
 
         await queueMail(
           c,task,
-          task.workDate<local.date?'overdue':'due',
+          deadline<local.date?'overdue':'due',
           local.date,now
         );
       }
@@ -1053,6 +1106,7 @@ export function createTeamWorkspace({
         SELECT m.*,t.title,t.instructions,t.status,t.assignee_id,
           t.assignment_version AS current_assignment_version,
           DATE_FORMAT(t.work_date,'%Y-%m-%d') AS workDate,
+          DATE_FORMAT(t.due_date,'%Y-%m-%d') AS dueDate,
           p.title AS project_title,p.status AS project_status,
           u.name,u.email,u.blocked,u.role
         FROM team_task_mail m
@@ -1082,7 +1136,7 @@ export function createTeamWorkspace({
         const label={
           assigned:'New task assigned',
           updated:'Task assignment updated',
-          due:'Task scheduled for today',
+          due:'Task due today',
           overdue:'Overdue task reminder',
           manual:'Task reminder'
         }[job.event_type]||'Task reminder';
@@ -1107,6 +1161,7 @@ export function createTeamWorkspace({
               'Project: '+job.project_title,
               'Task: '+job.title,
               'Assigned date: '+job.workDate,
+              'Due date: '+(job.dueDate||job.workDate),
               '',
               job.instructions,
               '',

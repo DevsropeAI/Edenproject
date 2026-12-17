@@ -25,6 +25,79 @@ DateTime contractorCalendarDay(DateTime value) {
   return DateTime(local.year, local.month, local.day);
 }
 
+DateTime? _dateOnly(dynamic value) {
+  final text = value?.toString() ?? '';
+
+  if (!RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(text)) {
+    return null;
+  }
+
+  final date = DateTime.tryParse(text);
+
+  if (date == null || DateFormat('yyyy-MM-dd').format(date) != text) {
+    return null;
+  }
+
+  return DateTime(date.year, date.month, date.day);
+}
+
+DateTime? contractorDueDay(Map<String, dynamic> task) =>
+    _dateOnly(task['dueDate']);
+
+DateTime _taskToday(Map<String, dynamic> task, DateTime? now) {
+  if (now == null && contractorDueDay(task) != null) {
+    final projectToday = _dateOnly(task['projectToday']);
+
+    if (projectToday != null) return projectToday;
+  }
+
+  return contractorCalendarDay(now ?? DateTime.now());
+}
+
+int contractorOverdueDays(Map<String, dynamic> task, {DateTime? now}) {
+  if (task['status'] == 'completed' || task['status'] == 'cancelled') {
+    return 0;
+  }
+
+  final due = contractorDueDay(task);
+
+  if (due == null) return 0;
+
+  final today = _taskToday(task, now);
+
+  final days = DateTime.utc(
+    today.year,
+    today.month,
+    today.day,
+  ).difference(DateTime.utc(due.year, due.month, due.day)).inDays;
+
+  return days > 0 ? days : 0;
+}
+
+String contractorDueDateLabel(Map<String, dynamic> task) {
+  final due = contractorDueDay(task);
+
+  return due == null
+      ? 'No deadline'
+      : DateFormat('EEE, MMM d, yyyy').format(due);
+}
+
+String contractorDeadlineLabel(Map<String, dynamic> task) {
+  final days = contractorOverdueDays(task);
+
+  if (days > 0) {
+    return 'Overdue by $days ${days == 1 ? 'day' : 'days'}';
+  }
+
+  if (task['status'] != 'completed' &&
+      task['status'] != 'cancelled' &&
+      contractorDueDay(task) == _taskToday(task, null)) {
+    return 'Due today';
+  }
+
+  return 'Due date';
+}
+
 String contractorTaskBucket(Map<String, dynamic> task, {DateTime? now}) {
   final status = task['status'];
 
@@ -36,7 +109,7 @@ String contractorTaskBucket(Map<String, dynamic> task, {DateTime? now}) {
 
   if (assigned == null) return 'scheduled';
 
-  final today = contractorCalendarDay(now ?? DateTime.now());
+  final today = _taskToday(task, now);
 
   return assigned.isAfter(today) ? 'scheduled' : 'today';
 }
@@ -44,6 +117,10 @@ String contractorTaskBucket(Map<String, dynamic> task, {DateTime? now}) {
 bool contractorTaskOverdue(Map<String, dynamic> task, {DateTime? now}) {
   if (task['status'] == 'completed' || task['status'] == 'cancelled') {
     return false;
+  }
+
+  if (contractorDueDay(task) != null) {
+    return contractorOverdueDays(task, now: now) > 0;
   }
 
   final current = now ?? DateTime.now();
@@ -73,6 +150,8 @@ String contractorTaskBucketLabel(String bucket) {
       return "Today's tasks";
     case 'in_progress':
       return 'In progress';
+    case 'overdue':
+      return 'Overdue';
     case 'completed':
       return 'Completed';
     case 'cancelled':

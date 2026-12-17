@@ -656,6 +656,8 @@ Color _taskBoardColor(String bucket) {
       return const Color(0xFF2563EB);
     case 'in_progress':
       return const Color(0xFFB7791F);
+    case 'overdue':
+      return const Color(0xFFB42318);
     case 'completed':
       return const Color(0xFF23734C);
     case 'cancelled':
@@ -688,8 +690,15 @@ class _ContractorTaskBoardState extends ConsumerState<ContractorTaskBoard> {
   String _entryKey(Map<String, dynamic> entry) =>
       '${_map(entry['record'])['id']}:${_map(entry['task'])['id']}';
 
-  String _bucket(Map<String, dynamic> entry) =>
-      contractorTaskBucket(_map(entry['task']));
+  String _bucket(Map<String, dynamic> entry) {
+    final task = _map(entry['task']);
+
+    if (contractorDueDay(task) != null && contractorTaskOverdue(task)) {
+      return 'overdue';
+    }
+
+    return contractorTaskBucket(task);
+  }
 
   bool _canMove(Map<String, dynamic> entry, String target) {
     final status = _map(entry['task'])['status'];
@@ -867,6 +876,10 @@ class _ContractorTaskBoardState extends ConsumerState<ContractorTaskBoard> {
           {'record': record, 'task': task},
     ];
 
+    final boardColumns = widget.records.any((r) => r['kind'] == 'internal')
+        ? const ['scheduled', 'today', 'in_progress', 'overdue', 'completed']
+        : _taskBoardColumns;
+
     entries.sort((a, b) {
       final left = contractorAssignedDay(_map(a['task']));
       final right = contractorAssignedDay(_map(b['task']));
@@ -919,7 +932,7 @@ class _ContractorTaskBoardState extends ConsumerState<ContractorTaskBoard> {
           crossAxisSpacing: 10,
           mainAxisExtent: 92,
           children: [
-            for (final bucket in _taskBoardColumns)
+            for (final bucket in boardColumns)
               _summary(
                 bucket,
                 entries.where((e) => _bucket(e) == bucket).length,
@@ -990,7 +1003,7 @@ class _ContractorTaskBoardState extends ConsumerState<ContractorTaskBoard> {
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    for (final bucket in _taskBoardColumns)
+                    for (final bucket in boardColumns)
                       Padding(
                         padding: EdgeInsets.only(
                           right: bucket == 'completed' ? 0 : 12,
@@ -1006,8 +1019,7 @@ class _ContractorTaskBoardState extends ConsumerState<ContractorTaskBoard> {
             },
           )
         else
-          for (final bucket in _taskBoardColumns)
-            _listSection(bucket, filtered),
+          for (final bucket in boardColumns) _listSection(bucket, filtered),
         if (cancelled.isNotEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 16),
@@ -1243,7 +1255,7 @@ class _ContractorTaskBoardState extends ConsumerState<ContractorTaskBoard> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            overdue
+                            overdue && contractorDueDay(task) == null
                                 ? 'OVERDUE · ASSIGNED DATE'
                                 : 'ASSIGNED DATE',
                             style: TextStyle(
@@ -1261,6 +1273,24 @@ class _ContractorTaskBoardState extends ConsumerState<ContractorTaskBoard> {
                               fontWeight: FontWeight.w800,
                             ),
                           ),
+                          if (contractorDueDay(task) != null) ...[
+                            const SizedBox(height: 10),
+                            Text(
+                              contractorDeadlineLabel(task),
+                              style: TextStyle(
+                                color: color,
+                                fontWeight: FontWeight.w700,
+                                fontSize: 12,
+                              ),
+                            ),
+                            Text(
+                              contractorDueDateLabel(task),
+                              style: TextStyle(
+                                color: color,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ],
                         ],
                       ),
                     ),
@@ -1345,6 +1375,7 @@ class _ContractorTaskCardState extends ConsumerState<ContractorTaskCard> {
     final completed = task['status'] == 'completed';
     final cancelled = task['status'] == 'cancelled';
     final due = DateTime.tryParse(_label(task['endsAt']))?.toLocal();
+    final dateOnlyDue = contractorDueDay(task);
     final overdue = contractorTaskOverdue(task);
     final assigned = contractorAssignedDay(task);
     final color = overdue
@@ -1409,6 +1440,8 @@ class _ContractorTaskCardState extends ConsumerState<ContractorTaskCard> {
                           ? 'Completed'
                           : cancelled
                           ? 'Cancelled'
+                          : dateOnlyDue != null
+                          ? contractorDeadlineLabel(task)
                           : overdue
                           ? (due != null
                                 ? 'Overdue · Deadline passed'
@@ -1428,6 +1461,8 @@ class _ContractorTaskCardState extends ConsumerState<ContractorTaskCard> {
                           ? (task['completedAt'] == null
                                 ? 'Task completed'
                                 : _time(task['completedAt']))
+                          : dateOnlyDue != null
+                          ? contractorDueDateLabel(task)
                           : due == null
                           ? contractorAssignedDateLabel(task)
                           : DateFormat('EEE, MMM d, y · h:mm a').format(due),
@@ -1442,6 +1477,8 @@ class _ContractorTaskCardState extends ConsumerState<ContractorTaskCard> {
               const SizedBox(height: 14),
               if (assigned != null)
                 _field('Assigned date', contractorAssignedDateLabel(task)),
+              if (dateOnlyDue != null)
+                _field('Due date', contractorDueDateLabel(task)),
               if (task['startsAt'] != null)
                 _field('Legacy start time', _time(task['startsAt'])),
               if (completed && task['endsAt'] != null)

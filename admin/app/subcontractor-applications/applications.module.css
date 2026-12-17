@@ -1,0 +1,200 @@
+.main{
+  padding:32px;
+  min-width:0;
+  color:#243a32;
+  flex:1;
+}
+
+.header{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:20px;
+  flex-wrap:wrap;
+  margin-bottom:24px;
+}
+
+.header h1{
+  font-size:clamp(24px,3vw,36px);
+  margin:5px 0;
+}
+
+.header p{
+  margin:4px 0;
+  color:#5d6b64;
+}
+
+.eyebrow{
+  font-size:11px;
+  letter-spacing:.12em;
+  font-weight:800;
+}
+
+.primary,
+.filters button,
+.statusForm button{
+  background:#183e30;
+  color:white;
+  border:0;
+  border-radius:9px;
+  padding:12px 16px;
+  font-weight:700;
+  text-decoration:none;
+  cursor:pointer;
+}
+
+.metrics{
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(125px,1fr));
+  gap:12px;
+  margin-bottom:20px;
+}
+
+.metrics>div,
+.card,
+.empty,
+.filters{
+  background:white;
+  border:1px solid #dbe5df;
+  border-radius:14px;
+  padding:18px;
+}
+
+.metrics span{
+  display:block;
+  color:#64736b;
+  font-size:13px;
+}
+
+.metrics strong{
+  font-size:30px;
+  display:block;
+  margin-top:4px;
+}
+
+.filters,
+.statusForm{
+  display:flex;
+  align-items:end;
+  gap:12px;
+  flex-wrap:wrap;
+}
+
+.filters label,
+.statusForm label{
+  display:grid;
+  gap:5px;
+  font-size:13px;
+  font-weight:700;
+  flex:1;
+  min-width:150px;
+}
+
+.filters input,
+.filters select,
+.statusForm select{
+  border:1px solid #cbd9d1;
+  padding:10px;
+  border-radius:8px;
+  background:white;
+  color:#243a32;
+  min-width:0;
+}
+
+.cards{
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));
+  gap:14px;
+  margin-top:18px;
+}
+
+.cardHeader{
+  display:flex;
+  justify-content:space-between;
+  gap:12px;
+  align-items:start;
+}
+
+.card h2{
+  font-size:19px;
+  margin:0 0 4px;
+  overflow-wrap:anywhere;
+}
+
+.card h3{
+  font-size:13px;
+  margin:16px 0 8px;
+}
+
+.card p{
+  color:#68766f;
+  font-size:12px;
+  margin:0;
+}
+
+.badge,
+.services span{
+  border-radius:999px;
+  padding:6px 10px;
+  background:#edf3ef;
+  font-size:12px;
+  font-weight:700;
+}
+
+.badge[data-status=new]{
+  background:#e7efff;
+  color:#2455a4;
+}
+
+.badge[data-status=contacted]{
+  background:#fff3d5;
+  color:#8c6007;
+}
+
+.badge[data-status=onboarded]{
+  background:#e2f3e8;
+  color:#1d6a42;
+}
+
+.contact,
+.services{
+  display:flex;
+  gap:8px;
+  flex-wrap:wrap;
+}
+
+.contact{
+  margin-top:15px;
+  flex-direction:column;
+  font-size:14px;
+  overflow-wrap:anywhere;
+}
+
+.contact a,
+.statusForm a,
+.filters a{
+  color:#245b46;
+}
+
+.statusForm{
+  border-top:1px solid #edf0ed;
+  margin-top:18px;
+  padding-top:14px;
+}
+
+.statusForm a,
+.filters a{
+  font-size:13px;
+  padding:10px 0;
+}
+
+.empty{
+  grid-column:1/-1;
+  color:#64736b;
+}
+
+@media(max-width:640px){
+  .main{padding:16px}
+  .statusForm label,
+  .filters label{flex-basis:100%}
+}

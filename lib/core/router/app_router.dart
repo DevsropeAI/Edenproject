@@ -26,6 +26,7 @@ import '../../features/auth/presentation/screens/account_form_screen.dart';
 
 import '../../features/auth/presentation/screens/onboarding_screen.dart';
 import '../../features/auth/presentation/screens/login_screen.dart';
+import '../../features/auth/presentation/screens/professional_signup_screen.dart';
 import '../../features/auth/presentation/screens/customer_register_screen.dart';
 import '../../features/home/presentation/screens/customer_home_screen.dart';
 import '../../features/home/presentation/screens/contractor_home_screen.dart';
@@ -42,6 +43,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
 
       final isPublic =
           path == '/login' ||
+          path == '/welcome' ||
+          path == '/register/contractor' ||
           path == '/onboarding' ||
           path == '/reset-password' ||
           path == '/register/customer';
@@ -95,7 +98,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       }
       return null;
     },
-    initialLocation: '/login',
+    initialLocation: '/welcome',
     routes: [
       GoRoute(
         path: '/contractor-business',
@@ -140,6 +143,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: '/onboarding',
         builder: (context, state) => const OnboardingScreen(),
       ),
+      GoRoute(
+        path: '/welcome',
+        builder: (context, state) => const ProfessionalWelcomeScreen(),
+      ),
       GoRoute(path: '/login', builder: (context, state) => const LoginScreen()),
       GoRoute(
         path: '/register/customer',
@@ -147,7 +154,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/register/contractor',
-        redirect: (context, state) => '/login',
+        builder: (context, state) => const ProfessionalSignupScreen(),
       ),
       GoRoute(
         path: '/request-service/:service',

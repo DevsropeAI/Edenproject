@@ -28,8 +28,8 @@ export default function TeamWorkspace({data,leads}){
     p=>p.id===taskProject
   );
 
-  const projectMembers=data.members.filter(
-    m=>currentProject?.memberIds.includes(m.id)
+  const assignableMembers=data.members.filter(
+    m=>!m.blocked||m.id===task?.assigneeId
   );
 
   async function save(body,form){
@@ -134,6 +134,34 @@ export default function TeamWorkspace({data,leads}){
     const form=event.currentTarget;
     const fields=new FormData(form);
 
+    const assigneeId=fields.get('assigneeId')||null;
+
+    if(!currentProject){
+      setNotice({error:true,text:'Select a project.'});
+      return;
+    }
+
+    if(String(fields.get('dueDate'))<String(fields.get('workDate'))){
+      setNotice({
+        error:true,
+        text:'Due date cannot be before assigned date.'
+      });
+      return;
+    }
+
+    const addProjectMember=Boolean(
+      assigneeId&&!currentProject.memberIds.includes(assigneeId)
+    );
+
+    if(addProjectMember){
+      const person=assignableMembers.find(m=>m.id===assigneeId);
+
+      if(!window.confirm(
+        'Add '+person?.name+' to '+currentProject.title+
+        ' and grant project access before assigning this task?'
+      ))return;
+    }
+
     if(await save({
       action:'saveTask',
       ...(task?{
@@ -141,11 +169,13 @@ export default function TeamWorkspace({data,leads}){
         version:task.version
       }:{}),
       projectId:taskProject,
-      assigneeId:fields.get('assigneeId')||null,
+      assigneeId,
+      addProjectMember,
       title:fields.get('title'),
       instructions:fields.get('instructions'),
       phase:fields.get('phase'),
       workDate:fields.get('workDate'),
+      dueDate:fields.get('dueDate'),
       status:fields.get('status')
     },form)){
       setTask(null);
@@ -625,13 +655,15 @@ export default function TeamWorkspace({data,leads}){
                   defaultValue={task?.assigneeId||''}
                 >
                   <option value="">Unassigned</option>
-                  {projectMembers.map(person=>(
+                  {assignableMembers.map(person=>(
                     <option
                       key={person.id}
                       value={person.id}
                       disabled={person.blocked}
                     >
                       {person.name} · {person.jobTitle}
+                      {!currentProject?.memberIds.includes(person.id)
+                        ?' · Add to project':''}
                     </option>
                   ))}
                 </select>
@@ -654,6 +686,16 @@ export default function TeamWorkspace({data,leads}){
                   type="date"
                   required
                   defaultValue={task?.workDate||''}
+                />
+              </label>
+
+              <label>
+                Due date
+                <input
+                  name="dueDate"
+                  type="date"
+                  required
+                  defaultValue={task?.dueDate||task?.workDate||''}
                 />
               </label>
 

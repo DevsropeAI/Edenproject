@@ -3,6 +3,7 @@ import {runTimeClockMigration} from './contractor-time-clock.mjs';
 import {runEmailCampaignsMigration} from './email-campaigns.mjs';
 import {runTeamWorkspaceMigration} from './team-workspace.mjs';
 import {runTeamTimeClockMigration} from './team-time-clock.mjs';
+import {runTeamDeadlinesApplicationsMigration} from './team-deadlines-applications.mjs';
 import {
   ensureMigrationAudit,
   runAuditedMigration
@@ -14,6 +15,7 @@ export const startupMigrations=[
   {version:'014_email_campaigns',run:runEmailCampaignsMigration},
   {version:'015_team_workspace',run:runTeamWorkspaceMigration},
   {version:'016_team_time_clock',run:runTeamTimeClockMigration},
+  {version:'017_team_deadlines_applications',run:runTeamDeadlinesApplicationsMigration},
 ];
 export async function runStartupMigrations(db,backups,{migrations=startupMigrations,log=console.log}={}){
   const c=await acquireMaintenanceLock(db,120);

@@ -36,11 +36,37 @@ export function categoryOf(task,project){
 
   const today=projectDate(task.timeZone||project?.timeZone);
 
-  if(task.workDate<today)return 'overdue';
+  if((task.dueDate||task.workDate)<today)return 'overdue';
   if(task.status==='in_progress')return 'in_progress';
-  if(task.workDate===today)return 'today';
+  if(task.workDate<=today)return 'today';
 
   return 'scheduled';
+}
+
+function deadlineInfo(task,project){
+  if(task.status==='completed'||task.status==='cancelled'){
+    return {overdue:0,today:false};
+  }
+
+  if(typeof task.overdueDays==='number'){
+    return {
+      overdue:task.overdueDays,
+      today:!!task.dueToday
+    };
+  }
+
+  const deadline=task.dueDate||task.workDate;
+  const today=projectDate(task.timeZone||project?.timeZone);
+
+  const days=(
+    Date.parse(today+'T00:00:00Z')-
+    Date.parse(deadline+'T00:00:00Z')
+  )/86400000;
+
+  return {
+    overdue:Number.isFinite(days)?Math.max(0,Math.round(days)):0,
+    today:deadline===today
+  };
 }
 
 function initials(name){
@@ -123,6 +149,7 @@ export default function TeamBoard({
     const project=projects.get(task.projectId);
 
     const column=columns.find(c=>c.id===task.boardCategory);
+    const deadline=deadlineInfo(task,project);
 
     const emailLink=person?.email
       ?'mailto:'+encodeURIComponent(person.email)
@@ -141,7 +168,10 @@ export default function TeamBoard({
         <div className={styles.taskTop}>
           <span>{project?.title||'Project'}</span>
           <span className={styles.stateChip}>
-            {column?.title}
+            {deadline.overdue>0
+              ?'Overdue by '+deadline.overdue+' '+
+                (deadline.overdue===1?'day':'days')
+              :column?.title}
           </span>
         </div>
 
@@ -156,6 +186,14 @@ export default function TeamBoard({
         <div className={styles.dateBox}>
           <small>ASSIGNED DATE</small>
           <strong>{displayDate(task.workDate)}</strong>
+        </div>
+
+        <div className={styles.dateBox}>
+          <small>
+            {deadline.overdue>0?'DEADLINE PASSED':
+              deadline.today?'DUE TODAY':'DUE DATE'}
+          </small>
+          <strong>{displayDate(task.dueDate||task.workDate)}</strong>
         </div>
 
         <div className={styles.personRow}>

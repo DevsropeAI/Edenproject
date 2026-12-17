@@ -1,4 +1,5 @@
 import {createContractorOnboarding} from './contractor-onboarding.mjs';
+import {createSubcontractorApplications} from './subcontractor-applications.mjs';
 import {createAdminOperations} from './admin-operations.mjs';
 import {contractorWorkspace} from './contractor-workspace.mjs';
 import {createTimeClock} from './time-clock.mjs';
@@ -127,6 +128,7 @@ export function createApi({
 } = {}) {
   const run = async (sql, ...args) => (await db.execute(sql, args))[0];
   const operations=createAdminOperations(db);
+  const subcontractorApplications=createSubcontractorApplications(db);
   const first = async (sql, ...args) => (await run(sql, ...args))[0];
   const addressStore = structuredAddresses ? createAddressStore(run, first) : null;
   const pricing = servicesPricing ? createPricing(db) : null;
@@ -257,6 +259,11 @@ export function createApi({
         minimum_price_cents AS minimumPriceCents,currency FROM services WHERE active=1 ORDER BY title`);
       return run('SELECT id, title, price_cents AS priceCents FROM services WHERE active = 1 ORDER BY id');
     }
+    if(method==='POST'&&path==='/api/subcontractor-applications'){
+      limitAuth(req,'subcontractor-applications');
+      return subcontractorApplications.submit(await readJson(req));
+    }
+
     if (method === 'POST' && path === '/api/auth/password-reset/request') {
       limitAuth(req);
       if (!sendPasswordReset) fail(503, 'Password reset email is unavailable.');
@@ -352,6 +359,18 @@ export function createApi({
       if (!adminKey || !timingSafeEqual(Buffer.from(digest(authorization)), Buffer.from(digest('Bearer ' + adminKey)))) {
         fail(401, 'Admin authentication required.');
       }
+      if(path==='/api/admin/subcontractor-applications'){
+        if(method==='GET'){
+          return subcontractorApplications.list();
+        }
+
+        if(method==='POST'){
+          return subcontractorApplications.updateStatus(await readJson(req));
+        }
+
+        fail(405,'Method not allowed.');
+      }
+
       if(path==='/api/admin/team'){
         if(!teamWorkspace)fail(503,'Team workspace unavailable.');
         if(method==='GET')return teamWorkspace.snapshot();
