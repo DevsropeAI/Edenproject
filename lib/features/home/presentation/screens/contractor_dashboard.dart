@@ -1,6 +1,7 @@
+import 'contractor_task_dates.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
 
 import 'contractor_workspace.dart';
 
@@ -49,13 +50,18 @@ class _ContractorDashboardState extends ConsumerState<ContractorDashboard> {
             for (final r in filtered)
               for (final t in (r['tasks'] as List? ?? []))
                 if (!['completed', 'cancelled'].contains(t['status']) &&
-                    t['startsAt'] != null)
+                    contractorAssignedDay(Map<String, dynamic>.from(t)) != null)
                   {'record': r, 'task': t},
           ];
           tasks.sort(
-            (a, b) => '${(a['task'] as Map)['startsAt']}'.compareTo(
-              '${(b['task'] as Map)['startsAt']}',
-            ),
+            (a, b) =>
+                contractorAssignedDay(
+                  Map<String, dynamic>.from(a['task'] as Map),
+                )!.compareTo(
+                  contractorAssignedDay(
+                    Map<String, dynamic>.from(b['task'] as Map),
+                  )!,
+                ),
           );
           Widget recordsCard(
             String title,
@@ -222,7 +228,7 @@ class _ContractorDashboardState extends ConsumerState<ContractorDashboard> {
                                 style: const TextStyle(fontSize: 13),
                               ),
                               subtitle: Text(
-                                '${(item['record'] as Map)['title']}\n${DateFormat('MMM d · h:mm a').format(DateTime.parse('${(item['task'] as Map)['startsAt']}').toLocal())}',
+                                '${(item['record'] as Map)['title']}\nAssigned: ${contractorAssignedDateLabel(Map<String, dynamic>.from(item['task'] as Map))}',
                                 style: const TextStyle(fontSize: 11),
                               ),
                               onTap: () => Navigator.push(

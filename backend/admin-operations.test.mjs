@@ -41,6 +41,77 @@ test('stale versions and lead task scheduling are rejected',async()=>{
   await assert.rejects(f.api.mutate(12,{action:'saveTask',version:3,...schedule}),{status:409});
   assert.equal(f.commits,0);
 });
+test('date-only assignment preserves booking identity, quotation and creation date',async()=>{
+  const f=fixture({
+    details:{
+      serviceTitle:'Kitchen',
+      customerQuotation:{status:'approved'},
+      notes:'Preserve customer notes'
+    }
+  });
+
+  await f.api.mutate(12,{
+    action:'convert',
+    version:3,
+    projectName:'Kitchen renovation'
+  });
+
+  const body={
+    action:'saveTask',
+    version:4,
+    title:'Install cabinets',
+    instructions:'Use approved materials.',
+    phase:'Installation',
+    status:'scheduled',
+    workDate:'2026-12-18',
+    startsAt:null,
+    endsAt:null,
+    timeZone:'America/Toronto'
+  };
+
+  await f.api.mutate(12,body);
+
+  const task=f.row.details.adminWorkflow.tasks[0];
+
+  assert.equal(task.workDate,'2026-12-18');
+  assert.equal(task.startsAt,null);
+  assert.equal(task.endsAt,null);
+  assert.equal(task.status,'scheduled');
+  assert.ok(task.createdAt);
+  assert.equal(task.contractorId,contractor);
+  assert.equal(f.row.details.customerQuotation.status,'approved');
+  assert.equal(f.row.details.notes,'Preserve customer notes');
+  assert.equal(f.row.status,'searching');
+
+  await f.api.mutate(12,{
+    ...body,
+    version:5,
+    taskId:task.id,
+    workDate:'2026-12-21'
+  });
+
+  const updated=f.row.details.adminWorkflow.tasks[0];
+
+  assert.equal(updated.id,task.id);
+  assert.equal(updated.createdAt,task.createdAt);
+  assert.equal(updated.workDate,'2026-12-21');
+  assert.equal(f.row.details.adminWorkflow.tasks.length,1);
+});
+
+test('invalid date-only assignments are rejected',()=>{
+  for(const workDate of [
+    '2026-02-30',
+    '2026-13-01',
+    '18/12/2026',
+    '2026-12-18T09:00:00Z'
+  ]){
+    assert.throws(
+      ()=>validateTask({...schedule,workDate},contractor),
+      {status:400}
+    );
+  }
+});
+
 test('invalid times, zones and statuses cannot be saved',()=>{
   for(const patch of [{endsAt:schedule.startsAt},{startsAt:'not a date'},{timeZone:'Invalid/Zone'},{timeZone:null},{status:'won'},{title:' '}]){
     assert.throws(()=>validateTask({...schedule,...patch},contractor),{status:400});

@@ -2,7 +2,7 @@ import {createContractorOnboarding} from './contractor-onboarding.mjs';
 import {createAdminOperations} from './admin-operations.mjs';
 import {contractorWorkspace} from './contractor-workspace.mjs';
 import {createTimeClock} from './time-clock.mjs';
-import {completeContractorTask} from './contractor-task-completion.mjs';
+import {completeContractorTask,startContractorTask} from './contractor-task-completion.mjs';
 import {ensureContractorPublicProfile} from './contractor-public-profile-identity.mjs';
 import {createContractorPortfolio} from './contractor-portfolio.mjs';
 import {createPublicContractors} from './public-contractor-profile.mjs';
@@ -599,6 +599,8 @@ export function createApi({
     if(path==='/api/contractor-time-clock'&&method==='POST')return timeClock.mutate(user,await readJson(req));
     const completeTask=/^\/api\/contractor-workspace\/(\d+)\/tasks\/([^/]+)\/complete$/.exec(path);
     if(completeTask&&method==='POST')return completeContractorTask(db,user,Number(completeTask[1]),completeTask[2]);
+    const startTask=/^\/api\/contractor-workspace\/(\d+)\/tasks\/([^/]+)\/start$/.exec(path);
+    if(startTask&&method==='POST')return startContractorTask(db,user,Number(startTask[1]),startTask[2]);
     if(path==='/api/contractor-public-profile'&&method==='GET'){
       if(user.role!=='contractor')fail(403,'Switch to contractor mode.');
       if(!contractorPublicProfiles&&!contractorShowcase)return {profile:null};

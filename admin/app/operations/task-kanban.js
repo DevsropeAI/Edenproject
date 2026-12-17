@@ -1,5 +1,6 @@
 'use client';
 import {useState} from 'react';
+import {formatAssignedDate} from './task-date';
 import styles from './task-kanban.module.css';
 const columns=[['scheduled','To do','#6c8caf'],['in_progress','In progress','#cf9b37'],['completed','Completed','#4c9670'],['cancelled','Cancelled','#a3a8b0']];
 const date=value=>value?new Date(value).toLocaleDateString('en-CA',{year:'numeric',month:'short',day:'numeric',timeZone:'UTC'}):null;
@@ -13,7 +14,7 @@ export default function TaskKanban({entries,busy=false,onMove,onOpen,onAdd}){
         <small className={styles.project}>{record.title} · #{record.id}</small>
         <button type="button" className={styles.subject} onClick={()=>onOpen(task,record)}>{task.title}</button>
         {task.instructions&&<p className={styles.description}>{task.instructions}</p>}
-        <div className={styles.meta}>{task.workDate&&<span>Work date · {date(task.workDate)}</span>}{task.endsAt&&<span>Due · {date(task.endsAt)}</span>}<span>Created · {date(task.createdAt)||'—'}</span></div>
+        <div className={styles.meta}><span style={{fontWeight:700}}>Assigned · {formatAssignedDate(task)}</span>{task.endsAt&&<span>Due · {date(task.endsAt)}</span>}<span>Created · {date(task.createdAt)||'—'}</span></div>
         <footer><span className={styles.avatar}>{(record.contractorName||'S').slice(0,1)}</span><span>{record.contractorName||'Unassigned'}</span></footer>
         <label className={styles.move}>Move to<select aria-label={'Status for '+task.title} value={task.status} disabled={busy} onChange={e=>onMove(task,e.target.value,record)}>{columns.map(([key,name])=><option key={key} value={key}>{name}</option>)}</select></label>
       </article>)}{!items.length&&<p className={styles.empty}>No tasks</p>}</div>
