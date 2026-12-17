@@ -1150,14 +1150,31 @@ export function createTeamWorkspace({
         }catch(error){
           const attempts=Number(job.attempts)+1;
 
+          const responseCode=Number(error.responseCode)||0;
+          const permanentFailure=responseCode>=500
+            &&responseCode<600
+            &&responseCode!==503;
+
+          const nextStatus=permanentFailure||attempts>=5
+            ?'failed':'retry';
+
+          const smtpResponse=String(error.response||'')
+            .replace(/https?:\/\/\S+/gi,'[redacted-url]')
+            .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi,'[redacted-email]')
+            .replace(/[\r\n\t]/g,' ')
+            .slice(0,600);
+
           console.error('[Team Mail] Delivery failed',{
             jobId:job.id,
             taskId:job.task_id,
             event:job.event_type,
             attempt:attempts,
             code:error.code||error.name,
-            responseCode:error.responseCode||null,
-            nextStatus:attempts>=5?'failed':'retry'
+            responseCode:responseCode||null,
+            command:error.command||null,
+            smtpResponse,
+            permanentFailure,
+            nextStatus
           });
 
           await c.execute(`
@@ -1165,7 +1182,7 @@ export function createTeamWorkspace({
             SET delivery_status=?,attempts=?,next_attempt_at_ms=?
             WHERE id=?
           `,[
-            attempts>=5?'failed':'retry',
+            nextStatus,
             attempts,
             Date.now()+Math.min(3600000,60000*2**attempts),
             job.id
