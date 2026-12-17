@@ -84,8 +84,12 @@ class _AccountFormScreenState extends ConsumerState<AccountFormScreen> {
             .maybeWhen(initial: () => true, orElse: () => false) ||
         !_form.currentState!.validate())
       return;
-    if (_contractor && ref.read(accountOptionsProvider).asData?.value['contractorWorkPin'] != true) {
-      setState(() => _feedback = 'Work-location pins require the updated backend. Restart it and reload registration.');
+    if (_contractor &&
+        ref.read(accountOptionsProvider).asData?.value['contractorWorkPin'] !=
+            true) {
+      setState(
+        () => _feedback = 'Work-location pins require the updated backend. Restart it and reload registration.',
+      );
       ref.invalidate(accountOptionsProvider);
       return;
     }
@@ -109,9 +113,19 @@ class _AccountFormScreenState extends ConsumerState<AccountFormScreen> {
         'phoneCode': _phoneCode.text.trim(),
         'role': _contractor ? 'contractor' : 'customer',
         'area': _workPin != null ? 'Pinned work location' : _area.text.trim(),
-        'service': _contractor ? registrationPrimaryTitle(ref.read(serviceDetailsProvider).asData?.value ?? _legacyServices, _service) : '',
+        'service': _contractor
+            ? registrationPrimaryTitle(
+                ref.read(serviceDetailsProvider).asData?.value ??
+                    _legacyServices,
+                _service,
+              )
+            : '',
         if (_contractor) 'serviceIds': _additionalServiceIds.toList(),
-        if (_contractor && _workPin != null) 'workPin': {'latitude':_workPin!.latitude,'longitude':_workPin!.longitude},
+        if (_contractor && _workPin != null)
+          'workPin': {
+            'latitude': _workPin!.latitude,
+            'longitude': _workPin!.longitude,
+          },
       });
     }
     if (!mounted) return;
@@ -130,7 +144,9 @@ class _AccountFormScreenState extends ConsumerState<AccountFormScreen> {
     );
     if (user != null) {
       context.go(
-        user.role == 'contractor' ? '/contractor-home' : '/customer-home',
+        user.role == 'contractor' || user.role == 'team_member'
+            ? '/contractor-home'
+            : '/customer-home',
       );
       return;
     }
@@ -425,7 +441,9 @@ class _AccountFormScreenState extends ConsumerState<AccountFormScreen> {
         ? ref.watch(_phoneVerificationProvider)
         : null;
     final catalog = _contractor ? ref.watch(serviceDetailsProvider) : null;
-    final accountOptions = _contractor ? ref.watch(accountOptionsProvider) : null;
+    final accountOptions = _contractor
+        ? ref.watch(accountOptionsProvider)
+        : null;
     final title = switch (widget.mode) {
       AuthMode.login => 'Welcome to Quality Copilot',
       AuthMode.customer => 'Create a customer account',
@@ -509,28 +527,54 @@ class _AccountFormScreenState extends ConsumerState<AccountFormScreen> {
                       if (_reset && _codeRequested)
                         _field(_resetCode, 'Reset code', Icons.key_outlined),
                       if (_contractor) ...[
-                        WorkLocationPinField(value:_workPin,required:true,enabled:!_busy,onChanged:(pin)=>setState(()=>_workPin=pin)),
-                        if (catalog?.isLoading == true) const LinearProgressIndicator(),
-                        if (catalog?.hasError == true) TextButton(
-                          onPressed: () => ref.invalidate(serviceDetailsProvider),
-                          child: const Text('Retry loading all services'),
+                        WorkLocationPinField(
+                          value: _workPin,
+                          required: true,
+                          enabled: !_busy,
+                          onChanged: (pin) => setState(() => _workPin = pin),
                         ),
+                        if (catalog?.isLoading == true)
+                          const LinearProgressIndicator(),
+                        if (catalog?.hasError == true)
+                          TextButton(
+                            onPressed: () =>
+                                ref.invalidate(serviceDetailsProvider),
+                            child: const Text('Retry loading all services'),
+                          ),
                         RegistrationServicesPicker(
                           services: catalog?.asData?.value ?? _legacyServices,
-                          primary: _service, additionalIds: _additionalServiceIds,
+                          primary: _service,
+                          additionalIds: _additionalServiceIds,
                           enabled: !_busy,
-                          supportsAdditional: accountOptions?.asData?.value['contractorRegistrationServices'] == true,
+                          supportsAdditional:
+                              accountOptions
+                                  ?.asData
+                                  ?.value['contractorRegistrationServices'] ==
+                              true,
                           onPrimaryChanged: (value) => setState(() {
                             _service = value;
-                            final id = (catalog?.asData?.value ?? _legacyServices).where((service) => service['title'] == value).firstOrNull?['id'];
+                            final id =
+                                (catalog?.asData?.value ?? _legacyServices)
+                                    .where(
+                                      (service) => service['title'] == value,
+                                    )
+                                    .firstOrNull?['id'];
                             _additionalServiceIds.remove(id);
                           }),
-                          onAdditionalChanged: (ids) => setState(() => _additionalServiceIds = ids),
+                          onAdditionalChanged: (ids) =>
+                              setState(() => _additionalServiceIds = ids),
                         ),
                         if (accountOptions?.hasError == true ||
-                            (accountOptions?.hasValue == true && accountOptions?.asData?.value['contractorRegistrationServices'] != true))
+                            (accountOptions?.hasValue == true &&
+                                accountOptions
+                                        ?.asData
+                                        ?.value['contractorRegistrationServices'] !=
+                                    true))
                           TextButton(
-                            onPressed: () { ref.invalidate(accountOptionsProvider); ref.invalidate(serviceDetailsProvider); },
+                            onPressed: () {
+                              ref.invalidate(accountOptionsProvider);
+                              ref.invalidate(serviceDetailsProvider);
+                            },
                             child: const Text('Refresh service options'),
                           ),
                       ],

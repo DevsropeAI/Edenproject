@@ -8,8 +8,10 @@ import '../../marketplace.dart';
 import 'contractor_workspace.dart';
 import 'notification_inbox.dart';
 import '../../../auth/providers/auth_provider.dart';
+import '../../../auth/domain/auth_state.dart';
 import 'contractor_dashboard.dart';
 import 'contractor_public_profile.dart';
+import 'team_member_profile.dart';
 
 const _ink = Color(0xFF292C29);
 const _muted = Color(0xFFA4A395);
@@ -198,7 +200,18 @@ class _ContractorHomeScreenState extends ConsumerState<ContractorHomeScreen> {
   Widget _body() {
     if (_section == null && (_tab == 0 || _tab == 2))
       return ContractorDashboard(onOpen: _openWorkspace);
-    if (_section == 'Profile') return const ContractorPublicProfile();
+    if (_section == 'Profile') {
+      final teamMember = ref
+          .watch(authProvider)
+          .maybeWhen(
+            authenticated: (user) => user.role == 'team_member',
+            orElse: () => false,
+          );
+
+      return teamMember
+          ? const TeamMemberProfile(embedded: true)
+          : const ContractorPublicProfile();
+    }
     if (_section == 'Schedule') return const ContractorSchedule();
     if (_section == 'Time Clock')
       return const ContractorTimeClock(embedded: true);

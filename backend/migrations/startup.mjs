@@ -1,11 +1,19 @@
 import {acquireMaintenanceLock,releaseMaintenanceLock} from '../database-backups.mjs';
 import {runTimeClockMigration} from './contractor-time-clock.mjs';
 import {runEmailCampaignsMigration} from './email-campaigns.mjs';
+import {runTeamWorkspaceMigration} from './team-workspace.mjs';
+import {runTeamTimeClockMigration} from './team-time-clock.mjs';
+import {
+  ensureMigrationAudit,
+  runAuditedMigration
+} from './migration-audit.mjs';
 
 // Explicitly reviewed, additive migrations only. Never scan/run arbitrary SQL files.
 export const startupMigrations=[
   {version:'013_contractor_time_clock',run:runTimeClockMigration},
   {version:'014_email_campaigns',run:runEmailCampaignsMigration},
+  {version:'015_team_workspace',run:runTeamWorkspaceMigration},
+  {version:'016_team_time_clock',run:runTeamTimeClockMigration},
 ];
 export async function runStartupMigrations(db,backups,{migrations=startupMigrations,log=console.log}={}){
   const c=await acquireMaintenanceLock(db,120);
@@ -18,9 +26,20 @@ export async function runStartupMigrations(db,backups,{migrations=startupMigrati
     if(!pending.length){log('[Migrations] Reviewed startup migrations are up to date.');return {applied:[]};}
     const backup=await backups.snapshot(c);
     log('[Migrations] SQL backup completed: '+backup.id);
+    if(backup?.id==null||!String(backup.id).trim()){
+      throw Error('Database backup reference is missing. Migration stopped.');
+    }
+
+    await ensureMigrationAudit(c);
+
     const completed=[];
+
     for(const m of pending){
-      await m.run(db,{connection:c});completed.push(m.version);log('[Migrations] Applied '+m.version);
+      await runAuditedMigration(c,db,m,backup.id);
+
+      completed.push(m.version);
+
+      log('[Migrations] Applied '+m.version+' · Backup '+backup.id);
     }
     return {applied:completed,backupId:backup.id};
   }finally{await releaseMaintenanceLock(c);}

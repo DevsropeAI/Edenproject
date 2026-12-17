@@ -5,6 +5,25 @@ import {createReadStream} from 'node:fs';
 import {resolve,join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
+async function renameWithRetry(source,destination){
+  const transient=new Set(['EPERM','EACCES','EBUSY']);
+
+  for(let attempt=0;attempt<6;attempt++){
+    try{
+      await rename(source,destination);
+      return;
+    }catch(error){
+      if(!transient.has(error.code)||attempt===5){
+        throw error;
+      }
+
+      await new Promise(resolve=>
+        setTimeout(resolve,50*2**attempt)
+      );
+    }
+  }
+}
+
 const validId=id=>typeof id==='string'&&/^[a-f0-9-]{36}$/.test(id);
 const problem=(status,message)=>Object.assign(new Error(message),{status});
 export const migrationLock="CONCAT(DATABASE(), ':eden-migrations')";
@@ -38,7 +57,13 @@ export function createDatabaseBackups({db,databaseUrl,directory=process.env.EDEN
   async function prepare(){await mkdir(root,{recursive:true,mode:0o700});await chmod(root,0o700);}
   async function save(record){
     const temp=join(root,record.id+'.'+randomUUID()+'.tmp');
-    await writeFile(temp,JSON.stringify(record),{mode:0o600,flag:'wx',flush:true});await rename(temp,metaPath(record.id));
+    await writeFile(temp,JSON.stringify(record),{
+      mode:0o600,
+      flag:'wx',
+      flush:true
+    });
+
+    await renameWithRetry(temp,metaPath(record.id));
   }
   async function load(id){
     if(!validId(id))throw problem(404,'Backup not found.');
@@ -70,10 +95,16 @@ export function createDatabaseBackups({db,databaseUrl,directory=process.env.EDEN
       });
       const file=await stat(partial);if(!file.size)throw Error('Empty SQL backup.');
       const handle=await open(partial,'r+');try{await handle.sync();}finally{await handle.close();}
-      await chmod(partial,0o600);await rename(partial,sqlPath(record.id));
+      await chmod(partial,0o600);
+      await renameWithRetry(partial,sqlPath(record.id));
       Object.assign(record,{status:'completed',bytes:file.size,completedAt:Date.now()});await save(record);
       return record;
-    }catch{
+    }catch(error){
+      console.error('[Database Backup] Failed',{
+        backupId:record.id,
+        code:String(error.code||error.name||'BACKUP_FAILED')
+      });
+
       await unlink(partial).catch(()=>{});
       Object.assign(record,{status:'failed',completedAt:Date.now(),error:'Backup failed. Check mysqldump installation, disk space, database privileges and that all tables use InnoDB. No migration was applied by this backup.'});
       await save(record);throw problem(503,record.error);

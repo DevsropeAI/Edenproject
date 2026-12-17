@@ -9,7 +9,7 @@ sealed class User with _$User {
     required String id,
     required String email,
     required String name,
-    required String role, // 'customer' or 'contractor'
+    required String role, // 'customer', 'contractor' or 'team_member'
   }) = _User;
 
   factory User.fromJson(Map<String, dynamic> json) => _$UserFromJson(json);

@@ -488,7 +488,13 @@ class _ContractorWorkDetailState extends ConsumerState<ContractorWorkDetail> {
                     'Assignments, project stages and schedules are managed by your admin.',
                     style: TextStyle(fontSize: 12, color: Color(0xFF7B8277)),
                   ),
-                  if (_view == 'Overview') ...[
+                  if (_view == 'Overview' && record['kind'] == 'internal') ...[
+                    _infoCard('Internal project', Icons.groups_outlined, [
+                      _field('Project', record['title']),
+                      _field('Description', record['assignmentNote']),
+                      _field('Status', record['workflowStatus']),
+                    ]),
+                  ] else if (_view == 'Overview') ...[
                     _infoCard('Customer', Icons.person_outline, [
                       _field(
                         'Name',
@@ -585,7 +591,7 @@ class _ContractorWorkDetailState extends ConsumerState<ContractorWorkDetail> {
           ('Overview', Icons.dashboard_outlined),
           ('Tasks', Icons.format_list_bulleted),
           ('Schedule', Icons.segment),
-          ('Estimates', Icons.calculate),
+          if (!recordId.startsWith('team-')) ('Estimates', Icons.calculate),
         ])
           Expanded(
             child: InkWell(

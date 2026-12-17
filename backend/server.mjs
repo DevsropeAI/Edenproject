@@ -112,6 +112,7 @@ export function createApi({
   websiteProjects: websiteProjectsEnabled = false,
   timeTracking = false,
   emailCampaigns,
+  teamWorkspace,
   databaseBackups,
   phoneVerification,
   payments,
@@ -151,7 +152,7 @@ export function createApi({
   const userById = id => first('SELECT * FROM users WHERE id = ?', id);
   const publicUser = ({ id, email, name, phone, role, customer, contractor, area, service, city_id }) => ({
     id, email, name, phone, role, area, service, cityId: city_id ?? null,
-    roles: [...(customer ? ['customer'] : []), ...(contractor ? ['contractor'] : [])],
+    roles: [...(customer ? ['customer'] : []), ...(contractor ? ['contractor'] : []), ...(role==='team_member'?['team_member']:[])],
   });
   const attempts = new Map();
 
@@ -351,6 +352,31 @@ export function createApi({
       if (!adminKey || !timingSafeEqual(Buffer.from(digest(authorization)), Buffer.from(digest('Bearer ' + adminKey)))) {
         fail(401, 'Admin authentication required.');
       }
+      if(path==='/api/admin/team'){
+        if(!teamWorkspace)fail(503,'Team workspace unavailable.');
+        if(method==='GET')return teamWorkspace.snapshot();
+        if(method==='POST')return teamWorkspace.admin(await readJson(req),hashPassword);
+        fail(405,'Method not allowed.');
+      }
+
+      if(path==='/api/admin/project-management'){
+        if(!teamWorkspace){
+          fail(503,'Team workspace unavailable.');
+        }
+
+        if(method!=='GET'){
+          fail(405,'Method not allowed.');
+        }
+
+        return teamWorkspace.permanentBoard();
+      }
+
+      const teamBoard=/^\/api\/admin\/team-board\/([a-f0-9]{64})$/.exec(path);
+      if(teamBoard&&method==='GET'){
+        if(!teamWorkspace)fail(503,'Team workspace unavailable.');
+        return teamWorkspace.sharedBoard(teamBoard[1]);
+      }
+
       if(path==='/api/admin/email'||path.startsWith('/api/admin/email/')){
         if(!emailCampaigns)fail(503,'Email campaigns require database migration 014.');
         return emailCampaigns.route({path,method,params:new URL(req.url,'http://localhost').searchParams,read:()=>readJson(req,path.endsWith('/contacts/import')?16_000_000:1_000_000)});
@@ -371,6 +397,30 @@ export function createApi({
       if(questionAdmin&&method==='POST')return saveQuestions(run,questionAdmin[1],await readJson(req,100000));
       if(method==='POST'&&path==='/api/admin/service-images')return saveServiceImage((await readJson(req,3_000_000)).image);
       if(method==='GET'&&path==='/api/admin/operations')return operations.list();
+      if(path==='/api/admin/team-time-clock'&&method==='GET'){
+        if(!teamWorkspace){
+          fail(503,'Team workspace unavailable.');
+        }
+
+        return teamWorkspace.timeClock.list(
+          null,
+          new URL(req.url,'http://localhost').searchParams
+        );
+      }
+
+      const approveTeamTime=
+        /^\/api\/admin\/team-time-clock\/([a-f0-9-]{36})\/approve$/.exec(path);
+
+      if(approveTeamTime&&method==='POST'){
+        if(!teamWorkspace){
+          fail(503,'Team workspace unavailable.');
+        }
+
+        return teamWorkspace.timeClock.approve(
+          approveTeamTime[1]
+        );
+      }
+
       if(method==='GET'&&path==='/api/admin/time-clock')return timeClock.list(null,new URL(req.url,'http://localhost').searchParams);
       const approveTime=/^\/api\/admin\/time-clock\/([a-f0-9-]{36})\/approve$/.exec(path);
       if(method==='POST'&&approveTime)return timeClock.approve(approveTime[1]);
@@ -594,6 +644,70 @@ export function createApi({
       WHERE sessions.token = ? AND sessions.expires > ? AND users.blocked = 0
     `, session, Date.now());
     if (!user) fail(401, 'Sign in to continue.');
+
+    // Internal team members use the same authentication system, but
+    // must never fall through to contractor/customer marketplace APIs.
+    if(user.role==='team_member'){
+      if(method==='GET'&&path==='/api/auth/me'){
+        return publicUser(user);
+      }
+
+      if(method==='POST'&&path==='/api/auth/logout'){
+        await run('DELETE FROM sessions WHERE token = ?',session);
+        return {loggedOut:true};
+      }
+
+      if(!teamWorkspace){
+        fail(503,'Team workspace unavailable.');
+      }
+
+      if(method==='GET'&&path==='/api/contractor-workspace'){
+        return teamWorkspace.memberWorkspace(user);
+      }
+
+      if(path==='/api/contractor-time-clock'){
+        if(method==='GET'){
+          return teamWorkspace.timeClock.list(user);
+        }
+
+        if(method==='POST'){
+          return teamWorkspace.timeClock.mutate(
+            user,await readJson(req)
+          );
+        }
+
+        fail(405,'Method not allowed.');
+      }
+
+      if(method==='GET'&&path==='/api/team-profile'){
+        const workspace=await teamWorkspace.memberWorkspace(user);
+        return workspace.account;
+      }
+
+      if(method==='GET'&&path==='/api/notifications'){
+        return teamWorkspace.memberNotifications(user);
+      }
+
+      if(method==='POST'&&path==='/api/notifications/read'){
+        return teamWorkspace.memberNotifications(
+          user,
+          await readJson(req)
+        );
+      }
+
+      const teamTask=/^\/api\/contractor-workspace\/team-([a-f0-9-]{36})\/tasks\/([a-f0-9-]{36})\/(start|complete)$/.exec(path);
+
+      if(teamTask&&method==='POST'){
+        return teamWorkspace.progress(
+          user,
+          teamTask[1],
+          teamTask[2],
+          teamTask[3]==='start'?'in_progress':'completed'
+        );
+      }
+
+      fail(403,'This feature is unavailable to team member accounts.');
+    }
     if(path==='/api/contractor-workspace'&&method==='GET')return contractorWorkspace(db,user);
     if(path==='/api/contractor-time-clock'&&method==='GET')return timeClock.list(user);
     if(path==='/api/contractor-time-clock'&&method==='POST')return timeClock.mutate(user,await readJson(req));

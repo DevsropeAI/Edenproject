@@ -19,9 +19,41 @@ function fakeDatabase({versions=[],engines=[]}={}){
     if(sql.includes("TABLE_NAME='schema_migrations'"))return [[{TABLE_NAME:'schema_migrations'}]];
     if(sql==='SELECT version FROM schema_migrations')return [versions.map(version=>({version}))];
     if(sql.includes("ENGINE <> 'InnoDB'"))return [engines];
+
+    if(sql.includes('CREATE TABLE IF NOT EXISTS startup_migration_audit')){
+      return [{affectedRows:0}];
+    }
+
+    if(sql==='SHOW COLUMNS FROM startup_migration_audit'){
+      return [[
+        'id',
+        'migration_version',
+        'backup_id',
+        'status',
+        'started_at_ms',
+        'finished_at_ms',
+        'error_code'
+      ].map(Field=>({Field}))];
+    }
+
+    if(sql.includes('INSERT INTO startup_migration_audit')||
+       sql.includes('UPDATE startup_migration_audit')){
+      return [{affectedRows:1}];
+    }
+
+    if(sql==='SELECT version FROM schema_migrations WHERE version=?'){
+      return [versions
+        .filter(version=>version===params[0])
+        .map(version=>({version}))];
+    }
+
+    if(sql.includes('INSERT IGNORE INTO schema_migrations')){
+      if(!versions.includes(params[0]))versions.push(params[0]);
+      return [{affectedRows:1}];
+    }
     throw Error('Unexpected SQL: '+sql);
   }
-  return {calls,query:(s,p)=>query(s,p,0),execute:async()=>[[]],getConnection:async()=>{const id=++nextId;return {query:(s,p)=>query(s,p,id),release(){calls.push('release');}};}};
+  return {calls,query:(s,p)=>query(s,p,0),execute:async()=>[[]],getConnection:async()=>{const id=++nextId;return {query:(s,p)=>query(s,p,id),execute:(s,p)=>query(s,p,id),release(){calls.push('release');}};}};
 }
 function dumpProcess({failure=false,hold}={}){
   const calls=[];
@@ -52,7 +84,13 @@ test('successful snapshot is downloadable SQL; incomplete exports cannot be down
   await assert.rejects(service.create(),{status:409});
   go();
   for(let i=0;i<100;i++){const list=await service.list();if(list.backups[0]?.status==='completed')break;await new Promise(r=>setTimeout(r,5));}
-  const list=await service.list();assert.equal(list.backups[0].status,'completed');assert.ok(!('connectionId' in list.backups[0]));
+  const list=await service.list();
+  assert.equal(
+    list.backups[0].status,
+    'completed',
+    JSON.stringify(list.backups[0])
+  );
+  assert.ok(!('connectionId' in list.backups[0]));
   const file=await service.download(backup.id);let text='';for await(const chunk of file.stream)text+=chunk;
   assert.match(text,/CREATE TABLE test/);assert.match(file.filename,/^eden-.*\.sql$/);
   await assert.rejects(service.download('../../private'),{status:404});
@@ -77,7 +115,14 @@ test('interrupted backup metadata is identified after its database lock disappea
 test('startup skips applied versions; backup precedes only the pending migration',async()=>{
   const db=fakeDatabase({versions:['013']}),events=[];
   const result=await runStartupMigrations(db,{snapshot:async()=>{events.push('backup');return {id:'backup-1'};}},{
-    migrations:[{version:'013',run:()=>assert.fail('Applied migration ran again')},{version:'014',run:async(_,options)=>{assert.ok(options.connection);events.push('014');}}],log:()=>{},
+    migrations:[{version:'013',run:()=>assert.fail('Applied migration ran again')},{version:'014',run:async(_,options)=>{
+      assert.ok(options.connection);
+      events.push('014');
+      await options.connection.execute(
+        'INSERT IGNORE INTO schema_migrations (version) VALUES (?)',
+        ['014']
+      );
+    }}],log:()=>{},
   });
   assert.deepEqual(events,['backup','014']);assert.deepEqual(result.applied,['014']);
   assert.ok(db.calls.some(s=>s.includes('RELEASE_LOCK')));

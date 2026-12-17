@@ -1,4 +1,5 @@
 import '../../features/home/presentation/screens/notification_inbox.dart';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
@@ -92,12 +93,18 @@ class EdenDesktopWorkspace extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final contractor = role == 'contractor';
+    final teamMember = role == 'team_member';
+    final contractor = role == 'contractor' || teamMember;
     final workspace = contractor
         ? 'Contractor workspace'
         : 'Customer workspace';
     final text = Theme.of(context).textTheme;
-    final destinations = contractor
+    final destinations = teamMember
+        ? [
+            (Icons.space_dashboard_outlined, 'Workspace', '/contractor-home'),
+            (Icons.person_outline, 'My profile', '/profile'),
+          ]
+        : contractor
         ? [
             (Icons.work_outline, 'Jobs', '/contractor-home'),
             (
@@ -151,7 +158,11 @@ class EdenDesktopWorkspace extends StatelessWidget {
                       children: [
                         Text('QUALITY COPILOT', style: text.headlineMedium),
                         Text(
-                          contractor ? 'For contractors' : 'For your home',
+                          teamMember
+                              ? 'For team members'
+                              : contractor
+                              ? 'For contractors'
+                              : 'For your home',
                           style: text.bodySmall,
                         ),
                       ],

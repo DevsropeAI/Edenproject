@@ -5,6 +5,7 @@ import {websiteProjectsReady} from './migrations/website-projects.mjs';
 import {timeClockReady} from './migrations/contractor-time-clock.mjs';
 import {emailCampaignsReady} from './migrations/email-campaigns.mjs';
 import {createEmailCampaigns,startEmailCampaignWorker} from './email-campaigns.mjs';
+import {createTeamWorkspace,startTeamMailWorker} from './team-workspace.mjs';
 import {createAgreementMailer} from './contractor-agreement-mail.mjs';
 import {createBookingMailer} from './booking-emails.mjs';
 import { configureDatabase } from './local-setup.mjs';
@@ -46,6 +47,12 @@ try{await runStartupMigrations(db,databaseBackups);}catch(error){
   process.exit(1);
 }
 const emailCampaigns=createEmailCampaigns({db,transport:mail,from:EDEN_EMAIL_FROM,enabled:await emailCampaignsReady(db),publicBase:process.env.EDEN_EMAIL_PUBLIC_API_URL||'https://backend.qualitycopilot.ca/api'});
+const teamWorkspace=createTeamWorkspace({
+  db,
+  transport:mail,
+  from:EDEN_EMAIL_FROM,
+  appUrl:process.env.EDEN_TEAM_APP_URL||''
+});
 // Enable only after reviewing and approving the migration for this database.
 if (process.env.EDEN_APPLY_ADDRESS_MIGRATION === 'true') await runAddressMigration(db);
 const structuredAddresses = await addressesReady(db);
@@ -70,6 +77,7 @@ const [notificationVersions]=migrationTables.length?await db.execute("SELECT ver
 const [walkingVersions]=migrationTables.length?await db.execute("SELECT version FROM schema_migrations WHERE version='003_walking_shifts'"):[[]];
 const walking=walkingVersions.length&&process.env.EDEN_ENABLE_WALKING!=='false'?createWalking(db):undefined;
 const server = createApi({
+  teamWorkspace,
   db,
   emailCampaigns,
   databaseBackups,
@@ -100,7 +108,9 @@ const server = createApi({
   console.log('Quality Copilot API listening on port ' + port);
 });
 const stopEmailWorker=startEmailCampaignWorker(emailCampaigns);
+const stopTeamMailWorker=startTeamMailWorker(teamWorkspace);
 server.once('close',stopEmailWorker);
+server.once('close',stopTeamMailWorker);
 if(walking){
   let busy=false;
   const tick=async()=>{if(busy)return;busy=true;try{await walking.maintenance();}catch(e){console.error('Walking maintenance failed',e.code??e.name);}finally{busy=false;}};

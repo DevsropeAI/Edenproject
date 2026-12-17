@@ -1,4 +1,5 @@
 import '../../features/home/presentation/screens/contractor_workspace.dart';
+import '../../features/home/presentation/screens/team_member_profile.dart';
 import '../../features/home/presentation/screens/contractor_business_screen.dart';
 import '../../features/home/presentation/screens/notification_inbox.dart';
 import '../../features/home/marketplace.dart';
@@ -48,7 +49,20 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           .read(authProvider)
           .maybeWhen(authenticated: (user) => user.role, orElse: () => null);
       if (role == null) return isPublic ? null : '/login';
-      final home = '/$role-home';
+      final teamMember = role == 'team_member';
+      final home = teamMember ? '/contractor-home' : '/$role-home';
+
+      if (teamMember) {
+        if (isPublic) return home;
+
+        final allowed =
+            path == '/contractor-home' ||
+            path == '/profile' ||
+            path == '/notifications' ||
+            path.startsWith('/contractor-work/');
+
+        return allowed ? null : home;
+      }
       if (isPublic) return home;
       final customerOnly =
           path == '/customer-home' ||
@@ -236,14 +250,22 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/profile',
-        builder: (context, state) => ProfileScreen(
-          contractor: ref
-              .read(authProvider)
-              .maybeWhen(
-                authenticated: (user) => user.role == 'contractor',
-                orElse: () => false,
+        builder: (context, state) =>
+            ref
+                .read(authProvider)
+                .maybeWhen(
+                  authenticated: (user) => user.role == 'team_member',
+                  orElse: () => false,
+                )
+            ? const TeamMemberProfile()
+            : ProfileScreen(
+                contractor: ref
+                    .read(authProvider)
+                    .maybeWhen(
+                      authenticated: (user) => user.role == 'contractor',
+                      orElse: () => false,
+                    ),
               ),
-        ),
       ),
     ],
   );
