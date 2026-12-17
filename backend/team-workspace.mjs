@@ -1088,6 +1088,13 @@ export function createTeamWorkspace({
         }[job.event_type]||'Task reminder';
 
         try{
+          console.info('[Team Mail] Delivery started',{
+            jobId:job.id,
+            taskId:job.task_id,
+            event:job.event_type,
+            attempt:Number(job.attempts)+1
+          });
+
           const result=await transport.sendMail({
             from,
             to:job.email,
@@ -1110,8 +1117,29 @@ export function createTeamWorkspace({
             ].filter(Boolean).join('\n')
           });
 
-          if(!result.accepted?.length){
-            throw Error('Mail recipient was not accepted.');
+          const expectedRecipient=String(job.email).trim().toLowerCase();
+          const acceptedRecipients=(result.accepted||[])
+            .map(email=>String(email).trim().toLowerCase());
+
+          console.info('[Team Mail] SMTP result',{
+            jobId:job.id,
+            taskId:job.task_id,
+            event:job.event_type,
+            attempt:Number(job.attempts)+1,
+            recipient:expectedRecipient.replace(/^(.).*(@.*)$/,'$1***$2'),
+            recipientAccepted:acceptedRecipients.includes(expectedRecipient),
+            acceptedCount:acceptedRecipients.length,
+            rejectedCount:result.rejected?.length||0,
+            responseCode:String(result.response||'').match(/^\d{3}/)?.[0]||null,
+            providerId:String(result.response||'').match(/\bids=([a-zA-Z0-9_-]+)/)?.[1]||null,
+            messageId:result.messageId||null
+          });
+
+          if(!acceptedRecipients.includes(expectedRecipient)){
+            throw Object.assign(
+              Error('Mail recipient was not accepted.'),
+              {code:'ERECIPIENT'}
+            );
           }
 
           await c.execute(`
@@ -1119,8 +1147,18 @@ export function createTeamWorkspace({
             SET delivery_status='sent',sent_at_ms=?,attempts=attempts+1
             WHERE id=?
           `,[Date.now(),job.id]);
-        }catch{
+        }catch(error){
           const attempts=Number(job.attempts)+1;
+
+          console.error('[Team Mail] Delivery failed',{
+            jobId:job.id,
+            taskId:job.task_id,
+            event:job.event_type,
+            attempt:attempts,
+            code:error.code||error.name,
+            responseCode:error.responseCode||null,
+            nextStatus:attempts>=5?'failed':'retry'
+          });
 
           await c.execute(`
             UPDATE team_task_mail
