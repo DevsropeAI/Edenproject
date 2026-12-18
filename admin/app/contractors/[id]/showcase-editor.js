@@ -7,6 +7,7 @@ import {Carousel,MediaField,commitMedia,existingItems,mediaUrl,uploadShowcaseFil
 import ServicePicker from './service-picker';
 import ui from './showcase.module.css';
 import PublicProfileLink from '../public-profile-link';
+import ReviewsSection from './reviews-section';
 
 export const showcaseSections=[
   ['profile','Profile information'],
@@ -16,6 +17,7 @@ export const showcaseSections=[
   ['services','Services provided'],
   ['areas','Areas served'],
   ['credentials','Credentials'],
+  ['reviews','Reviews'],
   ['ideabooks','Ideabooks'],
   ['summary','Calculated information']
 ];
@@ -456,9 +458,9 @@ export default function ShowcaseEditor({contractorId,initialData,section='all',o
           ))}
         </nav>
       )}
-      {(!data||!['profile','business'].includes(active))&&error&&<p role="alert" className={ui.error}>{error}</p>}
+      {(!data||!['profile','business','reviews'].includes(active))&&error&&<p role="alert" className={ui.error}>{error}</p>}
       {!data&&error&&<button type="button" onClick={()=>{setError('');setLoadAttempt(value=>value+1);}}>Retry loading profile</button>}
-      {!['profile','business'].includes(active)&&message&&<p role="status" className={ui.message}>{message}</p>}
+      {!['profile','business','reviews'].includes(active)&&message&&<p role="status" className={ui.message}>{message}</p>}
       {!data&&!error&&<p>Loading contractor profile…</p>}
       {data&&!data.saved&&data.hasRegistration&&active!=='summary'&&(
         <p className={ui.note}>Prefilled from the registration answers. Nothing is stored here until you save a section.</p>
@@ -550,6 +552,7 @@ export default function ShowcaseEditor({contractorId,initialData,section='all',o
       {data&&entityConfigs[active]&&(
         <EntitySection key={active} kind={active} title={showcaseSections.find(([key])=>key===active)[1]} {...shared}/>
       )}
+      {data&&active==='reviews'&&<ReviewsSection reviews={data.reviews??[]} error={error} message={message} {...shared}/>}
 
       {data&&active==='summary'&&<>
         <section className={ui.panel}>

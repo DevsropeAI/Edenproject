@@ -209,7 +209,46 @@ function logoMime(data){
 
 const parseJson=value=>typeof value==='string'?JSON.parse(value):value;
 
-export function createContractorShowcase({db,enabled=false}){
+export function createContractorShowcase({db,enabled=false,reviewsEnabled=false}){
+  async function profileReviews(run,contractorId,publicOnly=false){
+    if(!reviewsEnabled)return [];
+    return run(
+      `SELECT id,reviewer_name AS reviewerName,rating,message,business_reply AS businessReply,published
+       FROM contractor_profile_reviews WHERE contractor_id=?${publicOnly?' AND published=1':''}
+       ORDER BY created_at DESC,id DESC`,contractorId
+    );
+  }
+
+  async function saveReview(contractorId,id,body){
+    if(!reviewsEnabled)fail(503,'Contractor reviews require migration 020.');
+    uuid(id,'review');
+    const reviewerName=text(body?.reviewerName,'reviewer name',120);
+    const message=text(body?.message,'review message',3000);
+    const businessReply=text(body?.businessReply,'business reply',3000,false);
+    const rating=body?.rating??null;
+    if(rating!==null&&(!Number.isInteger(rating)||rating<1||rating>5))fail(400,'Choose a rating from 1 to 5 stars.');
+    if(typeof body?.published!=='boolean')fail(400,'Choose the review visibility.');
+    return transaction(contractorId,async({run})=>{
+      const fields=[reviewerName,rating,message,businessReply,Number(body.published)];
+      await run(
+        `INSERT INTO contractor_profile_reviews (contractor_id,id,reviewer_name,rating,message,business_reply,published)
+         VALUES (?,?,?,?,?,?,?)
+         ON DUPLICATE KEY UPDATE reviewer_name=?,rating=?,message=?,business_reply=?,published=?`,
+        contractorId,id,...fields,...fields
+      );
+      return {saved:true,id};
+    });
+  }
+
+  async function deleteReview(contractorId,id){
+    if(!reviewsEnabled)fail(503,'Contractor reviews require migration 020.');
+    uuid(id,'review');
+    return transaction(contractorId,async({run})=>{
+      await run('DELETE FROM contractor_profile_reviews WHERE contractor_id=? AND id=?',contractorId,id);
+      return {deleted:true};
+    });
+  }
+
   async function transaction(contractorId,work){
     if(!enabled)fail(503,'The contractor showcase needs migration 011.');
     if(typeof contractorId!=='string'||!/^[a-f0-9]{64}$/.test(contractorId)){
@@ -494,6 +533,7 @@ export function createContractorShowcase({db,enabled=false}){
         services:row?await names('contractor_showcase_services'):initial.services,
         areas:row?await names('contractor_showcase_areas'):initial.areas,
         ...lists,
+        reviews:await profileReviews(ctx.run,id),
         media,
         stats:await stats(ctx),
         publicProfile
@@ -894,6 +934,7 @@ export function createContractorShowcase({db,enabled=false}){
       credentials:lists.credentials.map(item=>({
         name:item.name,badge:one('credential_badge',item.id)
       })),
+      reviews:await profileReviews(query,id,true),
       ideabooks:lists.ideabooks.map(book=>{
         const images=files('ideabook_image',book.id);
         return {id:book.id,name:book.name,cover:one('ideabook_cover',book.id),images,imageCount:images.length};
@@ -926,7 +967,7 @@ export function createContractorShowcase({db,enabled=false}){
     get,saveProfile,savePublication,publicProfile,publicMedia,
     saveServices:saveNames('contractor_showcase_services','services'),
     saveAreas:saveNames('contractor_showcase_areas','areas'),
-    saveEntity,deleteEntity,
+    saveEntity,deleteEntity,saveReview,deleteReview,
     uploadMedia,uploadPart,readMedia,deleteMedia,reorder,
     readLogo,saveLogo
   };

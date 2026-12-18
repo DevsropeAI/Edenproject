@@ -6,6 +6,7 @@ import {runTeamTimeClockMigration} from './team-time-clock.mjs';
 import {runTeamDeadlinesApplicationsMigration} from './team-deadlines-applications.mjs';
 import {runServiceCatalogMigration,version as serviceCatalogVersion} from './service-catalog-lifecycle.mjs';
 import {runContractorArchiveMigration,version as contractorArchiveVersion} from './contractor-archive.mjs';
+import {runContractorProfileReviewsMigration,version as contractorProfileReviewsVersion} from './contractor-profile-reviews.mjs';
 import {
   ensureMigrationAudit,
   runAuditedMigration
@@ -20,6 +21,7 @@ export const startupMigrations=[
   {version:'017_team_deadlines_applications',run:runTeamDeadlinesApplicationsMigration},
   {version:serviceCatalogVersion,run:runServiceCatalogMigration},
   {version:contractorArchiveVersion,run:runContractorArchiveMigration},
+  {version:contractorProfileReviewsVersion,run:runContractorProfileReviewsMigration},
 ];
 export async function runStartupMigrations(db,backups,{migrations=startupMigrations,log=console.log}={}){
   const c=await acquireMaintenanceLock(db,120);

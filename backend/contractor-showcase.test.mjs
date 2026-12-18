@@ -4,7 +4,7 @@ import {mkdtemp,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {
-  validateProfile,validateNames,decodeVideo,link,entities
+  validateProfile,validateNames,decodeVideo,link,entities,createContractorShowcase
 } from './contractor-showcase.mjs';
 import {contractorShowcaseRoute,showcaseBodyLimit} from './contractor-showcase-routes.mjs';
 
@@ -77,6 +77,47 @@ test('only media and logo uploads get the large body limit',()=>{
   assert.equal(showcaseBodyLimit('POST',base+'/logo'),14_500_000);
   assert.equal(showcaseBodyLimit('POST',base+'/upload-part'),250_000);
   assert.equal(showcaseBodyLimit('POST',base+'/profile'),200_000);
+});
+
+test('contractor profile reviews remain private until published and can be edited or deleted',async()=>{
+  const rows=new Map();
+  const execute=async(sql,args)=>{
+    if(sql.includes('FROM contractor_public_profiles p'))return [[{contractor_id:id,slug:'example'}]];
+    if(sql.includes('FROM users WHERE id=?'))return [[{id}]];
+    if(sql.startsWith('INSERT INTO contractor_profile_reviews')){
+      assert.match(sql,/ON DUPLICATE KEY UPDATE/);
+      const [contractorId,reviewId,reviewerName,rating,message,businessReply,published]=args;
+      rows.set(contractorId+'/'+reviewId,{id:reviewId,reviewerName,rating,message,businessReply,published});
+      return [{affectedRows:1}];
+    }
+    if(sql.includes('FROM contractor_profile_reviews WHERE')&&sql.startsWith('SELECT')){
+      const reviews=[...rows].filter(([key])=>key.startsWith(args[0]+'/')).map(([,row])=>row);
+      return [sql.includes('AND published=1')?reviews.filter(r=>r.published):reviews];
+    }
+    if(sql.startsWith('DELETE FROM contractor_profile_reviews')){
+      rows.delete(args.join('/'));
+      return [{affectedRows:1}];
+    }
+    if(sql.includes('COUNT(*)'))return [[{n:0}]];
+    return [[]];
+  };
+  const db={execute,getConnection:async()=>({
+    execute,beginTransaction:async()=>{},commit:async()=>{},rollback:async()=>{},release(){}
+  })};
+  const showcase=createContractorShowcase({db,enabled:true,reviewsEnabled:true});
+  const draft={reviewerName:'Customer',message:'Great work',published:false};
+  const reviewPath=base+'/reviews/'+uuid;
+  const action=(method,body)=>contractorShowcaseRoute({showcase,path:reviewPath,method,read:async()=>body});
+  await assert.rejects(action('POST',{...draft,rating:6}),{status:400});
+  await action('POST',draft);
+  assert.deepEqual((await showcase.publicProfile('example')).reviews,[]);
+  await action('POST',{...draft,rating:5,businessReply:'Thank you',published:true});
+  const [review]= (await showcase.publicProfile('example')).reviews;
+  assert.equal(rows.size,1);
+  assert.equal(review.rating,5);
+  assert.equal(review.businessReply,'Thank you');
+  await action('DELETE');
+  assert.deepEqual((await showcase.publicProfile('example')).reviews,[]);
 });
 
 test('a cover photo larger than one part is persisted once across upload retries',async t=>{

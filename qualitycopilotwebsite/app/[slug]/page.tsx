@@ -54,6 +54,8 @@ export default async function ContractorProfilePage({ params }: Props) {
     cover: b.cover ? url(b.cover) : b.images[0] ? url(b.images[0]) : null,
     items: [...(b.cover ? media([b.cover]) : []), ...media(b.images)],
   }));
+  const ratings = c.reviews.flatMap(review => review.rating === null ? [] : [review.rating]);
+  const averageRating = ratings.length ? (ratings.reduce((total, rating) => total + rating, 0) / ratings.length).toFixed(1) : null;
 
   const sections = [
     ['about', 'About Us', Boolean(c.about)],
@@ -62,6 +64,7 @@ export default async function ContractorProfilePage({ params }: Props) {
     ['services', 'Services', c.services.length > 0],
     ['areas', 'Areas', c.areas.length > 0],
     ['credentials', 'Credentials', c.credentials.length > 0],
+    ['reviews', 'Reviews', c.reviews.length > 0],
     ['ideabooks', 'Ideabooks', c.ideabooks.length > 0],
   ].filter(([, , show]) => show) as [string, string, boolean][];
 
@@ -75,6 +78,9 @@ export default async function ContractorProfilePage({ params }: Props) {
           : <div className="cp-logo cp-logo-empty" aria-hidden="true">{c.businessName.slice(0, 1).toUpperCase()}</div>}
         <div>
           <h1>{c.businessName}</h1>
+          {c.reviews.length > 0 && <a className="cp-meta" href="#reviews">
+            {averageRating && <>{averageRating} / 5 · </>}{plural(c.reviews.length, 'Review')}
+          </a>}
           <p className="cp-meta">{plural(c.stats.totalProjects, 'Project')} · {plural(c.stats.totalFollowers, 'Follower')}</p>
           {c.mainServices.length > 0 && <p className="cp-services-line">{c.mainServices.join(' · ')}</p>}
         </div>
@@ -129,6 +135,23 @@ export default async function ContractorProfilePage({ params }: Props) {
         </li>)}</ul>
       </section>}
 
+      {c.reviews.length > 0 && <section id="reviews" className="cp-section" aria-labelledby="profile-reviews-heading">
+        <h2 id="profile-reviews-heading">{plural(c.reviews.length, 'Review')}</h2>
+        {c.reviews.map(review => <article className="cp-review" key={review.id}>
+          <header>
+            <h3>{review.reviewerName}</h3>
+            {review.rating !== null && <span className="cp-review-stars" role="img" aria-label={`${review.rating} out of 5 stars`}>
+              {'★'.repeat(review.rating)}{'☆'.repeat(5 - review.rating)}
+            </span>}
+          </header>
+          <p>{review.message}</p>
+          <small className="cp-meta">Shared by Quality Copilot</small>
+          {review.businessReply && <div className="cp-review-reply">
+            <strong>Response from {c.businessName}</strong>
+            <p>{review.businessReply}</p>
+          </div>}
+        </article>)}
+      </section>}
       {c.ideabooks.length > 0 && <section id="ideabooks" className="cp-section">
         <h2>{plural(c.ideabooks.length, 'Ideabook')}</h2>
         <Ideabooks ideabooks={ideabooks} />

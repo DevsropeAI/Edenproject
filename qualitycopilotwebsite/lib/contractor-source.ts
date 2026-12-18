@@ -22,6 +22,7 @@ export type ContractorProfile = {
   services: string[];
   areas: string[];
   credentials: { name: string; badge: string | null }[];
+  reviews: { id: string; reviewerName: string; rating: number | null; message: string; businessReply: string }[];
   ideabooks: ContractorIdeabook[];
   stats: { totalProjects: number; totalVideos: number; totalIdeabooks: number; totalFollowers: number };
 };
@@ -74,6 +75,14 @@ export async function getContractor(slug: string): Promise<ContractorProfile | n
     services: strings(raw.services),
     areas: strings(raw.areas),
     credentials: list(raw.credentials).map(item => ({ name: text(item?.name), badge: id(item?.badge) })),
+    reviews: list(raw.reviews).map(item => {
+      const rating = count(item?.rating);
+      return {
+        id: text(item?.id), reviewerName: text(item?.reviewerName), message: text(item?.message),
+        rating: Number.isInteger(rating) && rating >= 1 && rating <= 5 ? rating : null,
+        businessReply: text(item?.businessReply),
+      };
+    }).filter(item => item.id && item.reviewerName && item.message),
     ideabooks: list(raw.ideabooks).map(item => ({
       id: text(item?.id), name: text(item?.name), cover: id(item?.cover), images: ids(item?.images), imageCount: count(item?.imageCount),
     })),
