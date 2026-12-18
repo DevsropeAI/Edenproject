@@ -32,6 +32,7 @@ export function existingItems(contractorId,media,ownerType,ownerId=null){
     .sort((a,b)=>a.sortOrder-b.sortOrder)
     .map(item=>({
       key:item.id,id:item.id,kind:item.mediaType,
+      title:item.photoTitle??'',
       url:mediaUrl(contractorId,item.id)
     }));
 }
@@ -61,7 +62,7 @@ export async function uploadShowcaseFile({request,item,ownerType,ownerId=null,re
 }
 
 // Keep successful uploads linked to the draft so a retry resumes the gallery.
-export async function commitMedia({request,contractorId,ownerType,ownerId,original,items,single,onProgress}){
+export async function commitMedia({request,contractorId,ownerType,ownerId,original,items,single,photoTitles=false,onProgress}){
   const ids=[];
   const removed=original.filter(id=>!items.some(item=>item.id===id||item.replacementId===id));
   const pending=items.filter(item=>!item.id).length;
@@ -86,14 +87,17 @@ export async function commitMedia({request,contractorId,ownerType,ownerId,origin
   if(!single||!items.length){
     for(const id of removed)await request('deleteMedia',id);
   }
-  if(!single&&ids.length>1){
-    await request('reorder',null,{kind:'media',ownerType,ownerId,ids});
+  if((photoTitles&&ids.length)||(!single&&ids.length>1)){
+    await request('reorder',null,{
+      kind:'media',ownerType,ownerId,ids,
+      ...(photoTitles?{photoTitles:items.map(item=>item.title??'')}:{})
+    });
   }
 }
 
 export function MediaField({
   label,hint,kind='image',single=false,items,onChange,disabled,
-  removable=true,onError,max=50
+  removable=true,onError,max=50,photoTitles=false
 }){
   const rule=rules[kind];
 
@@ -145,6 +149,12 @@ export function MediaField({
               ?<video src={item.url} controls preload="metadata"/>
               :<img src={item.url} alt={label+' '+(index+1)} loading="lazy"/>}
             {item.file&&<span className={ui.badge}>New · not saved</span>}
+            {photoTitles&&<label className={ui.photoTitle}>
+              Photo title (optional)
+              <input type="text" value={item.title??''} maxLength={160}
+                aria-label={'Title for '+label+' '+(index+1)}
+                onChange={event=>onChange(items.map((photo,i)=>i===index?{...photo,title:event.target.value}:photo))}/>
+            </label>}
             <figcaption>
               {!single&&items.length>1&&<>
                 <button type="button" aria-label="Move earlier" disabled={index===0} onClick={()=>move(index,-1)}>←</button>

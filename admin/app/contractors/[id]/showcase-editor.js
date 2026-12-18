@@ -161,7 +161,7 @@ function EntitySection({kind,title,data,contractorId,request,refresh,run,busy,se
           await commitMedia({
             request,contractorId,ownerType:type,ownerId:draft.id,single,
             original:data.media.filter(item=>item.ownerType===type&&item.ownerId===draft.id).map(item=>item.id),
-            items:draft.media[type],onProgress:setMessage
+            items:draft.media[type],photoTitles:type==='project_cover'||type==='project_image',onProgress:setMessage
           });
         }
         await refresh();
@@ -241,7 +241,7 @@ function EntitySection({kind,title,data,contractorId,request,refresh,run,busy,se
             {config.fields.map(field)}
             {config.media.map(([type,label,kindOfMedia,single])=>(
               <div key={type} className={ui.full}>
-                <MediaField label={label} kind={kindOfMedia} single={single}
+                <MediaField label={label} kind={kindOfMedia} single={single} photoTitles={type==='project_cover'||type==='project_image'}
                   items={editing.media[type]} disabled={busy} onError={setError}
                   onChange={next=>setEditing(previous=>({...previous,media:{...previous.media,[type]:next}}))}/>
               </div>

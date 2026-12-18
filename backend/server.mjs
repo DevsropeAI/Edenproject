@@ -112,6 +112,7 @@ export function createApi({
   contractorShowcase = false,
   contractorProfileReviews = false,
   contractorProjectTags = false,
+  contractorProjectPhotoTitles = false,
   websiteProjects: websiteProjectsEnabled = false,
   timeTracking = false,
   emailCampaigns,
@@ -152,7 +153,10 @@ export function createApi({
     db,
     enabled:contractorPublicProfiles
   });
-  const showcase=createContractorShowcase({db,enabled:contractorShowcase,reviewsEnabled:contractorProfileReviews,projectTagsEnabled:contractorProjectTags});
+  const showcase=createContractorShowcase({
+    db,enabled:contractorShowcase,reviewsEnabled:contractorProfileReviews,
+    projectTagsEnabled:contractorProjectTags,projectPhotoTitlesEnabled:contractorProjectPhotoTitles
+  });
   const websiteProjects=createWebsiteProjects({db,enabled:websiteProjectsEnabled});
   const timeClock=createTimeClock(db,{enabled:timeTracking});
   const userById = id => first('SELECT * FROM users WHERE id = ?', id);

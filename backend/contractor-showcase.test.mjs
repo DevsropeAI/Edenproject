@@ -12,6 +12,45 @@ const id='a'.repeat(64);
 const base='/api/admin/contractor-showcase/'+id;
 const uuid='12345678-1234-1234-1234-123456789abc';
 
+test('project photo titles follow the ordered photo IDs and are scoped to the project',async()=>{
+  const projectId='12345678-1234-1234-1234-123456789abd';
+  const secondId='12345678-1234-1234-1234-123456789abe';
+  const photos=new Map([[uuid,''],[secondId,'']]);
+  const execute=async(sql,args)=>{
+    if(sql.includes('FROM users WHERE id=?'))return [[{id}]];
+    if(sql.includes('FROM contractor_profiles'))return [[]];
+    if(sql.includes('FROM contractor_public_profiles p'))return [[{contractor_id:id,slug:'sample'}]];
+    if(sql.includes('FROM contractor_showcase_projects'))return [[{id:projectId,name:'Driveways'}]];
+    if(sql.startsWith('SELECT id FROM contractor_showcase_media')){
+      assert.deepEqual(args,[id,'project_image',projectId]);
+      return [[...photos.keys()].map(id=>({id}))];
+    }
+    if(sql.startsWith('UPDATE contractor_showcase_media')){
+      const [,title,contractorId,ownerType,ownerId,photoId]=args;
+      assert.deepEqual([contractorId,ownerType,ownerId],[id,'project_image',projectId]);
+      photos.set(photoId,title);
+      return [{affectedRows:1}];
+    }
+    if(sql.includes('FROM contractor_showcase_media')){
+      return [[...photos].map(([id,photoTitle])=>({id,photoTitle,ownerType:'project_image',ownerId:projectId}))];
+    }
+    if(sql.includes('COUNT(*)'))return [[{n:0}]];
+    return [[]];
+  };
+  const db={execute,getConnection:async()=>({
+    execute,beginTransaction:async()=>{},commit:async()=>{},rollback:async()=>{},release(){}
+  })};
+  const showcase=createContractorShowcase({db,enabled:true,projectPhotoTitlesEnabled:true});
+  const gallery={kind:'media',ownerType:'project_image',ownerId:projectId};
+  await showcase.reorder(id,{...gallery,ids:[secondId,uuid],photoTitles:['Front entry','Driveway pavers']});
+  await assert.rejects(showcase.reorder(id,{...gallery,ids:[uuid,projectId],photoTitles:['Wrong','Other project']}),{status:409});
+  assert.deepEqual((await showcase.publicProfile('sample')).projects[0].photoTitles,{
+    [uuid]:'Driveway pavers',[secondId]:'Front entry'
+  });
+  await showcase.reorder(id,{...gallery,ids:[uuid,secondId],photoTitles:['','Front entry']});
+  assert.deepEqual((await showcase.publicProfile('sample')).projects[0].photoTitles,{[secondId]:'Front entry'});
+});
+
 test('project tags round-trip to the published project and survive edits from older callers',async()=>{
   const project={id:uuid,name:'Driveway',tags:null};
   const execute=async(sql,args)=>{

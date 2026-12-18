@@ -1,4 +1,6 @@
 .editor { width: 100%; margin: 20px 0; display: grid; gap: 18px; }
+.photoTitle { padding: 8px; }
+.photoTitle input { width: 100%; box-sizing: border-box; }
 .review { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--border); }
 .review h3 { margin: 0 0 4px; font-size: 16px; }
 .review p { white-space: pre-wrap; overflow-wrap: anywhere; }

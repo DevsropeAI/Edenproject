@@ -3,7 +3,10 @@ import { cache } from 'react';
 // Server-only reads of published contractor profiles from the Eden backend.
 // The backend URL never reaches the browser; images go through same-origin routes.
 
-export type ContractorProject = { id: string; name: string; tags: string[]; cover: string | null; images: string[]; videos: string[] };
+export type ContractorProject = {
+  id: string; name: string; tags: string[]; cover: string | null;
+  images: string[]; videos: string[]; photoTitles: Record<string, string>;
+};
 export type ContractorVideo = { id: string; title: string; url: string; file: string | null; thumbnail: string | null };
 export type ContractorIdeabook = { id: string; name: string; cover: string | null; images: string[]; imageCount: number };
 export type ContractorProfile = {
@@ -50,6 +53,11 @@ const strings = (value: unknown): string[] => (Array.isArray(value) ? value.filt
 const ids = (value: unknown) => strings(value).filter(id => mediaIdPattern.test(id));
 const id = (value: unknown) => (typeof value === 'string' && mediaIdPattern.test(value) ? value : null);
 const count = (value: unknown) => (Number.isFinite(Number(value)) ? Number(value) : 0);
+const titles = (value: unknown): Record<string, string> => {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  return Object.fromEntries(Object.entries(value)
+    .filter(([key, title]) => mediaIdPattern.test(key) && typeof title === 'string' && title.trim()));
+};
 
 export async function getContractor(slug: string): Promise<ContractorProfile | null> {
   const raw = await fetchContractorRaw(slug);
@@ -68,6 +76,7 @@ export async function getContractor(slug: string): Promise<ContractorProfile | n
     coverImages: ids(raw.coverImages),
     projects: list(raw.projects).map(item => ({
       id: text(item?.id), name: text(item?.name), tags: strings(item?.tags), cover: id(item?.cover), images: ids(item?.images), videos: ids(item?.videos),
+      photoTitles: titles(item?.photoTitles),
     })),
     videos: list(raw.videos).map(item => ({
       id: text(item?.id), title: text(item?.title), url: text(item?.url), file: id(item?.file), thumbnail: id(item?.thumbnail),
@@ -95,6 +104,7 @@ export async function getContractor(slug: string): Promise<ContractorProfile | n
 
 export const mediaUrl = (slug: string, id: string) => `/${slug}/media/${id}`;
 export const contractorProjectUrl = (slug: string, id: string) => `/${slug}/projects/${encodeURIComponent(id)}`;
+export const contractorIdeabookUrl = (slug: string, id: string) => `/${slug}/ideabooks/${encodeURIComponent(id)}`;
 
 export function projectPhotoIds(project: ContractorProject) {
   return [...new Set(project.cover ? [project.cover, ...project.images] : project.images)];

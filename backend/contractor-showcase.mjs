@@ -209,7 +209,7 @@ function logoMime(data){
 
 const parseJson=value=>typeof value==='string'?JSON.parse(value):value;
 
-export function createContractorShowcase({db,enabled=false,reviewsEnabled=false,projectTagsEnabled=false}){
+export function createContractorShowcase({db,enabled=false,reviewsEnabled=false,projectTagsEnabled=false,projectPhotoTitlesEnabled=false}){
   async function loadEntities(run, contractorId) {
     const lists = {};
     for (const [kind, config] of Object.entries(entities)) {
@@ -505,7 +505,7 @@ export function createContractorShowcase({db,enabled=false,reviewsEnabled=false,
       const media=(await ctx.run(
         `SELECT id,owner_type AS ownerType,owner_id AS ownerId,
          media_type AS mediaType,mime_type AS mimeType,
-         size_bytes AS sizeBytes,sort_order AS sortOrder
+         size_bytes AS sizeBytes,sort_order AS sortOrder${projectPhotoTitlesEnabled?',photo_title AS photoTitle':''}
          FROM contractor_showcase_media WHERE contractor_id=?
          AND owner_type IN (`+Object.keys(ownerTypes).map(()=>'?').join(',')+`)
          ORDER BY sort_order,created_at,id`,id,...Object.keys(ownerTypes)
@@ -797,11 +797,20 @@ export function createContractorShowcase({db,enabled=false,reviewsEnabled=false,
     }
     ids.forEach(id=>uuid(id));
     const kind=body?.kind;
+    let titles=null;
+    if(body?.photoTitles!==undefined){
+      if(!projectPhotoTitlesEnabled)fail(503,'Photo titles require migration 022.');
+      if(kind!=='media'||!['project_cover','project_image'].includes(body.ownerType)||
+        !Array.isArray(body.photoTitles)||body.photoTitles.length!==ids.length||ids.length>maxGroupFiles){
+        fail(400,'Invalid project photo titles.');
+      }
+      titles=body.photoTitles.map(title=>text(title,'photo title',160,false));
+    }
 
     let table;let where='contractor_id=?';let args=[contractorId];
     if(kind==='media'){
       const rule=Object.hasOwn(ownerTypes,body?.ownerType??'')?ownerTypes[body.ownerType]:null;
-      if(!rule||rule.single)fail(400,'Invalid media field.');
+      if(!rule||(rule.single&&(!titles||ids.length!==1)))fail(400,'Invalid media field.');
       table='contractor_showcase_media';
       where+=' AND owner_type=? AND owner_id <=> ?';
       args.push(body.ownerType,rule.entity?uuid(body?.ownerId,'media owner'):null);
@@ -819,7 +828,8 @@ export function createContractorShowcase({db,enabled=false,reviewsEnabled=false,
       }
       for(const [index,id] of ids.entries()){
         await ctx.run(
-          'UPDATE '+table+' SET sort_order=? WHERE '+where+' AND id=?',index,...args,id
+          'UPDATE '+table+' SET sort_order=?'+(titles?',photo_title=?':'')+' WHERE '+where+' AND id=?',
+          index,...(titles?[titles[index]]:[]),...args,id
         );
       }
       return {saved:true};
@@ -901,7 +911,7 @@ export function createContractorShowcase({db,enabled=false,reviewsEnabled=false,
       'SELECT name FROM '+table+' WHERE contractor_id=? ORDER BY sort_order,created_at',id
     )).map(item=>item.name);
     const media=await query(
-      `SELECT id,owner_type AS ownerType,owner_id AS ownerId
+      `SELECT id,owner_type AS ownerType,owner_id AS ownerId${projectPhotoTitlesEnabled?',photo_title AS photoTitle':''}
        FROM contractor_showcase_media WHERE contractor_id=?
        ORDER BY sort_order,created_at,id`,id
     );
@@ -934,6 +944,9 @@ export function createContractorShowcase({db,enabled=false,reviewsEnabled=false,
         tags:project.tags,
         cover:one('project_cover',project.id),
         images:files('project_image',project.id),
+        photoTitles:Object.fromEntries(media.filter(item=>item.ownerId===project.id&&
+          ['project_cover','project_image'].includes(item.ownerType)&&item.photoTitle)
+          .map(item=>[item.id,item.photoTitle])),
         videos:files('project_video',project.id)
       })),
       videos:lists.videos.map(video=>({

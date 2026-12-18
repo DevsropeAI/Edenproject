@@ -1,7 +1,9 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { contractorProjectUrl, getContractor, mediaUrl, projectPhotoIds } from '@/lib/contractor-source';
-import { CoverCarousel, Ideabooks, ProjectsAndVideos, ReadMore, ShareButton, type GalleryCard, type MediaItem } from '@/components/contractor-profile';
+import { getContractor, mediaUrl } from '@/lib/contractor-source';
+import { Cards, CoverCarousel, Ideabooks, ProjectsAndVideos, ReadMore, ShareButton } from '@/components/contractor-profile';
+import { ContractorMobileContact, contractorIdeabookCards, contractorProjectCards, contractorVideoCards } from '@/components/contractor-collections';
 
 type Props = { params: Promise<{ slug: string }> };
 
@@ -31,33 +33,9 @@ export default async function ContractorProfilePage({ params }: Props) {
   if (!c) notFound();
 
   const url = (id: string) => mediaUrl(slug, id);
-  const media = (images: string[], kind: MediaItem['kind'] = 'image'): MediaItem[] => images.map(id => ({ src: url(id), kind }));
-
-  const projects: GalleryCard[] = c.projects.map(p => {
-    const photos = projectPhotoIds(p);
-    return {
-      key: p.id, title: p.name, cover: photos[0] ? url(photos[0]) : null,
-      items: [...media(photos), ...media(p.videos, 'video')],
-      projectHref: contractorProjectUrl(slug, p.id), tags: p.tags,
-    };
-  });
-  const videos: GalleryCard[] = [
-    ...c.videos.map(v => ({
-      key: v.id, title: v.title, video: true,
-      cover: v.thumbnail ? url(v.thumbnail) : null,
-      items: v.file ? media([v.file], 'video') : [],
-      href: v.url || undefined,
-    })),
-    ...c.projects.flatMap(p => p.videos.map((id, i) => ({
-      key: id, title: `${p.name}${p.videos.length > 1 ? ` · video ${i + 1}` : ''}`, video: true,
-      cover: p.cover ? url(p.cover) : null, items: media([id], 'video'),
-    }))),
-  ];
-  const ideabooks: GalleryCard[] = c.ideabooks.map(b => ({
-    key: b.id, title: b.name, caption: plural(b.imageCount, 'Image'),
-    cover: b.cover ? url(b.cover) : b.images[0] ? url(b.images[0]) : null,
-    items: [...(b.cover ? media([b.cover]) : []), ...media(b.images)],
-  }));
+  const projects = contractorProjectCards(c);
+  const videos = contractorVideoCards(c);
+  const ideabooks = contractorIdeabookCards(c);
   const ratings = c.reviews.flatMap(review => review.rating === null ? [] : [review.rating]);
   const averageRating = ratings.length ? (ratings.reduce((total, rating) => total + rating, 0) / ratings.length).toFixed(1) : null;
 
@@ -72,8 +50,9 @@ export default async function ContractorProfilePage({ params }: Props) {
     ['ideabooks', 'Ideabooks', c.ideabooks.length > 0],
   ].filter(([, , show]) => show) as [string, string, boolean][];
 
-  return <div className="cp">
+  return <div className="cp cp-mobile-page cp-profile">
     <div className="cp-main">
+      <div className="cp-mobile-only cp-profile-back"><Link href="/professionals">← Professionals</Link></div>
       <CoverCarousel images={c.coverImages.map(url)} name={c.businessName} />
 
       <div className="cp-identity">
@@ -96,14 +75,22 @@ export default async function ContractorProfilePage({ params }: Props) {
         {c.phone && <a className="cp-action" href={`tel:${c.phone}`}>Call</a>}
       </div>
 
-      <nav className="cp-tabs" aria-label="Profile sections">
+      <nav className="cp-tabs cp-desktop-only" aria-label="Profile sections">
         {sections.map(([id, label]) => <a key={id} href={`#${id}`}>{label}</a>)}
       </nav>
 
-      {c.about && <section id="about" className="cp-section"><ReadMore text={c.about} /></section>}
+      {c.about && <section id="about" className="cp-section"><h2 className="cp-mobile-only">About us</h2><ReadMore text={c.about} /></section>}
 
       <section id="projects" className="cp-section">
-        <ProjectsAndVideos projects={projects} videos={videos} />
+        <div className="cp-desktop-only"><ProjectsAndVideos projects={projects} videos={videos} /></div>
+        <div className="cp-mobile-only">
+          <div className="cp-section-heading"><h2>{plural(projects.length, 'Project')}</h2>
+            {!!(projects.length || videos.length) && <Link href={`/${slug}/projects`}>View all ›</Link>}
+          </div>
+          {projects.length > 0
+            ? <Cards cards={projects} columns={2} pageSize={6} emptyLabel="No projects yet." noun="Projects" rail />
+            : <p className="cp-muted">{videos.length ? plural(videos.length, 'Video') : 'No projects yet.'}</p>}
+        </div>
       </section>
 
       <section id="business" className="cp-section">
@@ -148,21 +135,23 @@ export default async function ContractorProfilePage({ params }: Props) {
               {'★'.repeat(review.rating)}{'☆'.repeat(5 - review.rating)}
             </span>}
           </header>
-          <p>{review.message}</p>
+          <ReadMore text={review.message}/>
           <small className="cp-meta">Shared by Quality Copilot</small>
           {review.businessReply && <div className="cp-review-reply">
             <strong>Response from {c.businessName}</strong>
-            <p>{review.businessReply}</p>
+            <ReadMore text={review.businessReply}/>
           </div>}
         </article>)}
       </section>}
-      {c.ideabooks.length > 0 && <section id="ideabooks" className="cp-section">
-        <h2>{plural(c.ideabooks.length, 'Ideabook')}</h2>
-        <Ideabooks ideabooks={ideabooks} />
+      {ideabooks.length > 0 && <section id="ideabooks" className="cp-section">
+        <div className="cp-desktop-only"><h2>{plural(ideabooks.length, 'Ideabook')}</h2><Ideabooks ideabooks={ideabooks} /></div>
+        <Link className="cp-mobile-only cp-ideabooks-link" href={`/${slug}/ideabooks`}>
+          <strong>Ideabooks</strong><span>{ideabooks.length} ›</span>
+        </Link>
       </section>}
     </div>
 
-    <aside className="cp-aside">
+    <aside className="cp-aside cp-desktop-only">
       <div className="cp-contact">
         <h2>Contact {c.businessName}</h2>
         {c.phone && <a className="btn dark" href={`tel:${c.phone}`}>Call {c.phone}</a>}
@@ -171,5 +160,6 @@ export default async function ContractorProfilePage({ params }: Props) {
         {!c.phone && !c.website && <p>Contact details will appear here once they are shared.</p>}
       </div>
     </aside>
+    <ContractorMobileContact contractor={c}/>
   </div>;
 }

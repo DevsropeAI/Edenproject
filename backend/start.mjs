@@ -88,6 +88,7 @@ const server = createApi({
   contractorArchive: true,
   contractorProfileReviews: true,
   contractorProjectTags: true,
+  contractorProjectPhotoTitles: true,
   adminNotifications: notificationVersions.length === 1,
   contractorOnboarding:migrationTables.length===1&&(await db.execute("SELECT version FROM schema_migrations WHERE version='009_contractor_onboarding'"))[0].length===1,
   contractorPublicProfiles:await contractorPublicProfilesReady(db),

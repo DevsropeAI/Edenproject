@@ -5,7 +5,7 @@ import Link from 'next/link';
 
 // Interactive pieces of the public contractor profile (/<slug>).
 
-export type MediaItem = { src: string; kind: 'image' | 'video' };
+export type MediaItem = { src: string; kind: 'image' | 'video'; title?: string };
 
 export function CameraIcon() {
   return <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z" /><circle cx="12" cy="13" r="3.5" /></svg>;
@@ -63,17 +63,31 @@ export function ShareButton({ name }: { name: string }) {
 function Viewer({ title, items, start, onClose }: { title: string; items: MediaItem[]; start: number; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [index, setIndex] = useState(start);
+  const touch = useRef<{ x: number; y: number } | null>(null);
   useEffect(() => { dialog.current?.showModal(); }, []);
   const go = (delta: number) => setIndex(i => (i + delta + items.length) % items.length);
   const item = items[index];
   return (
-    <dialog ref={dialog} className="cp-viewer" onClose={onClose} onClick={e => { if (e.target === dialog.current) dialog.current?.close(); }}
+    <dialog ref={dialog} className="cp-viewer" aria-label={title} onClose={onClose} onClick={e => { if (e.target === dialog.current) dialog.current?.close(); }}
       onKeyDown={e => { if (e.key === 'ArrowRight') go(1); if (e.key === 'ArrowLeft') go(-1); }}>
-      <header><strong>{title}</strong><span>{index + 1} / {items.length}</span><button type="button" aria-label="Close" onClick={() => dialog.current?.close()}>×</button></header>
-      <div className="cp-viewer-stage">
+      <header><strong>{item.title || title}</strong><span>{index + 1} / {items.length}</span><button type="button" aria-label="Close" onClick={() => dialog.current?.close()}>×</button></header>
+      <div className="cp-viewer-stage"
+        onTouchStart={event => {
+          const point = event.touches[0];
+          touch.current = item.kind === 'image' && event.touches.length === 1 ? { x: point.clientX, y: point.clientY } : null;
+        }}
+        onTouchCancel={() => { touch.current = null; }}
+        onTouchEnd={event => {
+          const origin = touch.current;
+          touch.current = null;
+          if (!origin || event.touches.length || items.length < 2) return;
+          const point = event.changedTouches[0];
+          const distance = point.clientX - origin.x;
+          if (Math.abs(distance) >= 45 && Math.abs(distance) > Math.abs(point.clientY - origin.y) * 1.4) go(distance < 0 ? 1 : -1);
+        }}>
         {item.kind === 'video'
           ? <video key={item.src} src={item.src} controls autoPlay playsInline />
-          : <img key={item.src} src={item.src} alt={`${title} ${index + 1}`} />}
+          : <img key={item.src} src={item.src} alt={item.title || `${title} ${index + 1}`} />}
         {items.length > 1 && <>
           <button type="button" className="cp-arrow prev" aria-label="Previous" onClick={() => go(-1)}>‹</button>
           <button type="button" className="cp-arrow next" aria-label="Next" onClick={() => go(1)}>›</button>
@@ -90,16 +104,18 @@ function Viewer({ title, items, start, onClose }: { title: string; items: MediaI
 
 export type GalleryCard = {
   key: string; title: string; cover: string | null; items: MediaItem[];
-  caption?: string; href?: string; video?: boolean; projectHref?: string; tags?: string[];
+  caption?: string; href?: string; video?: boolean; pageHref?: string; tags?: string[];
 };
 
-function Cards({ cards, columns, pageSize, emptyLabel, noun }: { cards: GalleryCard[]; columns: 2 | 3; pageSize: number; emptyLabel: string; noun: string }) {
+export function Cards({ cards, columns, pageSize, emptyLabel, noun, rail = false }: {
+  cards: GalleryCard[]; columns: 2 | 3; pageSize: number; emptyLabel: string; noun: string; rail?: boolean;
+}) {
   const [shown, setShown] = useState(pageSize);
   const [open, setOpen] = useState<GalleryCard | null>(null);
   if (!cards.length) return <p className="cp-muted">{emptyLabel}</p>;
   const remaining = cards.length - shown;
   return <>
-    <div className={`cp-grid cols-${columns}`}>
+    <div className={rail ? 'cp-card-rail' : `cp-grid cols-${columns}`}>
       {cards.slice(0, shown).map(card => {
         const photos = card.items.filter(item => item.kind === 'image').length;
         const body = <>
@@ -108,11 +124,12 @@ function Cards({ cards, columns, pageSize, emptyLabel, noun }: { cards: GalleryC
             {card.video && <span className="cp-play"><PlayIcon /></span>}
             {!card.video && !card.caption && photos > 0 && <span className="cp-count"><CameraIcon />{photos}</span>}
           </span>
-          <span className="cp-card-title">{card.title}{card.projectHref && <span aria-hidden="true">↗</span>}</span>
+          <span className="cp-card-title">{card.title}{card.pageHref && <span aria-hidden="true">↗</span>}</span>
           {card.caption && <span className="cp-card-caption">{card.caption}</span>}
+          {card.pageHref && !card.caption && <span className="cp-mobile-photo-count">{photos} {photos === 1 ? 'photo' : 'photos'}</span>}
         </>;
-        if (card.projectHref) {
-          return <Link key={card.key} className="cp-card cp-project-card" href={card.projectHref}>{body}</Link>;
+        if (card.pageHref) {
+          return <Link key={card.key} className="cp-card cp-project-card" href={card.pageHref} prefetch={false}>{body}</Link>;
         }
         if (card.href && !card.items.length) {
           return <a key={card.key} className="cp-card" href={card.href} target="_blank" rel="noopener noreferrer">{body}</a>;
@@ -120,7 +137,7 @@ function Cards({ cards, columns, pageSize, emptyLabel, noun }: { cards: GalleryC
         return <button key={card.key} type="button" className="cp-card" disabled={!card.items.length} onClick={() => setOpen(card)}>{body}</button>;
       })}
     </div>
-    {remaining > 0 && <div className="cp-more"><button type="button" className="cp-outline" onClick={() => setShown(shown + pageSize)}>Load Next {Math.min(pageSize, remaining)} {noun}</button></div>}
+    {!rail && remaining > 0 && <div className="cp-more"><button type="button" className="cp-outline" onClick={() => setShown(shown + pageSize)}>Load Next {Math.min(pageSize, remaining)} {noun}</button></div>}
     {open && <Viewer title={open.title} items={open.items} start={0} onClose={() => setOpen(null)} />}
   </>;
 }
@@ -128,7 +145,6 @@ function Cards({ cards, columns, pageSize, emptyLabel, noun }: { cards: GalleryC
 /** "N Projects | N Videos" switcher with card grids. */
 export function ProjectsAndVideos({ projects, videos }: { projects: GalleryCard[]; videos: GalleryCard[] }) {
   const [tab, setTab] = useState<'projects' | 'videos'>(projects.length || !videos.length ? 'projects' : 'videos');
-  const [selectedTag, setSelectedTag] = useState<string | null>(null);
   const tags = new Map<string, string>();
   for (const project of projects) {
     for (const tag of project.tags ?? []) {
@@ -136,9 +152,6 @@ export function ProjectsAndVideos({ projects, videos }: { projects: GalleryCard[
       if (!tags.has(key)) tags.set(key, tag);
     }
   }
-  const filtered = selectedTag === null ? projects : projects.filter(project =>
-    project.tags?.some(tag => tag.toLowerCase() === selectedTag)
-  );
   return <>
     <div className="cp-switch" role="tablist">
       <button type="button" role="tab" aria-selected={tab === 'projects'} onClick={() => setTab('projects')}>{projects.length} Project{projects.length === 1 ? '' : 's'}</button>
@@ -146,14 +159,10 @@ export function ProjectsAndVideos({ projects, videos }: { projects: GalleryCard[
     </div>
     {tab === 'projects'
       ? <>
-        {!!tags.size && <div className="cp-project-filters" aria-label="Filter projects by tag" role="group">
-          <button type="button" aria-pressed={selectedTag === null} onClick={() => setSelectedTag(null)}>All projects</button>
-          {Array.from(tags, ([key, label]) => (
-            <button key={key} type="button" aria-pressed={selectedTag === key} onClick={() => setSelectedTag(key)}>{label}</button>
-          ))}
-        </div>}
-        <Cards key={selectedTag === null ? 'all-projects' : 'tag:' + selectedTag}
-          cards={filtered} columns={2} pageSize={6} emptyLabel="No projects to display." noun="Projects" />
+        {!!tags.size && <ul className="cp-project-tags" aria-label="Project tags">
+          {Array.from(tags, ([key, label]) => <li key={key}>{label}</li>)}
+        </ul>}
+        <Cards key="projects" cards={projects} columns={2} pageSize={6} emptyLabel="No projects to display." noun="Projects" />
       </>
       : <Cards key="videos" cards={videos} columns={2} pageSize={6} emptyLabel="No videos yet." noun="Videos" />}
   </>;
@@ -164,12 +173,15 @@ export function ProjectMediaGrid({ title, items }: { title: string; items: Media
   if (!items.length) return <p className="cp-muted">No photos or videos for this project yet.</p>;
   return <>
     <div className="cp-project-gallery">
-      {items.map((item, index) => <button type="button" key={item.src} onClick={() => setActive(index)}
-        aria-label={item.kind === 'video' ? `Play project video ${index + 1}` : `View project photo ${index + 1}`}>
-        {item.kind === 'video'
-          ? <><video src={item.src} preload="none" muted playsInline/><span className="cp-play"><PlayIcon /></span></>
-          : <img src={item.src} alt={`${title} · photo ${index + 1}`} loading="lazy"/>}
-      </button>)}
+      {items.map((item, index) => <figure key={item.src}>
+        <button type="button" onClick={() => setActive(index)}
+          aria-label={item.title ? `View ${item.title}` : item.kind === 'video' ? `Play project video ${index + 1}` : `View project photo ${index + 1}`}>
+          {item.kind === 'video'
+            ? <><video src={item.src} preload="none" muted playsInline/><span className="cp-play"><PlayIcon /></span></>
+            : <img src={item.src} alt={item.title || `${title} · photo ${index + 1}`} loading="lazy"/>}
+        </button>
+        {item.title && <figcaption>{item.title}</figcaption>}
+      </figure>)}
     </div>
     {active !== null && <Viewer title={title} items={items} start={active} onClose={() => setActive(null)}/>}
   </>;
