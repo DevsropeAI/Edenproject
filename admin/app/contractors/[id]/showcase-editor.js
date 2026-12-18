@@ -28,7 +28,7 @@ const entityConfigs={
   projects:{
     singular:'project',
     intro:'Each project has a name, a cover image, a photo gallery and optional videos.',
-    fields:[['name','Project name','text',180,true]],
+    fields:[['name','Project name','text',180,true],['tags','Tags','tags',500,false]],
     media:[
       ['project_cover','Project cover image','image',true],
       ['project_image','Project images','image',false],
@@ -135,8 +135,8 @@ function EntitySection({kind,title,data,contractorId,request,refresh,run,busy,se
       media[type]=item?existingItems(contractorId,data.media,type,item.id):[];
     }
     const values={};
-    for(const [key] of config.fields){
-      values[key]=item?.[key]??'';
+    for(const [key,,type] of config.fields){
+      values[key]=type==='tags'?(item?.tags??[]).join(', '):item?.[key]??'';
     }
     setEditing({id:item?.id??null,values:item?values:{...values,...config.blank?.()},media});
     setError('');setMessage('');
@@ -152,7 +152,10 @@ function EntitySection({kind,title,data,contractorId,request,refresh,run,busy,se
     const draft=editing;
     await run(async()=>{
       try{
-        const result=await request('save:'+kind,draft.id,draft.values);
+        const values=kind==='projects'
+          ? {...draft.values,tags:draft.values.tags.split(',').map(tag=>tag.trim()).filter(Boolean)}
+          : draft.values;
+        const result=await request('save:'+kind,draft.id,values);
         draft.id=draft.id??result.id;
         for(const [type,,,single] of config.media){
           await commitMedia({
@@ -208,6 +211,10 @@ function EntitySection({kind,title,data,contractorId,request,refresh,run,busy,se
       value:value??'',required,maxLength:max||undefined,
       onChange:event=>setValue(key,event.target.value)
     };
+    if(type==='tags')return <label key={key} className={ui.full}>Tags (optional)
+      <input type="text" placeholder="Driveway, Walkway, Interlocking" {...props}/>
+      <small className={ui.hint}>Separate up to 12 tags with commas.</small>
+    </label>;
     if(type==='textarea'){
       return <label key={key} className={ui.full}>{label}{!required&&' (optional)'}
         <textarea rows={4} {...props}/>

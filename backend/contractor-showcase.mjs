@@ -209,7 +209,22 @@ function logoMime(data){
 
 const parseJson=value=>typeof value==='string'?JSON.parse(value):value;
 
-export function createContractorShowcase({db,enabled=false,reviewsEnabled=false}){
+export function createContractorShowcase({db,enabled=false,reviewsEnabled=false,projectTagsEnabled=false}){
+  async function loadEntities(run, contractorId) {
+    const lists = {};
+    for (const [kind, config] of Object.entries(entities)) {
+      const withTags = kind === 'projects' && projectTagsEnabled;
+      const rows = await run(
+        'SELECT ' + config.select + (withTags ? ',tags' : '') + ' FROM ' + config.table +
+        ' WHERE contractor_id=? ORDER BY sort_order,created_at,id', contractorId
+      );
+      lists[kind] = kind === 'projects'
+        ? rows.map(row => ({...row, tags: parseJson(row.tags) ?? []}))
+        : rows;
+    }
+    return lists;
+  }
+
   async function profileReviews(run,contractorId,publicOnly=false){
     if(!reviewsEnabled)return [];
     return run(
@@ -482,13 +497,7 @@ export function createContractorShowcase({db,enabled=false,reviewsEnabled=false}
         otherSocialLinks:parseJson(row.other_social_links)??[]
       }:initial.profile;
 
-      const lists={};
-      for(const [kind,config] of Object.entries(entities)){
-        lists[kind]=await ctx.run(
-          'SELECT '+config.select+' FROM '+config.table+
-          ' WHERE contractor_id=? ORDER BY sort_order,created_at,id',id
-        );
-      }
+      const lists=await loadEntities(ctx.run,id);
       const names=async(table)=>(await ctx.run(
         'SELECT name FROM '+table+' WHERE contractor_id=? ORDER BY sort_order,created_at',id
       )).map(item=>item.name);
@@ -587,6 +596,13 @@ export function createContractorShowcase({db,enabled=false,reviewsEnabled=false}
     const config=entities[kind];
     if(!config)fail(404,'Showcase endpoint unavailable.');
     const value=config.validate(body);
+    if(kind==='projects'&&body?.tags!==undefined){
+      if(!Array.isArray(body.tags)||body.tags.length>12)fail(400,'Enter up to 12 project tags.');
+      const names=body.tags.map(tag=>text(tag,'project tag',40,false).replace(/\s+/gu,' '));
+      const tags=validateNames({names},'tags');
+      if(projectTagsEnabled)value.tags=JSON.stringify(tags);
+      else if(tags.length)fail(503,'Project tags require migration 021.');
+    }
     const columns=Object.keys(value);
 
     return transaction(contractorId,async(ctx)=>{
@@ -880,13 +896,7 @@ export function createContractorShowcase({db,enabled=false,reviewsEnabled=false}
       run:query,first:async(sql,...args)=>(await query(sql,...args))[0],
       user:{service:row.service},contractorId:id
     };
-    const lists={};
-    for(const [kind,config] of Object.entries(entities)){
-      lists[kind]=await query(
-        'SELECT '+config.select+' FROM '+config.table+
-        ' WHERE contractor_id=? ORDER BY sort_order,created_at,id',id
-      );
-    }
+    const lists=await loadEntities(query,id);
     const names=async(table)=>(await query(
       'SELECT name FROM '+table+' WHERE contractor_id=? ORDER BY sort_order,created_at',id
     )).map(item=>item.name);
@@ -921,6 +931,7 @@ export function createContractorShowcase({db,enabled=false,reviewsEnabled=false}
       coverImages:files('cover_photo'),
       projects:lists.projects.map(project=>({
         id:project.id,name:project.name,
+        tags:project.tags,
         cover:one('project_cover',project.id),
         images:files('project_image',project.id),
         videos:files('project_video',project.id)

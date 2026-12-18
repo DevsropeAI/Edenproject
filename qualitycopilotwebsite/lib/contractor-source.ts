@@ -3,7 +3,7 @@ import { cache } from 'react';
 // Server-only reads of published contractor profiles from the Eden backend.
 // The backend URL never reaches the browser; images go through same-origin routes.
 
-export type ContractorProject = { id: string; name: string; cover: string | null; images: string[]; videos: string[] };
+export type ContractorProject = { id: string; name: string; tags: string[]; cover: string | null; images: string[]; videos: string[] };
 export type ContractorVideo = { id: string; title: string; url: string; file: string | null; thumbnail: string | null };
 export type ContractorIdeabook = { id: string; name: string; cover: string | null; images: string[]; imageCount: number };
 export type ContractorProfile = {
@@ -67,7 +67,7 @@ export async function getContractor(slug: string): Promise<ContractorProfile | n
     hasLogo: typeof raw.logo === 'string' && raw.logo.length > 0,
     coverImages: ids(raw.coverImages),
     projects: list(raw.projects).map(item => ({
-      id: text(item?.id), name: text(item?.name), cover: id(item?.cover), images: ids(item?.images), videos: ids(item?.videos),
+      id: text(item?.id), name: text(item?.name), tags: strings(item?.tags), cover: id(item?.cover), images: ids(item?.images), videos: ids(item?.videos),
     })),
     videos: list(raw.videos).map(item => ({
       id: text(item?.id), title: text(item?.title), url: text(item?.url), file: id(item?.file), thumbnail: id(item?.thumbnail),
@@ -94,3 +94,8 @@ export async function getContractor(slug: string): Promise<ContractorProfile | n
 }
 
 export const mediaUrl = (slug: string, id: string) => `/${slug}/media/${id}`;
+export const contractorProjectUrl = (slug: string, id: string) => `/${slug}/projects/${encodeURIComponent(id)}`;
+
+export function projectPhotoIds(project: ContractorProject) {
+  return [...new Set(project.cover ? [project.cover, ...project.images] : project.images)];
+}

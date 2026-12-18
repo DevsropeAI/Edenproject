@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { getContractor, mediaUrl } from '@/lib/contractor-source';
+import { contractorProjectUrl, getContractor, mediaUrl, projectPhotoIds } from '@/lib/contractor-source';
 import { CoverCarousel, Ideabooks, ProjectsAndVideos, ReadMore, ShareButton, type GalleryCard, type MediaItem } from '@/components/contractor-profile';
 
 type Props = { params: Promise<{ slug: string }> };
@@ -34,8 +34,12 @@ export default async function ContractorProfilePage({ params }: Props) {
   const media = (images: string[], kind: MediaItem['kind'] = 'image'): MediaItem[] => images.map(id => ({ src: url(id), kind }));
 
   const projects: GalleryCard[] = c.projects.map(p => {
-    const items = [...(p.cover ? media([p.cover]) : []), ...media(p.images), ...media(p.videos, 'video')];
-    return { key: p.id, title: p.name, cover: p.cover ? url(p.cover) : p.images[0] ? url(p.images[0]) : null, items };
+    const photos = projectPhotoIds(p);
+    return {
+      key: p.id, title: p.name, cover: photos[0] ? url(photos[0]) : null,
+      items: [...media(photos), ...media(p.videos, 'video')],
+      projectHref: contractorProjectUrl(slug, p.id), tags: p.tags,
+    };
   });
   const videos: GalleryCard[] = [
     ...c.videos.map(v => ({

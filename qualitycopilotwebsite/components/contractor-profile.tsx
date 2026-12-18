@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 
 // Interactive pieces of the public contractor profile (/<slug>).
 
@@ -87,7 +88,10 @@ function Viewer({ title, items, start, onClose }: { title: string; items: MediaI
   );
 }
 
-export type GalleryCard = { key: string; title: string; cover: string | null; items: MediaItem[]; caption?: string; href?: string; video?: boolean };
+export type GalleryCard = {
+  key: string; title: string; cover: string | null; items: MediaItem[];
+  caption?: string; href?: string; video?: boolean; projectHref?: string; tags?: string[];
+};
 
 function Cards({ cards, columns, pageSize, emptyLabel, noun }: { cards: GalleryCard[]; columns: 2 | 3; pageSize: number; emptyLabel: string; noun: string }) {
   const [shown, setShown] = useState(pageSize);
@@ -104,9 +108,12 @@ function Cards({ cards, columns, pageSize, emptyLabel, noun }: { cards: GalleryC
             {card.video && <span className="cp-play"><PlayIcon /></span>}
             {!card.video && !card.caption && photos > 0 && <span className="cp-count"><CameraIcon />{photos}</span>}
           </span>
-          <span className="cp-card-title">{card.title}</span>
+          <span className="cp-card-title">{card.title}{card.projectHref && <span aria-hidden="true">↗</span>}</span>
           {card.caption && <span className="cp-card-caption">{card.caption}</span>}
         </>;
+        if (card.projectHref) {
+          return <Link key={card.key} className="cp-card cp-project-card" href={card.projectHref}>{body}</Link>;
+        }
         if (card.href && !card.items.length) {
           return <a key={card.key} className="cp-card" href={card.href} target="_blank" rel="noopener noreferrer">{body}</a>;
         }
@@ -121,14 +128,50 @@ function Cards({ cards, columns, pageSize, emptyLabel, noun }: { cards: GalleryC
 /** "N Projects | N Videos" switcher with card grids. */
 export function ProjectsAndVideos({ projects, videos }: { projects: GalleryCard[]; videos: GalleryCard[] }) {
   const [tab, setTab] = useState<'projects' | 'videos'>(projects.length || !videos.length ? 'projects' : 'videos');
+  const [selectedTag, setSelectedTag] = useState<string | null>(null);
+  const tags = new Map<string, string>();
+  for (const project of projects) {
+    for (const tag of project.tags ?? []) {
+      const key = tag.toLowerCase();
+      if (!tags.has(key)) tags.set(key, tag);
+    }
+  }
+  const filtered = selectedTag === null ? projects : projects.filter(project =>
+    project.tags?.some(tag => tag.toLowerCase() === selectedTag)
+  );
   return <>
     <div className="cp-switch" role="tablist">
       <button type="button" role="tab" aria-selected={tab === 'projects'} onClick={() => setTab('projects')}>{projects.length} Project{projects.length === 1 ? '' : 's'}</button>
       <button type="button" role="tab" aria-selected={tab === 'videos'} onClick={() => setTab('videos')}>{videos.length} Video{videos.length === 1 ? '' : 's'}</button>
     </div>
     {tab === 'projects'
-      ? <Cards key="projects" cards={projects} columns={2} pageSize={6} emptyLabel="No projects yet." noun="Projects" />
+      ? <>
+        {!!tags.size && <div className="cp-project-filters" aria-label="Filter projects by tag" role="group">
+          <button type="button" aria-pressed={selectedTag === null} onClick={() => setSelectedTag(null)}>All projects</button>
+          {Array.from(tags, ([key, label]) => (
+            <button key={key} type="button" aria-pressed={selectedTag === key} onClick={() => setSelectedTag(key)}>{label}</button>
+          ))}
+        </div>}
+        <Cards key={selectedTag === null ? 'all-projects' : 'tag:' + selectedTag}
+          cards={filtered} columns={2} pageSize={6} emptyLabel="No projects to display." noun="Projects" />
+      </>
       : <Cards key="videos" cards={videos} columns={2} pageSize={6} emptyLabel="No videos yet." noun="Videos" />}
+  </>;
+}
+
+export function ProjectMediaGrid({ title, items }: { title: string; items: MediaItem[] }) {
+  const [active, setActive] = useState<number | null>(null);
+  if (!items.length) return <p className="cp-muted">No photos or videos for this project yet.</p>;
+  return <>
+    <div className="cp-project-gallery">
+      {items.map((item, index) => <button type="button" key={item.src} onClick={() => setActive(index)}
+        aria-label={item.kind === 'video' ? `Play project video ${index + 1}` : `View project photo ${index + 1}`}>
+        {item.kind === 'video'
+          ? <><video src={item.src} preload="none" muted playsInline/><span className="cp-play"><PlayIcon /></span></>
+          : <img src={item.src} alt={`${title} · photo ${index + 1}`} loading="lazy"/>}
+      </button>)}
+    </div>
+    {active !== null && <Viewer title={title} items={items} start={active} onClose={() => setActive(null)}/>}
   </>;
 }
 

@@ -12,6 +12,34 @@ const id='a'.repeat(64);
 const base='/api/admin/contractor-showcase/'+id;
 const uuid='12345678-1234-1234-1234-123456789abc';
 
+test('project tags round-trip to the published project and survive edits from older callers',async()=>{
+  const project={id:uuid,name:'Driveway',tags:null};
+  const execute=async(sql,args)=>{
+    if(sql.includes('FROM contractor_public_profiles p'))return [[{contractor_id:id,slug:'example'}]];
+    if(sql.includes('FROM users WHERE id=?'))return [[{id}]];
+    if(sql.includes('FROM contractor_showcase_profiles'))return [[{contractor_id:id}]];
+    if(sql.startsWith('UPDATE contractor_showcase_projects')){
+      assert.deepEqual(args.slice(-2),[id,uuid]);
+      project.name=args[0];
+      if(sql.includes('tags=?'))project.tags=args[1];
+      return [{affectedRows:1}];
+    }
+    if(sql.includes('FROM contractor_showcase_projects')&&sql.startsWith('SELECT id'))return [[project]];
+    if(sql.includes('COUNT(*)'))return [[{n:0}]];
+    return [[]];
+  };
+  const db={execute,getConnection:async()=>({
+    execute,beginTransaction:async()=>{},commit:async()=>{},rollback:async()=>{},release(){}
+  })};
+  const showcase=createContractorShowcase({db,enabled:true,projectTagsEnabled:true});
+  await showcase.saveEntity(id,'projects',{name:'Driveway',tags:[' Driveway ','driveway','Front   Entry']},uuid);
+  await showcase.saveEntity(id,'projects',{name:'Driveway & walkway'},uuid);
+  assert.deepEqual((await showcase.publicProfile('example')).projects[0].tags,['Driveway','Front Entry']);
+  await assert.rejects(showcase.saveEntity(id,'projects',{name:'Driveway',tags:['x'.repeat(41)]},uuid),{status:400});
+  await showcase.saveEntity(id,'projects',{name:'Driveway & walkway',tags:[]},uuid);
+  assert.deepEqual((await showcase.publicProfile('example')).projects[0].tags,[]);
+});
+
 test('profile validation keeps safe links and drops empty other links',()=>{
   const value=validateProfile({
     businessName:' Eden Gardens ',websiteUrl:'https://eden.test',
