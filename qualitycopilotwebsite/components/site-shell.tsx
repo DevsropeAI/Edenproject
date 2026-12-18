@@ -12,8 +12,11 @@ const SiteContext = createContext({ saved: [] as string[], toggleSaved: (_id: st
 export const useSite = () => useContext(SiteContext);
 const navigation = [['/categories', 'Explore'], ['/projects', 'Projects'], ['/professionals', 'Professionals'], ['/training', 'Training'], ['/franchise', 'Franchise']];
 
-function Brand() {
-  return <Link className="brand" href="/" aria-label="QualityCopilot home"><img src="/brand/qualitycopilot-logo.png" alt="QualityCopilot" width={680} height={130} /></Link>;
+function Brand({ linked = true }: { linked?: boolean }) {
+  const logo = <img src="/brand/qualitycopilot-logo.png" alt="QualityCopilot" width={680} height={130} />;
+  return linked
+    ? <Link className="brand" href="/" aria-label="QualityCopilot home">{logo}</Link>
+    : <span className="brand">{logo}</span>;
 }
 
 export function SiteShell({ children, projects, categories = [] }: { children: React.ReactNode; projects: Project[]; categories?: CategoryOption[] }) {
@@ -57,7 +60,26 @@ export function SiteShell({ children, projects, categories = [] }: { children: R
         </div>
       </header>
       <main id="app" key={pathname} onClick={() => setMenuOpen(false)}>{children}</main>
-      <footer><div className="footer-top"><div><Brand /><p>Beautiful spaces. Practical skills. New opportunities.</p></div><div><h4>Discover</h4><Link href="/categories">All categories</Link><Link href="/projects">Projects</Link><Link href="/before-after">Before &amp; after</Link></div><div><h4>Build your future</h4><Link href="/training">Training</Link><Link href="/franchise">Franchise program</Link><Link href="/professionals">Professionals</Link></div></div><div className="footer-bottom">© {new Date().getFullYear()} QualityCopilot <span>Design · Build · Train · Franchise</span></div></footer>
+      <footer>
+        <div className="footer-top">
+          <div><Brand linked={false} /><p>Beautiful spaces. Practical skills. New opportunities.</p></div>
+          {/* Footer navigation is hidden until the links are ready.
+          <div>
+            <h4>Discover</h4>
+            <Link href="/categories">All categories</Link>
+            <Link href="/projects">Projects</Link>
+            <Link href="/before-after">Before &amp; after</Link>
+          </div>
+          <div>
+            <h4>Build your future</h4>
+            <Link href="/training">Training</Link>
+            <Link href="/franchise">Franchise program</Link>
+            <Link href="/professionals">Professionals</Link>
+          </div>
+          */}
+        </div>
+        <div className="footer-bottom">© {new Date().getFullYear()} QualityCopilot <span>Design · Build · Train · Franchise</span></div>
+      </footer>
     </div>
     <div id="toast" className={toast ? 'show' : ''} role="status" aria-live="polite">{toast}</div>
   </SiteContext.Provider>;
