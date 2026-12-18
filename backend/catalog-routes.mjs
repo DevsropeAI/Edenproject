@@ -1,14 +1,24 @@
 import { randomBytes } from 'node:crypto';
 import { validateCategory } from './service-categories.mjs';
+import {acquireMaintenanceLock,releaseMaintenanceLock} from './database-backups.mjs';
+import {serviceNameKey,serviceTitle} from './service-names.mjs';
 const fail = (status,message) => {throw Object.assign(new Error(message),{status});};
 const integer = (v,max=1000000) => Number.isInteger(v)&&v>=0&&v<=max;
 const str = (v,max=100) => typeof v==='string'&&v.trim().length>0&&v.length<=max;
-export async function catalogAdmin({path,method,read,run,db,categoriesEnabled=false}) {
+export async function catalogAdmin({path,method,read,run,db,categoriesEnabled=false,serviceLifecycle=false}) {
   const match=/^\/api\/admin\/(services|add-ons|pricing-rules|taxes|coupons)(?:\/([A-Za-z0-9_-]{1,40}))?$/.exec(path);
   if(!match)return undefined;
   const [,kind,id]=match;
   const table={services:'services','add-ons':'add_ons','pricing-rules':'service_price_modifiers',taxes:'city_tax_rates',coupons:'coupons'}[kind];
-  if(method==='GET'&&!id)return run(`SELECT * FROM ${table}`);
+  if(method==='GET'&&!id)return run(`SELECT * FROM ${table}${kind==='services'&&serviceLifecycle?' WHERE archived_at IS NULL':''}`);
+  if(kind==='services'&&serviceLifecycle&&id&&method==='DELETE'){
+    const c=await acquireMaintenanceLock(db,5);
+    try{
+      const [result]=await c.execute('UPDATE services SET active=0,archived_at=UTC_TIMESTAMP(6) WHERE id=? AND archived_at IS NULL',[id]);
+      if(!result.affectedRows)fail(404,'Service unavailable.');
+      return {deleted:true};
+    }finally{await releaseMaintenanceLock(c);}
+  }
   if(method!=='POST'||(!id&&kind!=='services'))return undefined;
   const b=await read();
   if(kind==='services') {
@@ -19,20 +29,33 @@ export async function catalogAdmin({path,method,read,run,db,categoriesEnabled=fa
     if(b.estimatedDurationMinutes!=null&&(!integer(b.estimatedDurationMinutes,14400)||b.estimatedDurationMinutes<1))fail(400,'Invalid duration.');
     if(b.shortDescription!=null&&(typeof b.shortDescription!=='string'||b.shortDescription.length>300))fail(400,'Invalid description.');
     if(b.imageUrl!=null&&(typeof b.imageUrl!=='string'||b.imageUrl.length>500||b.imageUrl&&!/^https:\/\//.test(b.imageUrl)&&!/^\/api\/service-images\/[a-f0-9]{64}\.(jpg|png|webp)$/.test(b.imageUrl)))fail(400,'Use an HTTPS image URL.');
+    if(b.title!=null){
+      b.title=serviceTitle(b.title);
+      if(!str(b.title,80))fail(400,'Enter a service name (up to 80 characters).');
+    }
+    const lock=serviceLifecycle?await acquireMaintenanceLock(db,5):null;
+    const write=lock?async(sql,...args)=>(await lock.execute(sql,args))[0]:run;
+    try {
+    if(lock){
+      const rows=await write('SELECT id,title FROM services WHERE archived_at IS NULL');
+      if(id&&!rows.some(row=>row.id===id))fail(404,'Service unavailable.');
+      if(b.title!=null&&rows.some(row=>row.id!==id&&serviceNameKey(row.title)===serviceNameKey(b.title)))
+        fail(409,'A service with this name already exists.');
+    }
     if(!id){
-      if (b.categoryId !== undefined) await validateCategory(b.categoryId, run);
+      if (b.categoryId !== undefined) await validateCategory(b.categoryId, write);
       const serviceId='svc'+randomBytes(8).toString('hex');
       if (b.categoryId !== undefined) {
-        await run(`INSERT INTO services (id,title,price_cents,active,short_description,image_url,estimated_duration_minutes,minimum_price_cents,currency,category_id)
+        await write(`INSERT INTO services (id,title,price_cents,active,short_description,image_url,estimated_duration_minutes,minimum_price_cents,currency,category_id)
           VALUES (?,?,?,?,?,?,?,?,?,?)`,serviceId,b.title.trim(),b.priceCents??100,Number(b.status==='Active'),b.shortDescription??'',b.imageUrl||null,b.estimatedDurationMinutes??60,b.minimumPriceCents??0,'CAD',b.categoryId);
         return {saved:true,id:serviceId};
       }
-      await run(`INSERT INTO services (id,title,price_cents,active,short_description,image_url,estimated_duration_minutes,minimum_price_cents,currency)
+      await write(`INSERT INTO services (id,title,price_cents,active,short_description,image_url,estimated_duration_minutes,minimum_price_cents,currency)
         VALUES (?,?,?,?,?,?,?,?,?)`,serviceId,b.title.trim(),b.priceCents??100,Number(b.status==='Active'),b.shortDescription??'',b.imageUrl||null,b.estimatedDurationMinutes??60,b.minimumPriceCents??0,'CAD');
       return {saved:true,id:serviceId};
     }
     // Renaming a catalog entry also preserves legacy primary-service matching.
-    const connection=db ? await db.getConnection() : null;
+    const connection=lock||(db ? await db.getConnection() : null);
     const execute=connection ? async(sql,...args)=>(await connection.execute(sql,args))[0] : run;
     try {
       if(connection)await connection.beginTransaction();
@@ -50,7 +73,8 @@ export async function catalogAdmin({path,method,read,run,db,categoriesEnabled=fa
       if (b.categoryId !== undefined) await execute('UPDATE services SET category_id=? WHERE id=?', b.categoryId, id);
       if(connection)await connection.commit();
       return {saved:true};
-    }catch(e){if(connection)await connection.rollback();throw e;}finally{connection?.release();}
+    }catch(e){if(connection)await connection.rollback();throw e;}finally{if(!lock)connection?.release();}
+    }finally{if(lock)await releaseMaintenanceLock(lock);}
   }
   if(kind==='taxes') {
     if(!/^\d+$/.test(id)||!integer(b.rateBps,10000))fail(400,'Check city and tax rate.');

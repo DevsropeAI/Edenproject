@@ -84,6 +84,7 @@ const server = createApi({
   structuredAddresses,
   servicesPricing: pricingVersions.length===1,
   serviceCategories: categoryVersions.length === 1,
+  serviceLifecycle: true,
   adminNotifications: notificationVersions.length === 1,
   contractorOnboarding:migrationTables.length===1&&(await db.execute("SELECT version FROM schema_migrations WHERE version='009_contractor_onboarding'"))[0].length===1,
   contractorPublicProfiles:await contractorPublicProfilesReady(db),

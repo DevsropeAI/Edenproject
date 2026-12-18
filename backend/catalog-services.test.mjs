@@ -54,3 +54,38 @@ test('service image paths cannot refer to arbitrary local files',async()=>{
   for(const imageUrl of ['/etc/passwd','/api/service-images/../secret','data:image/svg+xml,test'])
     await assert.rejects(catalogAdmin({path:'/api/admin/services/snow',method:'POST',read:async()=>({...valid,imageUrl}),run:async()=>assert.fail('Unexpected write')}),{status:400});
 });
+
+test('concurrent creates, duplicate renames and archived services obey catalog name rules',async()=>{
+  const rows=[{id:'cleaning',title:'House Cleaning'}];
+  let tail=Promise.resolve();
+  const db={getConnection:async()=>{
+    let unlock;
+    return {release(){},query:async sql=>{
+      if(sql.includes('GET_LOCK')){
+        const previous=tail;
+        tail=new Promise(resolve=>{unlock=resolve;});
+        await previous;return [[{acquired:1}]];
+      }
+      unlock();return [[]];
+    },execute:async(sql,args)=>{
+      if(sql.startsWith('SELECT id,title'))return [rows.filter(row=>!row.archived)];
+      if(sql.startsWith('INSERT INTO services')){
+        rows.push({id:args[0],title:args[1]});return [{affectedRows:1}];
+      }
+      if(sql.startsWith('UPDATE services SET active=0')){
+        const row=rows.find(row=>row.id===args[0]);row.archived=true;return [{affectedRows:1}];
+      }
+      assert.fail(sql);
+    }};
+  }};
+  const call=(title,id='',method='POST')=>catalogAdmin({path:'/api/admin/services'+(id?'/'+id:''),method,read:async()=>({...valid,title}),db,serviceLifecycle:true});
+  const results=await Promise.allSettled([call('Window Cleaning'),call(' window   CLEANING ')]);
+  assert.equal(results.filter(r=>r.status==='fulfilled').length,1);
+  assert.equal(results.find(r=>r.status==='rejected').reason.status,409);
+  const id=rows[1].id;
+  await assert.rejects(call(' HOUSE cleaning ',id),{status:409});
+  await call('',id,'DELETE');
+  await assert.rejects(call('New Name',id),{status:404});
+  await call('Window Cleaning');
+  assert.equal(rows.filter(r=>!r.archived).length,2);
+});

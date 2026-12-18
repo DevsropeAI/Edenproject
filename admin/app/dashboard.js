@@ -1,7 +1,7 @@
 import AdminSidebar,{AdminPageHeader} from './admin-sidebar';
 import QuotationPanel from './quotation-panel';
-import ServiceImageInput from './service-image-input';
-import { updateStatus, createService, dispatchJob } from './actions';
+import ServiceCatalog from './service-catalog';
+import { updateStatus, dispatchJob } from './actions';
 import { DocumentPreview } from './document-preview';
 import MarketplaceMap from './marketplace-map';
 import ProjectAnswers from './project-answers';
@@ -19,12 +19,11 @@ const statuses = {
   Customers: ['Active', 'Blocked'],
   Contractors: ['Active', 'Blocked'],
   Support: ['Open', 'In review', 'Resolved'],
-  Services: ['Active', 'Inactive'],
   Verification: ['Pending', 'Approved', 'Rejected'],
 };
 
-function Record({ section, search, record,services,serviceCategories }) {
-  const types = { Support: 'support', Services: 'services', Verification: 'verification', Payments: 'payments' };
+function Record({ section, search, record,services }) {
+  const types = { Support: 'support', Verification: 'verification', Payments: 'payments' };
 
   const refundOptions = record.status === 'refund_requested' ? ['Approve refund', 'Decline refund']
     : record.status === 'refund_processing' ? ['Approve refund'] : [];
@@ -33,8 +32,8 @@ function Record({ section, search, record,services,serviceCategories }) {
   const canCancel = requestSection && !['completed', 'cancelled'].includes(record.status);
 
   return (
-    <article className={`record${requestSection?' record--order':''}${section==='Services'?' record--service':''}`} id={'record-'+record.id}>
-      <div><h3>{record.title}</h3>{section==='Services'&&<a className="service-questions-link" href={"/services/"+record.id+"/questions"}>Manage booking questions</a>}{section!=='Services'&&<p>{record.detail}</p>}{requestSection&&<p>{'Service request'}{record.request?.adminUpdate?.status==='pending'?' · Contractor review pending':''}</p>}</div>
+    <article className={`record${requestSection?' record--order':''}`} id={'record-'+record.id}>
+      <div><h3>{record.title}</h3><p>{record.detail}</p>{requestSection&&<p>{'Service request'}{record.request?.adminUpdate?.status==='pending'?' · Contractor review pending':''}</p>}</div>
       {requestSection&&record.request&&<details open={section==='OneTimeJobs'||undefined}><summary>Request details</summary><ProjectAnswers data={record.request}/><BookingEditor key={`${record.id}-${record.version}`} record={record} services={services} reviewQueue={section==='OneTimeJobs'}/></details>}
       {section==='Orders'&&<><AssignmentEmailStatus record={record}/><a className="button-secondary" href={'/operations?view=leads&id='+record.id}>Manage lead / project & tasks</a></>}
       {section === 'Verification' && <DocumentPreview record={record} />}
@@ -56,9 +55,8 @@ function Record({ section, search, record,services,serviceCategories }) {
       ) : options?.length ? (
         <form action={updateStatus.bind(null, section, search)} className="record-actions">
           <input type="hidden" name="type" value={types[section] ?? 'accounts'} />
-          {section === 'Services' && <ServiceFields record={record} />}
           <input type="hidden" name="id" value={record.id} />
-          <label className={section==='Services'?'service-status':'record-status'}>{section==='Services'&&<span>Status</span>}<select key={record.status} name="status" aria-label={'Status for ' + record.title} defaultValue={section === 'Payments' ? options[0] : record.status}>
+          <label className="record-status"><select key={record.status} name="status" aria-label={'Status for ' + record.title} defaultValue={section === 'Payments' ? options[0] : record.status}>
             {options.map(status => <option key={status} disabled={status === 'Pending'}>{status}</option>)}
           </select></label>
           <button type="submit" disabled={section === 'Verification' && !record.complete}>Save</button>
@@ -123,15 +121,11 @@ export function Dashboard({ data, section, search, result, mapData, mapError, ma
           {result === 'saved' && <p role="status">Saved.</p>}
           {result==='saved'&&deliveryStatus&&<p role="status">{deliveryStatus==='sent'?'The contractor assignment email was sent.':deliveryStatus==='superseded'?'The job assignment has already progressed.':'The contractor was assigned, but the assignment email was not delivered. You can retry it below.'}</p>}
           {result === 'error' && <p role="alert">Could not save. Check the record and try again.</p>}
-          {section === 'Services' && <>
-          <details className="service-create"><summary>Add service</summary>
-            <p>Active services appear in customer booking and contractor service selection.</p>
-            <form action={createService} className="service-fields"><ServiceFields/><label>Status<select name="status"><option>Active</option><option>Inactive</option></select></label><button type="submit">Create service</button></form>
-          </details></>}
+          {section==='Services'&&<ServiceCatalog records={records}/>}
           {section==='Map'&&mapData&&<MarketplaceMap data={mapData} search={search} contractors={data.Contractors} mapKey={mapKey} mapId={mapId}/>}
           {section==='Map'&&mapError&&<p role="alert">Could not load the map. Check that the backend is running, then <a href="/?section=Map">try again</a>.</p>}
-          {section!=='Map'&&!records.length && <p>No matching records.</p>}
-          {section==='Quotations'?<QuotationPanel records={records} services={data.Services}/>:['ServiceRequests','LongTermJobs','OneTimeJobs'].includes(section) ? records.map(record => <LongTermRequest key={record.id} record={section==='OneTimeJobs'?{...record.request,id:record.id,title:record.title,version:record.version,status:record.status,detail:record.detail,address:record.request?.property?.address,customerQuotation:record.customerQuotation}:record} contractors={data.Contractors} services={data.Services} section={section} search={search}/>) : records.map(record=><Record key={section+record.id} section={section} search={search} record={record} services={data.Services} serviceCategories={serviceCategories}/>)}
+          {!['Map','Services'].includes(section)&&!records.length && <p>No matching records.</p>}
+          {section==='Services'?null:section==='Quotations'?<QuotationPanel records={records} services={data.Services}/>:['ServiceRequests','LongTermJobs','OneTimeJobs'].includes(section) ? records.map(record => <LongTermRequest key={record.id} record={section==='OneTimeJobs'?{...record.request,id:record.id,title:record.title,version:record.version,status:record.status,detail:record.detail,address:record.request?.property?.address,customerQuotation:record.customerQuotation}:record} contractors={data.Contractors} services={data.Services} section={section} search={search}/>) : records.map(record=><Record key={section+record.id} section={section} search={search} record={record} services={data.Services}/>)}
         </section>
       </main>
     </div></AdminNotificationRoot>
@@ -141,13 +135,6 @@ export function Dashboard({ data, section, search, result, mapData, mapError, ma
 
 
 
-function ServiceFields({record}) {
-  return <div className="service-fields service-fields--identity">
-    <label>Picture<ServiceImageInput imageUrl={record?.imageUrl?.startsWith('/api/') ? record.imageUrl.replace('/api/service-images/','/service-images/') : record?.imageUrl}/></label>
-    <label>Service name<input name="title" maxLength={80} required defaultValue={record?.title ?? ''}/></label>
-
-  </div>;
-}
 
 function LongTermRequest({record, contractors,services, section, search}) {
   const measurements=record.measurements ?? {};

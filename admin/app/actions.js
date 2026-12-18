@@ -84,15 +84,16 @@ export async function saveServiceCategory(form) {
   revalidatePath('/');
   redirect('/?'+query);
 }
-export async function createService(form) {
-  if(!validSession((await cookies()).get(sessionCookie)?.value))throw new Error('Admin sign-in required.');
-  const query=new URLSearchParams({section:'Services'});
+export async function saveCatalogService(id, operation, form) {
+  if(!validSession((await cookies()).get(sessionCookie)?.value))return {ok:false,message:'Admin sign-in required.'};
+  if((id!==null&&(typeof id!=='string'||! /^[A-Za-z0-9_-]{1,20}$/.test(id)))||
+    !['save','delete'].includes(operation)||(operation==='delete'&&!id))return {ok:false,message:'Invalid service.'};
   try {
-    await adminRequest('/services',{method:'POST',body:JSON.stringify({...await serviceFields(form),status:form.get('status')})});
-    query.set('result','saved');
-  } catch {query.set('result','error');}
-  revalidatePath('/');
-  redirect('/?'+query);
+    await adminRequest('/services'+(id?'/'+id:''),operation==='delete'?{method:'DELETE'}:
+      {method:'POST',body:JSON.stringify({...await serviceFields(form),status:form.get('status')})});
+    revalidatePath('/');
+    return {ok:true};
+  } catch (error) {return {ok:false,message:error.message||'Could not save the service.'};}
 }
 
 export async function dispatchJob(id, section, search, formData) {

@@ -120,6 +120,7 @@ export function createApi({
   structuredAddresses = false,
   servicesPricing = false,
   serviceCategories = false,
+  serviceLifecycle = false,
   adminNotifications = false,
   largeJobsDispatch = false,
   walking,
@@ -494,7 +495,9 @@ export function createApi({
       if (pricing) {
         const categoryResponse = await categoryAdmin({path,method,read:()=>readJson(req),run,enabled:serviceCategories});
         if (categoryResponse !== undefined) return categoryResponse;
-        const response=await catalogAdmin({path,method,read:()=>readJson(req),run,db,categoriesEnabled:serviceCategories});
+      }
+      if(pricing||(serviceLifecycle&&method==='DELETE')){
+        const response=await catalogAdmin({path,method,read:()=>readJson(req),run,db,categoriesEnabled:serviceCategories,serviceLifecycle});
         if(response!==undefined)return response;
       }
       if (method === 'GET' && path === '/api/admin/dashboard') {
@@ -504,7 +507,7 @@ export function createApi({
           SELECT users.*, services.id AS primaryServiceId,
             CASE WHEN contractor_reviews.status='ApprovedV2' THEN 'Approved' WHEN contractor_reviews.status='Rejected' THEN 'Rejected' ELSE 'Pending' END AS verificationStatus
           FROM users
-          LEFT JOIN services ON LOWER(services.title) = LOWER(users.service)
+          LEFT JOIN services ON LOWER(services.title) = LOWER(users.service)${serviceLifecycle?' AND services.archived_at IS NULL':''}
           LEFT JOIN contractor_reviews ON contractor_reviews.user_id = users.id
           WHERE users.contractor = 1 ORDER BY users.name
         `) : accounts.filter(user => user.contractor);
@@ -547,7 +550,7 @@ export function createApi({
           Customers: accounts.filter(user => user.customer).map(record),
           Contractors: contractors,
           Payments: payments ? await payments.adminList(run) : [],
-          Services: (await run('SELECT * FROM services ORDER BY id')).map(service => ({
+          Services: (await run('SELECT * FROM services'+(serviceLifecycle?' WHERE archived_at IS NULL':'')+' ORDER BY title')).map(service => ({
             ...(serviceCategories ? { categoryId: service.category_id, categoriesEnabled: true } : {}),
             id: service.id, title: service.title, detail: 'CAD ' + (service.price_cents / 100).toFixed(2),
             description: service.short_description ?? '', imageUrl: service.image_url ?? '', durationMinutes: service.estimated_duration_minutes ?? 60, minimumPriceCents: service.minimum_price_cents ?? 0, priceCents: service.price_cents, service_category: service.service_category ?? 'small', status: service.active ? 'Active' : 'Inactive',
@@ -583,7 +586,7 @@ export function createApi({
         if (!['Active', 'Inactive'].includes(status) || !Number.isInteger(priceCents) || priceCents < 100 || priceCents > 1000000) {
           fail(400, 'Enter a valid service price and status.');
         }
-        await run('UPDATE services SET active = ?, price_cents = ? WHERE id = ?', Number(status === 'Active'), priceCents, service[1]);
+        await run('UPDATE services SET active = ?, price_cents = ? WHERE id = ?'+(serviceLifecycle?' AND archived_at IS NULL':''), Number(status === 'Active'), priceCents, service[1]);
         return { status };
       }
       const verification = /^\/api\/admin\/verification\/([a-f0-9]{64})(?:\/(identification|insurance|license|reference))?$/.exec(path);

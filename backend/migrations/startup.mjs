@@ -4,18 +4,20 @@ import {runEmailCampaignsMigration} from './email-campaigns.mjs';
 import {runTeamWorkspaceMigration} from './team-workspace.mjs';
 import {runTeamTimeClockMigration} from './team-time-clock.mjs';
 import {runTeamDeadlinesApplicationsMigration} from './team-deadlines-applications.mjs';
+import {runServiceCatalogMigration,version as serviceCatalogVersion} from './service-catalog-lifecycle.mjs';
 import {
   ensureMigrationAudit,
   runAuditedMigration
 } from './migration-audit.mjs';
 
-// Explicitly reviewed, additive migrations only. Never scan/run arbitrary SQL files.
+// Explicitly reviewed migrations only. Never scan/run arbitrary SQL files.
 export const startupMigrations=[
   {version:'013_contractor_time_clock',run:runTimeClockMigration},
   {version:'014_email_campaigns',run:runEmailCampaignsMigration},
   {version:'015_team_workspace',run:runTeamWorkspaceMigration},
   {version:'016_team_time_clock',run:runTeamTimeClockMigration},
   {version:'017_team_deadlines_applications',run:runTeamDeadlinesApplicationsMigration},
+  {version:serviceCatalogVersion,run:runServiceCatalogMigration},
 ];
 export async function runStartupMigrations(db,backups,{migrations=startupMigrations,log=console.log}={}){
   const c=await acquireMaintenanceLock(db,120);
