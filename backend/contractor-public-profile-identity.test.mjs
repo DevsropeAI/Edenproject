@@ -65,6 +65,12 @@ test('duplicate business names receive unique URLs',async()=>{
   );
 });
 
+test('the Contractor name can reserve a valid draft URL, including on collision',async()=>{
+  const {run}=fixture();
+  assert.equal(await ensureContractorPublicProfile(run,'a'.repeat(64),'Contractor'),'contractor-profile');
+  assert.equal(await ensureContractorPublicProfile(run,'b'.repeat(64),'Contractor'),'contractor-profile-2');
+});
+
 test('slug creation does not publish private profiles',async()=>{
   const run=async(sql,...args)=>{
     if(sql.startsWith('SELECT'))return [];

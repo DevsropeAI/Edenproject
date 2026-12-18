@@ -38,7 +38,10 @@ export function contractorSlug(businessName,attempt=1){
 
   if(!base)base='contractor-business';
 
-  if(reserved.has(base))base+='-business';
+  if(reserved.has(base)){
+    const businessSlug=base+'-business';
+    base=reserved.has(businessSlug)?base+'-profile':businessSlug;
+  }
 
   const suffix=attempt===1?'':'-'+attempt;
 

@@ -24,9 +24,10 @@ test('provides suffixes for duplicate names',()=>{
 });
 
 test('protects reserved application routes',()=>{
-  for(const name of ['login','admin','api','bookings','profile']){
+  for(const name of ['login','admin','api','bookings','profile','contractor','contractor-business']){
     assert.notEqual(contractorSlug(name),name);
     assert.equal(validContractorSlug(name),false);
+    assert.equal(validContractorSlug(contractorSlug(name)),true);
   }
 });
 
