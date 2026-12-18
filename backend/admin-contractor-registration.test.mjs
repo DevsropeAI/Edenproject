@@ -11,6 +11,7 @@ function setup({failService=false}={}) {
   const db={execute:async(sql,args=[])=>{
     if(sql.includes('FROM services'))return [catalog];
     if(sql.includes('SELECT * FROM users WHERE email'))return [account&&account.email===args[0]?[account]:[]];
+    if(sql.includes('SELECT id FROM users WHERE id=? AND email=?'))return [account?.id===args[0]&&account.email===args[1]?[account]:[]];
     if(sql.startsWith('DELETE FROM sessions')||sql.startsWith('INSERT INTO sessions'))return [{affectedRows:1}];
     if(sql==='SELECT * FROM users ORDER BY name'||sql.includes('SELECT users.*'))return [account?[account]:[]];
     return [[]];
@@ -54,8 +55,38 @@ test('admin creation enforces authorization and input validation',async()=>{
     const f=setup();assert.equal((await f.request('/api/admin/contractors',{...body,...change})).status,400);assert.equal(f.account,null);
   }
 });
+test('retrying the same contractor registration returns the original account',async()=>{
+  const f=setup();
+  const input={...body,registrationId:'a'.repeat(64)};
+  const first=await f.request('/api/admin/contractors',input);
+  const retry=await f.request('/api/admin/contractors',input);
+  assert.equal(first.status,200);
+  assert.deepEqual(retry,first);
+  assert.equal((await f.request('/api/admin/contractors',{...input,registrationId:'b'.repeat(64)})).status,409);
+});
 test('partial registration rolls back and normal public SMS validation stays in place',async()=>{
   const f=setup({failService:true});assert.equal((await f.request('/api/admin/contractors',body)).status,503);assert.equal(f.account,null);
   const publicRequest=await setup().request('/api/auth/register',{...body,role:'contractor'},'');
   assert.equal(publicRequest.status,400);
+});
+
+test('deleting a contractor revokes access and retains their linked records',async()=>{
+  const statements=[];
+  const connection={beginTransaction:async()=>{},commit:async()=>{},rollback:async()=>{},release(){},
+    execute:async(sql)=>{
+      statements.push(sql);
+      if(sql.startsWith('SELECT'))return [[{contractor:1,contractor_archived_at:null}]];
+      return [{affectedRows:1}];
+    }};
+  const api=createApi({db:{execute:async()=>assert.fail('Unexpected query'),getConnection:async()=>connection},
+    adminKey:'example-admin',contractorArchive:true});
+  const run=token=>new Promise(resolve=>api.emit('request',{
+    method:'DELETE',url:'/api/admin/contractors/'+'a'.repeat(64),headers:{authorization:'Bearer '+token}
+  },{setHeader(){},writeHead(status){this.status=status;return this;},end(){resolve(this.status);}}));
+  assert.equal(await run('other'),401);
+  assert.equal(statements.length,0);
+  assert.equal(await run('example-admin'),200);
+  assert.deepEqual(statements.map(sql=>sql.trim().split(/\s+/).slice(0,3).join(' ')),[
+    'SELECT contractor,contractor_archived_at FROM','UPDATE users SET','DELETE FROM sessions','DELETE FROM password_resets'
+  ]);
 });

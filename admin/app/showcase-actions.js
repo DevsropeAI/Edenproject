@@ -1,6 +1,7 @@
 'use server';
 
 import {cookies} from 'next/headers';
+import {revalidatePath} from 'next/cache';
 import {sessionCookie,validSession} from '../admin-auth';
 import {adminRequest} from './admin-api';
 
@@ -23,6 +24,7 @@ export async function showcaseAction(contractorId,action,id=null,body={}){
   if(action==='get'){method='GET';suffix='';}
   else if(['profile','publication','services','areas','reorder','logo'].includes(action))suffix='/'+action;
   else if(action==='uploadMedia')suffix='/media';
+  else if(action==='uploadPart')suffix='/upload-part';
   else if(action==='deleteMedia'&&id){method='DELETE';suffix='/media';}
   else if(action.startsWith('save:')&&entityKinds.includes(action.slice(5)))suffix='/'+action.slice(5);
   else if(action.startsWith('delete:')&&entityKinds.includes(action.slice(7))&&id){
@@ -32,10 +34,12 @@ export async function showcaseAction(contractorId,action,id=null,body={}){
   try{
     const data=await adminRequest(
       '/contractor-showcase/'+contractorId+suffix+(id?'/'+id:''),
-      {method,...(method==='POST'?{body:JSON.stringify(body)}:{})}
+      {method,signal:AbortSignal.timeout(30000),...(method==='POST'?{body:JSON.stringify(body)}:{})}
     );
+    if(method!=='GET'&&['profile','logo','publication'].includes(action))revalidatePath('/contractors/'+contractorId);
     return {ok:true,data};
   }catch(error){
+    if(error.name==='TimeoutError')return {ok:false,message:'The backend took too long to respond. Try again.'};
     return {ok:false,message:error.message||'Showcase request failed.'};
   }
 }

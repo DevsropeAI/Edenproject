@@ -36,7 +36,7 @@ export function existingItems(contractorId,media,ownerType,ownerId=null){
     }));
 }
 
-export function encode(file){
+function encode(file){
   return new Promise((resolve,reject)=>{
     const reader=new FileReader();
     reader.onload=()=>resolve(String(reader.result).split(',')[1]);
@@ -45,26 +45,46 @@ export function encode(file){
   });
 }
 
-// Applies a draft to the server: removes deleted files, uploads new ones in
-// order, then saves the final order. Uploaded items are updated in place so a
-// retry after a failure never uploads the same file twice.
-export async function commitMedia({request,ownerType,ownerId,original,items,single,onProgress}){
-  for(const id of original){
-    if(!items.some(item=>item.id===id))await request('deleteMedia',id);
+export async function uploadShowcaseFile({request,item,ownerType,ownerId=null,replacementId=null}){
+  const data=await encode(item.file);
+  const chunkLength=240000;
+  const count=Math.ceil(data.length/chunkLength);
+  item.uploadId??=crypto.randomUUID();
+  let result;
+  for(let index=0;index<count;index++){
+    result=await request('uploadPart',null,{
+      ownerType,ownerId,replacementId,uploadId:item.uploadId,index,count,
+      data:data.slice(index*chunkLength,(index+1)*chunkLength)
+    });
   }
+  return result;
+}
+
+// Keep successful uploads linked to the draft so a retry resumes the gallery.
+export async function commitMedia({request,contractorId,ownerType,ownerId,original,items,single,onProgress}){
   const ids=[];
+  const removed=original.filter(id=>!items.some(item=>item.id===id||item.replacementId===id));
   const pending=items.filter(item=>!item.id).length;
   let done=0;
   for(const item of items){
     if(!item.id){
       onProgress?.('Uploading file '+(++done)+' of '+pending+'...');
-      const result=await request('uploadMedia',null,{
-        ownerType,ownerId,data:await encode(item.file)
-      });
+      let result;
+      item.replacementId??=removed.shift();
+      try{
+        result=await uploadShowcaseFile({request,item,ownerType,ownerId,replacementId:item.replacementId});
+        if(!result?.id)throw Error('The server did not confirm the file was saved.');
+      }
+      catch(error){throw Error('Could not upload '+item.file.name+'. '+(error.message||'Try saving again.'));}
       item.id=result.id;
+      URL.revokeObjectURL(item.url);
+      item.url=mediaUrl(contractorId,item.id);
       delete item.file;
     }
     ids.push(item.id);
+  }
+  if(!single||!items.length){
+    for(const id of removed)await request('deleteMedia',id);
   }
   if(!single&&ids.length>1){
     await request('reorder',null,{kind:'media',ownerType,ownerId,ids});
@@ -85,6 +105,10 @@ export function MediaField({
       onError?.(rule.error);
       return;
     }
+    if(!single&&items.length+files.length>max){
+      onError?.('Maximum '+max+' files in this gallery.');
+      return;
+    }
     const added=files.map(file=>({
       key:nextKey(),file,kind,url:URL.createObjectURL(file)
     }));
@@ -92,10 +116,6 @@ export function MediaField({
       items.forEach(item=>{if(item.file)URL.revokeObjectURL(item.url);});
       onChange(added.slice(0,1));
     }else{
-      if(items.length+added.length>max){
-        onError?.('Maximum '+max+' files in this gallery.');
-        return;
-      }
       onChange([...items,...added]);
     }
   }

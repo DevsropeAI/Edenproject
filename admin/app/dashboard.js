@@ -119,6 +119,7 @@ export function Dashboard({ data, section, search, result, mapData, mapError, ma
             </form>}
           </div>
           {result === 'saved' && <p role="status">Saved.</p>}
+          {result === 'contractorDeleted' && <p role="status">Contractor deleted.</p>}
           {result==='saved'&&deliveryStatus&&<p role="status">{deliveryStatus==='sent'?'The contractor assignment email was sent.':deliveryStatus==='superseded'?'The job assignment has already progressed.':'The contractor was assigned, but the assignment email was not delivered. You can retry it below.'}</p>}
           {result === 'error' && <p role="alert">Could not save. Check the record and try again.</p>}
           {section==='Services'&&<ServiceCatalog records={records}/>}

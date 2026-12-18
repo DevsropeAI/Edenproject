@@ -1,8 +1,9 @@
 'use client';
 
-import {useCallback,useEffect,useState} from 'react';
+import {useCallback,useEffect,useRef,useState} from 'react';
+import {useRouter} from 'next/navigation';
 import {showcaseAction} from '../../showcase-actions';
-import {Carousel,MediaField,commitMedia,encode,existingItems,mediaUrl} from './showcase-media';
+import {Carousel,MediaField,commitMedia,existingItems,mediaUrl,uploadShowcaseFile} from './showcase-media';
 import ServicePicker from './service-picker';
 import ui from './showcase.module.css';
 import PublicProfileLink from '../public-profile-link';
@@ -153,7 +154,7 @@ function EntitySection({kind,title,data,contractorId,request,refresh,run,busy,se
         draft.id=draft.id??result.id;
         for(const [type,,,single] of config.media){
           await commitMedia({
-            request,ownerType:type,ownerId:draft.id,single,
+            request,contractorId,ownerType:type,ownerId:draft.id,single,
             original:data.media.filter(item=>item.ownerType===type&&item.ownerId===draft.id).map(item=>item.id),
             items:draft.media[type],onProgress:setMessage
           });
@@ -321,13 +322,19 @@ function Publication({contractorId,identity,refresh,run,busy,setMessage,publicSi
   );
 }
 
-export default function ShowcaseEditor({contractorId,section='all',onBusyChange,publicSiteUrl=''}){
+export default function ShowcaseEditor({contractorId,initialData,section='all',onBusyChange,publicSiteUrl=''}){
+  const router=useRouter();
+  const inFlight=useRef(false);
   const [tab,setTab]=useState('profile');
   const active=section==='all'?tab:section;
-  const [data,setData]=useState(null);
-  const [profile,setProfile]=useState(null);
-  const [logo,setLogo]=useState([]);
-  const [covers,setCovers]=useState([]);
+  const [data,setData]=useState(initialData??null);
+  const [profile,setProfile]=useState(()=>initialData?{
+    ...initialData.profile,otherSocialLinks:initialData.profile.otherSocialLinks??[],
+    mainServiceIds:initialData.mainServices?.selected??[]
+  }:null);
+  const [logo,setLogo]=useState(()=>initialData?.hasLogo?[{key:'logo',id:'logo',kind:'image',url:mediaUrl(contractorId,'logo')}]:[]);
+  const [covers,setCovers]=useState(()=>existingItems(contractorId,initialData?.media??[],'cover_photo'));
+  const [loadAttempt,setLoadAttempt]=useState(0);
   const [logoVersion,setLogoVersion]=useState(0);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
@@ -358,6 +365,7 @@ export default function ShowcaseEditor({contractorId,section='all',onBusyChange,
   },[request]);
 
   useEffect(()=>{
+    if(initialData)return;
     let alive=true;
     showcaseAction(contractorId,'get').then(result=>{
       if(!alive)return;
@@ -365,7 +373,7 @@ export default function ShowcaseEditor({contractorId,section='all',onBusyChange,
       else setError(result.message);
     }).catch(()=>{if(alive)setError('Could not load the contractor showcase.');});
     return ()=>{alive=false;};
-  },[contractorId,load]);
+  },[contractorId,initialData,load,loadAttempt]);
 
   useEffect(()=>{
     onBusyChange?.(busy);
@@ -373,11 +381,12 @@ export default function ShowcaseEditor({contractorId,section='all',onBusyChange,
   },[busy,onBusyChange]);
 
   async function run(work){
-    if(busy)return;
+    if(inFlight.current)return;
+    inFlight.current=true;
     setBusy(true);setError('');setMessage('');
     try{await work();}
-    catch(failure){setError(failure.message||'Could not save changes.');}
-    finally{setBusy(false);}
+    catch(failure){setMessage('');setError(failure.message||'Could not save changes.');}
+    finally{inFlight.current=false;setBusy(false);}
   }
 
   const set=(key,value)=>setProfile(previous=>({...previous,[key]:value}));
@@ -392,18 +401,29 @@ export default function ShowcaseEditor({contractorId,section='all',onBusyChange,
         const newLogo=logo.find(item=>item.file);
         if(newLogo){
           setMessage('Uploading logo...');
-          await request('logo',null,{data:await encode(newLogo.file)});
+          try{await uploadShowcaseFile({request,item:newLogo,ownerType:'logo'});}
+          catch(error){throw Error('Could not upload the business logo. '+error.message);}
+          const url=mediaUrl(contractorId,'logo')+'&v='+Date.now();
+          URL.revokeObjectURL(newLogo.url);
+          setLogo([{key:url,id:'logo',kind:'image',url}]);
         }
         await commitMedia({
           request,ownerType:'cover_photo',ownerId:null,single:false,
           original:data.media.filter(item=>item.ownerType==='cover_photo').map(item=>item.id),
-          items:covers,onProgress:setMessage
+          items:covers,onProgress:setMessage,contractorId
         });
       }
       const next=await request('get');
+      if(withMedia){
+        const saved=existingItems(contractorId,next.media,'cover_photo');
+        if(saved.length!==covers.length||saved.some((item,index)=>item.id!==covers[index].id)){
+          throw Error('The saved cover photos could not be verified. Save again to retry.');
+        }
+      }
       const version=logoVersion+1;
       setLogoVersion(version);
       load(next,version);
+      router.refresh();
       setMessage(withMedia?'Profile information saved.':'Business details saved.');
     });
   }
@@ -436,8 +456,9 @@ export default function ShowcaseEditor({contractorId,section='all',onBusyChange,
           ))}
         </nav>
       )}
-      {error&&<p role="alert" className={ui.error}>{error}</p>}
-      {message&&<p role="status" className={ui.message}>{message}</p>}
+      {(!data||!['profile','business'].includes(active))&&error&&<p role="alert" className={ui.error}>{error}</p>}
+      {!data&&error&&<button type="button" onClick={()=>{setError('');setLoadAttempt(value=>value+1);}}>Retry loading profile</button>}
+      {!['profile','business'].includes(active)&&message&&<p role="status" className={ui.message}>{message}</p>}
       {!data&&!error&&<p>Loading contractor profile…</p>}
       {data&&!data.saved&&data.hasRegistration&&active!=='summary'&&(
         <p className={ui.note}>Prefilled from the registration answers. Nothing is stored here until you save a section.</p>
@@ -467,6 +488,8 @@ export default function ShowcaseEditor({contractorId,section='all',onBusyChange,
                 <small className={ui.hint}>{(profile.about??'').length} / 5000</small>
               </label>
             </fieldset>
+            {error&&<p role="alert" className={ui.error}>{error}</p>}
+            {message&&<p role="status" className={ui.message}>{message}</p>}
             <div className={ui.actions}>
               <button type="submit" className="button-primary" disabled={busy}>{busy?'Saving...':'Save profile information'}</button>
             </div>
@@ -504,6 +527,8 @@ export default function ShowcaseEditor({contractorId,section='all',onBusyChange,
                 )}
               </div>
             </fieldset>
+            {error&&<p role="alert" className={ui.error}>{error}</p>}
+            {message&&<p role="status" className={ui.message}>{message}</p>}
             <div className={ui.actions}>
               <button type="submit" className="button-primary" disabled={busy}>{busy?'Saving...':'Save business details'}</button>
             </div>

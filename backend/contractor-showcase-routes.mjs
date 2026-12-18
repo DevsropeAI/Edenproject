@@ -23,6 +23,7 @@ export async function contractorShowcaseRoute({showcase,path,method,read}){
     if(suffix==='/areas')return showcase.saveAreas(contractorId,await read());
     if(suffix==='/reorder')return showcase.reorder(contractorId,await read());
     if(suffix==='/media')return showcase.uploadMedia(contractorId,await read());
+    if(suffix==='/upload-part')return showcase.uploadPart(contractorId,await read());
     if(suffix==='/logo')return showcase.saveLogo(contractorId,await read());
   }
   if(suffix==='/logo'&&method==='GET')return showcase.readLogo(contractorId);
@@ -47,4 +48,5 @@ export async function contractorShowcaseRoute({showcase,path,method,read}){
 
 // Upload bodies carry base64 media (videos up to 10 MB → ~13.4 MB encoded).
 export const showcaseBodyLimit=(method,path)=>
-  method==='POST'&&/\/(media|logo)$/.test(path)?14_500_000:200_000;
+  method==='POST'&&path.endsWith('/upload-part')?250_000:
+    method==='POST'&&/\/(media|logo)$/.test(path)?14_500_000:200_000;

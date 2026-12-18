@@ -11,7 +11,9 @@ export async function adminRequest(path, options) {
       'Content-Type': 'application/json',
     },
   });
-  const data = await response.json();
-  if (!response.ok) throw new Error(data.message);
+  const data = await response.json().catch(() => null);
+  if (response.status === 413) throw new Error('The server rejected this upload because the request was too large.');
+  if (!response.ok) throw new Error(data?.message || 'The backend could not complete the request (HTTP ' + response.status + ').');
+  if (data === null) throw new Error('The backend returned an unreadable response.');
   return data;
 }

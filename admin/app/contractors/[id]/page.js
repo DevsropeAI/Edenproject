@@ -7,6 +7,7 @@ import ShowcaseEditor from './showcase-editor';
 import ui from './showcase.module.css';
 import {publicSiteUrl} from '../../public-site';
 import PublicProfileLink from '../public-profile-link';
+import DeleteContractor from './delete-contractor';
 
 export const dynamic='force-dynamic';
 
@@ -25,7 +26,8 @@ export default async function Page({params}){
   }catch(error){
     return <main><a href="/?section=Contractors">← Back to contractors</a><section className="records">
       <h1>Contractor profile</h1>
-      <p role="alert">Could not load this contractor: {error.message||'check the backend connection'}. Migration 011 must be applied.</p>
+      <p role="alert">Could not load this contractor. {error.message||'Check the backend connection.'}</p>
+      <a href={'/contractors/'+id}>Retry</a>
     </section></main>;
   }
 
@@ -48,12 +50,13 @@ export default async function Page({params}){
           {showcase.publicProfile&&<PublicProfileLink slug={showcase.publicProfile.slug} published={showcase.publicProfile.published} baseUrl={publicSiteUrl()}/>}
         </div>
       </div>
-      <ShowcaseEditor contractorId={id} publicSiteUrl={publicSiteUrl()}/>
+      <ShowcaseEditor contractorId={id} initialData={showcase} publicSiteUrl={publicSiteUrl()}/>
       {/* Agreements exist only for contractors registered through the previous form. */}
       {(account.profile||account.agreements.length>0)&&<>
         <h2>Draft agreements</h2>
         <AgreementControls contractorId={id} agreements={account.agreements} hasProfile={Boolean(account.profile)}/>
       </>}
+      <DeleteContractor contractorId={id} name={name}/>
     </section>
   </main>;
 }

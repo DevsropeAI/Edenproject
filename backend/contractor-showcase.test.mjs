@@ -1,5 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {mkdtemp,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 import {
   validateProfile,validateNames,decodeVideo,link,entities
 } from './contractor-showcase.mjs';
@@ -55,10 +58,11 @@ test('routes dispatch to the showcase service',async()=>{
   await call('/ideabooks/'+uuid,'POST');
   await call('/ideabooks/'+uuid,'DELETE');
   await call('/media','POST');
+  await call('/upload-part','POST');
   await call('/media/'+uuid);
   await call('/reorder','POST');
   assert.deepEqual(calls.map(item=>item[0]),
-    ['get','saveProfile','saveEntity','saveEntity','deleteEntity','uploadMedia','readMedia','reorder']);
+    ['get','saveProfile','saveEntity','saveEntity','deleteEntity','uploadMedia','uploadPart','readMedia','reorder']);
   assert.deepEqual(calls[3],['saveEntity',id,'ideabooks',{x:1},uuid]);
 
   await assert.rejects(call('/unknown','POST'),{status:404});
@@ -71,5 +75,47 @@ test('routes dispatch to the showcase service',async()=>{
 test('only media and logo uploads get the large body limit',()=>{
   assert.equal(showcaseBodyLimit('POST',base+'/media'),14_500_000);
   assert.equal(showcaseBodyLimit('POST',base+'/logo'),14_500_000);
+  assert.equal(showcaseBodyLimit('POST',base+'/upload-part'),250_000);
   assert.equal(showcaseBodyLimit('POST',base+'/profile'),200_000);
+});
+
+test('a cover photo larger than one part is persisted once across upload retries',async t=>{
+  const directory=await mkdtemp(join(tmpdir(),'eden-showcase-upload-'));
+  t.after(()=>rm(directory,{recursive:true,force:true}));
+  const previous=process.env.QC_SHOWCASE_MEDIA_DIR;
+  process.env.QC_SHOWCASE_MEDIA_DIR=directory;
+  let createContractorShowcase;
+  try{({createContractorShowcase}=await import('./contractor-showcase.mjs?chunk-test'));}
+  finally{
+    if(previous===undefined)delete process.env.QC_SHOWCASE_MEDIA_DIR;
+    else process.env.QC_SHOWCASE_MEDIA_DIR=previous;
+  }
+  const records=new Map();
+  const connection={beginTransaction:async()=>{},commit:async()=>{},rollback:async()=>{},release(){},
+    execute:async(sql,args)=>{
+      if(sql.includes('FROM users'))return [[{id}]];
+      if(sql.includes('FROM contractor_profiles'))return [[]];
+      if(sql.includes('FROM contractor_showcase_profiles'))return [[{contractor_id:id}]];
+      if(sql.startsWith('SELECT id FROM contractor_showcase_media'))return [records.has(args[1])?[{id:args[1]}]:[]];
+      if(sql.includes('COUNT(*)'))return [[{n:records.size,bytes:0}]];
+      if(sql.includes('ORDER BY sort_order'))return [[]];
+      if(sql.includes('INSERT INTO contractor_showcase_media')){
+        assert.ok(!records.has(args[0]));
+        records.set(args[0],{storage_key:args[5],mime_type:args[6],size_bytes:args[7]});
+        return [{affectedRows:1}];
+      }
+      if(sql.startsWith('SELECT storage_key'))return [[records.get(args[1])]];
+      assert.fail(sql);
+    }};
+  const showcase=createContractorShowcase({db:{getConnection:async()=>connection},enabled:true});
+  const bytes=Buffer.alloc(200_000);
+  bytes.set([255,216,255]);
+  const data=bytes.toString('base64');
+  const params={uploadId:uuid,count:2,ownerType:'cover_photo'};
+  for(let attempt=0;attempt<2;attempt++){
+    await showcase.uploadPart(id,{...params,index:0,data:data.slice(0,240000)});
+    assert.equal((await showcase.uploadPart(id,{...params,index:1,data:data.slice(240000)})).id,uuid);
+  }
+  assert.equal(records.size,1);
+  assert.equal((await showcase.readMedia(id,uuid)).data,data);
 });

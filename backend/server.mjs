@@ -121,6 +121,7 @@ export function createApi({
   servicesPricing = false,
   serviceCategories = false,
   serviceLifecycle = false,
+  contractorArchive = false,
   adminNotifications = false,
   largeJobsDispatch = false,
   walking,
@@ -195,7 +196,9 @@ export function createApi({
         }
       }
       const preparedProfile=adminCreated&&body.profile!=null?await onboarding.prepare(body):null;
-      const userId=token();
+      const retryId=adminCreated?body.registrationId:null;
+      if(retryId!=null&&(typeof retryId!=='string'||!/^[a-f0-9]{64}$/.test(retryId)))fail(400,'Invalid registration reference.');
+      const userId=retryId??token();
       try {
         if (body.workCity != null || serviceIds.length || workPin || preparedProfile) {
           const connection = await db.getConnection();
@@ -239,7 +242,12 @@ export function createApi({
           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `, userId, email, hashPassword(password), name, phone, role, Number(role === 'customer'), Number(role === 'contractor'), area, service);
       } catch (error) {
-        if (error.code === 'ER_DUP_ENTRY') fail(409, 'An account already uses this email.');
+        if (error.code === 'ER_DUP_ENTRY'){
+          if(retryId&&await first('SELECT id FROM users WHERE id=? AND email=? AND contractor=1',retryId,email)){
+            return {registered:true,id:retryId};
+          }
+          fail(409, 'An account already uses this email.');
+        }
         throw error;
       }
       return { registered: true,...(adminCreated?{id:userId}:{}) };
@@ -486,6 +494,29 @@ export function createApi({
       if(method==='GET'&&path==='/api/admin/contractor-registration-options') {
         return {services:await run('SELECT id,title FROM services WHERE active=1 ORDER BY title'),countries:contractorCountries,onboardingEnabled:contractorOnboarding,subservices:contractorOnboarding?await run('SELECT id,service_id,name FROM contractor_subservices WHERE active=1 ORDER BY name'):[],browserMapConfig:browserMapConfig()};
       }
+      const contractorDelete=/^\/api\/admin\/contractors\/([a-f0-9]{64})$/.exec(path);
+      if(method==='DELETE'&&contractorDelete){
+        if(!contractorArchive)fail(503,'Contractor deletion requires migration 019.');
+        const id=contractorDelete[1];
+        const connection=await db.getConnection();
+        try{
+          await connection.beginTransaction();
+          const [[account]]=await connection.execute(
+            'SELECT contractor,contractor_archived_at FROM users WHERE id=? FOR UPDATE',[id]);
+          if(!account||(!account.contractor&&!account.contractor_archived_at))fail(404,'Contractor unavailable.');
+          if(account.contractor){
+            await connection.execute(`UPDATE users SET contractor=0,contractor_archived_at=UTC_TIMESTAMP(6),
+              blocked=IF(customer=1,blocked,1),role=IF(customer=1,'customer',role) WHERE id=?`,[id]);
+            await connection.execute('DELETE FROM sessions WHERE user_id=?',[id]);
+            await connection.execute('DELETE FROM password_resets WHERE user_id=?',[id]);
+          }
+          await connection.commit();
+          return {deleted:true};
+        }catch(error){
+          await connection.rollback();
+          throw error;
+        }finally{connection.release();}
+      }
       if(method==='POST'&&path==='/api/admin/contractors') {
         const body=await readJson(req,16_000_000);
         if(body.role!=null&&body.role!=='contractor')fail(400,'This form creates contractor accounts only.');
@@ -650,7 +681,7 @@ export function createApi({
         const allowed = type === 'accounts' ? ['Active', 'Blocked'] : ['Open', 'In review', 'Resolved'];
         if (!allowed.includes(status)) fail(400, 'Invalid status.');
         const result = type === 'accounts'
-          ? await run('UPDATE users SET blocked = ? WHERE id = ?', Number(status === 'Blocked'), id)
+          ? await run('UPDATE users SET blocked = ? WHERE id = ?'+(contractorArchive?' AND (contractor_archived_at IS NULL OR customer=1)':''), Number(status === 'Blocked'), id)
           : await run('UPDATE support SET status = ? WHERE id = ?', status, id);
         if (!result.affectedRows) fail(404, 'Record not found.');
         if (type === 'accounts' && status === 'Blocked') await run('DELETE FROM sessions WHERE user_id = ?', id);
@@ -816,14 +847,15 @@ export function createApi({
       const body = await readJson(req);
       const { role } = body;
       if (!roles.has(role)) fail(400, 'Choose an account role.');
+      if(role==='contractor'&&user.contractor_archived_at)fail(403,'This contractor profile was deleted.');
       if (role === 'contractor' && !user.contractor) {
         const activeServices = pricing ? await run('SELECT title FROM services WHERE active=1') : null;
         const { area, service } = contractorDetails(body, activeServices?.map(row=>row.title) ?? services);
-        await run("UPDATE users SET contractor = 1, role = 'contractor', area = ?, service = ? WHERE id = ?", area, service, user.id);
+        await run("UPDATE users SET contractor = 1, role = 'contractor', area = ?, service = ? WHERE id = ?"+(contractorArchive?' AND contractor_archived_at IS NULL':''), area, service, user.id);
       } else if (role === 'customer') {
         await run("UPDATE users SET customer = 1, role = 'customer' WHERE id = ?", user.id);
       } else {
-        await run("UPDATE users SET role = 'contractor' WHERE id = ?", user.id);
+        await run("UPDATE users SET role = 'contractor' WHERE id = ?"+(contractorArchive?' AND contractor_archived_at IS NULL':''), user.id);
       }
       return publicUser(await userById(user.id));
     }

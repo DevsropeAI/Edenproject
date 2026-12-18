@@ -18,11 +18,28 @@ const maxVideoBytes=10*1024*1024;
 const maxGroupFiles=50;
 const maxContractorFiles=2000;
 const maxContractorBytes=1024*1024*1024;
+const chunkLength=240000;
+const maxChunks=Math.ceil(Math.ceil(maxVideoBytes/3)*4/chunkLength);
 
 const directory=path.resolve(
   process.env.QC_SHOWCASE_MEDIA_DIR||
   path.join(os.homedir(),'QualityCopilot-private-media','showcase')
 );
+const uploadDirectory=path.join(directory,'pending-uploads');
+let nextUploadCleanup=0;
+
+async function cleanOldUploadParts(){
+  const now=Date.now();
+  if(now<nextUploadCleanup)return;
+  nextUploadCleanup=now+60*60_000;
+  const names=await fs.readdir(uploadDirectory).catch(()=>[]);
+  for(const name of names){
+    if(!/^[a-f0-9]{64}-[a-f0-9-]{36}-\d+$/.test(name))continue;
+    const file=path.join(uploadDirectory,name);
+    const info=await fs.stat(file).catch(()=>null);
+    if(info&&now-info.mtimeMs>24*60*60_000)await fs.unlink(file).catch(()=>{});
+  }
+}
 
 function filename(key){
   if(!/^[a-f0-9-]{36}\.(jpg|png|webp|mp4|mov|webm)$/.test(key)){
@@ -597,11 +614,27 @@ export function createContractorShowcase({db,enabled=false}){
     const rule=Object.hasOwn(ownerTypes,ownerType??'')?ownerTypes[ownerType]:null;
     if(!rule)fail(400,'Invalid media field.');
     const ownerId=rule.entity?uuid(body?.ownerId,'media owner'):null;
+    const requestId=body?.uploadId==null?null:uuid(body.uploadId,'upload');
+    const replacementId=body?.replacementId==null?null:uuid(body.replacementId,'replacement file');
     const file=rule.kind==='video'?decodeVideo(body?.data):decodeImage(body?.data);
 
     return transaction(contractorId,async(ctx)=>{
       await ensure(ctx);
       if(rule.entity)await owned(ctx,rule.entity,ownerId);
+      if(requestId){
+        const prior=await ctx.first(
+          'SELECT id FROM contractor_showcase_media WHERE contractor_id=? AND id=? AND owner_type=? AND owner_id <=> ?',
+          contractorId,requestId,ownerType,ownerId
+        );
+        if(prior)return {id:prior.id};
+      }
+      if(replacementId){
+        const replacement=await ctx.first(
+          'SELECT id,storage_key FROM contractor_showcase_media WHERE contractor_id=? AND id=? AND owner_type=? AND owner_id <=> ?',
+          contractorId,replacementId,ownerType,ownerId
+        );
+        if(replacement)await removeMediaRows(ctx,[replacement]);
+      }
 
       const total=await ctx.first(
         'SELECT COUNT(*) AS n,COALESCE(SUM(size_bytes),0) AS bytes FROM contractor_showcase_media WHERE contractor_id=?',
@@ -624,8 +657,8 @@ export function createContractorShowcase({db,enabled=false}){
         fail(409,'Maximum '+maxGroupFiles+' files per gallery.');
       }
 
-      const id=randomUUID();
-      const key=id+'.'+file.extension;
+      const id=requestId??randomUUID();
+      const key=randomUUID()+'.'+file.extension;
       await fs.mkdir(directory,{recursive:true,mode:0o700});
       await fs.writeFile(filename(key),file.bytes,{flag:'wx',mode:0o600});
       try{
@@ -644,6 +677,34 @@ export function createContractorShowcase({db,enabled=false}){
       }
       return {id,mimeType:file.mimeType,sizeBytes:file.bytes.length};
     });
+  }
+
+  async function uploadPart(contractorId,body){
+    const uploadId=uuid(body?.uploadId,'upload');
+    const {index,count,data}=body;
+    if(!Number.isInteger(index)||!Number.isInteger(count)||count<1||count>maxChunks||
+       index<0||index>=count||typeof data!=='string'||!data.length||data.length>chunkLength||
+       (index<count-1&&data.length!==chunkLength)||!/^[A-Za-z0-9+/]+={0,2}$/.test(data)){
+      fail(400,'Invalid upload part. Select the file again.');
+    }
+    await transaction(contractorId,async()=>{
+      await fs.mkdir(uploadDirectory,{recursive:true,mode:0o700});
+      await fs.writeFile(path.join(uploadDirectory,contractorId+'-'+uploadId+'-'+index),data,{mode:0o600});
+    });
+    await cleanOldUploadParts();
+    if(index<count-1)return {received:true};
+
+    const files=Array.from({length:count},(_,part)=>path.join(uploadDirectory,contractorId+'-'+uploadId+'-'+part));
+    let content;
+    try{content=(await Promise.all(files.map(file=>fs.readFile(file,'utf8')))).join('');}
+    catch(error){
+      if(error.code==='ENOENT')fail(409,'An upload part is missing. Save again to retry the file.');
+      throw error;
+    }
+    const payload={...body,data:content};
+    const result=body.ownerType==='logo'?await saveLogo(contractorId,payload):await uploadMedia(contractorId,payload);
+    await Promise.all(files.map(file=>fs.unlink(file).catch(()=>{})));
+    return result;
   }
 
   async function readMedia(contractorId,id){
@@ -667,7 +728,7 @@ export function createContractorShowcase({db,enabled=false}){
         'SELECT id,storage_key FROM contractor_showcase_media WHERE contractor_id=? AND id=?',
         contractorId,id
       );
-      if(!row)fail(404,'Media unavailable.');
+      if(!row)return {deleted:true};
       await removeMediaRows(ctx,[row]);
       return {deleted:true};
     });
@@ -866,7 +927,7 @@ export function createContractorShowcase({db,enabled=false}){
     saveServices:saveNames('contractor_showcase_services','services'),
     saveAreas:saveNames('contractor_showcase_areas','areas'),
     saveEntity,deleteEntity,
-    uploadMedia,readMedia,deleteMedia,reorder,
+    uploadMedia,uploadPart,readMedia,deleteMedia,reorder,
     readLogo,saveLogo
   };
 }

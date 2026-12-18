@@ -1,11 +1,11 @@
 'use client';
 
-import {useState} from 'react';
+import {useRef,useState} from 'react';
 import {registerContractorProfile} from '../../onboarding-actions';
 import {showcaseAction} from '../../showcase-actions';
 import ShowcaseEditor,{showcaseSections} from '../[id]/showcase-editor';
 import ServicePicker from '../[id]/service-picker';
-import {Carousel,MediaField,commitMedia,encode} from '../[id]/showcase-media';
+import {Carousel,MediaField,commitMedia,mediaUrl,uploadShowcaseFile} from '../[id]/showcase-media';
 import ui from '../[id]/showcase.module.css';
 
 // Add contractor: the 11 profile sections. Step 1 also collects the login
@@ -14,6 +14,9 @@ import ui from '../[id]/showcase.module.css';
 export default function ContractorForm({services,publicSiteUrl=''}){
   const [step,setStep]=useState(0);
   const [created,setCreated]=useState(null);
+  const [profileSaved,setProfileSaved]=useState(false);
+  const inFlight=useRef(false);
+  const registrationId=useRef(null);
   const [busy,setBusy]=useState(false);
   const [childBusy,setChildBusy]=useState(false);
   const [error,setError]=useState('');
@@ -35,19 +38,23 @@ export default function ContractorForm({services,publicSiteUrl=''}){
 
   async function createAccount(event){
     event.preventDefault();
+    if(inFlight.current)return;
     setError('');setMessage('');
     if(!form.mainServiceIds.length){setError('Choose at least one main service.');return;}
     if(!logo.length){setError('Add the business logo.');return;}
     if(!/^\+?[0-9][0-9 ()-]*$/.test(form.phone.trim())||!/^\d{7,15}$/.test(form.phone.replace(/\D/g,''))){
       setError('Enter a valid mobile number with 7 to 15 digits.');return;
     }
+    inFlight.current=true;
     setBusy(true);
+    let id=created;
     try{
-      let id=created;
       if(!id){
         const [primary,...additional]=form.mainServiceIds;
+        registrationId.current??=Array.from(crypto.getRandomValues(new Uint8Array(32)),byte=>byte.toString(16).padStart(2,'0')).join('');
         const result=await registerContractorProfile({
           role:'contractor',
+          registrationId:registrationId.current,
           name:form.businessName.trim().slice(0,100),
           email:form.email,password:form.password,phone:form.phone,
           service:services.find(item=>item.id===primary)?.title,
@@ -57,6 +64,7 @@ export default function ContractorForm({services,publicSiteUrl=''}){
         if(!result.ok)throw Error(result.message);
         id=result.id;
         setCreated(id);
+        setForm(previous=>({...previous,password:''}));
       }
       const contractorId=id;
       const request=async(action,target=null,body={})=>{
@@ -72,18 +80,31 @@ export default function ContractorForm({services,publicSiteUrl=''}){
         mainServiceIds:form.mainServiceIds
       });
       const newLogo=logo.find(item=>item.file);
-      if(newLogo)await request('logo',null,{data:await encode(newLogo.file)});
+      if(newLogo){
+        setMessage('Uploading logo…');
+        try{await uploadShowcaseFile({request,item:newLogo,ownerType:'logo'});}
+        catch(error){throw Error('Could not upload the business logo. '+error.message);}
+        URL.revokeObjectURL(newLogo.url);
+        setLogo([{key:'logo',id:'logo',kind:'image',url:mediaUrl(contractorId,'logo')}]);
+      }
       await commitMedia({
-        request,ownerType:'cover_photo',ownerId:null,single:false,
-        original:[],items:covers,onProgress:setMessage
+        request,contractorId,ownerType:'cover_photo',ownerId:null,single:false,
+        original:data.media.filter(item=>item.ownerType==='cover_photo').map(item=>item.id),
+        items:covers,onProgress:setMessage
       });
-      setLogo(items=>items.map(item=>({...item,file:undefined})));
+      const saved=await request('get');
+      if(covers.some(item=>!saved.media.some(media=>media.id===item.id))){
+        throw Error('Could not verify the saved cover photos. Save again to retry.');
+      }
+      setProfileSaved(true);
       go(1);
       setMessage('Contractor created. Continue with the projects.');
     }catch(failure){
-      setError((created?'The account was created, but the profile was not fully saved: ':'')+
+      setMessage('');
+      setError((id?'The account was created. The profile save needs attention. ':'')+
         (failure.message||'Could not create the contractor.'));
     }finally{
+      inFlight.current=false;
       setBusy(false);
     }
   }
@@ -99,7 +120,7 @@ export default function ContractorForm({services,publicSiteUrl=''}){
       <ol className={ui.wizardSteps} aria-label="Contractor profile steps">
         {showcaseSections.map(([key,label],index)=>(
           <li key={key}>
-            <button type="button" disabled={locked||(!created&&index!==0)}
+            <button type="button" disabled={locked||(!profileSaved&&index!==0)}
               aria-current={step===index?'step':undefined}
               className={index<step?ui.done:undefined}
               onClick={()=>go(index)}>
@@ -113,10 +134,9 @@ export default function ContractorForm({services,publicSiteUrl=''}){
         <span style={{width:((step+1)/showcaseSections.length*100)+'%'}}/>
       </div>
 
-      {error&&<p role="alert" className={ui.error}>{error}</p>}
-      {message&&<p role="status" className={ui.message}>{message}</p>}
+      {profileSaved&&message&&<p role="status" className={ui.message}>{message}</p>}
 
-      {!created&&step===0&&(
+      {!profileSaved&&step===0&&(
         <form onSubmit={createAccount} className={ui.panel}>
           <header className={ui.panelHeader}>
             <div><h2>Profile information</h2><p>How the business is introduced at the top of its profile.</p></div>
@@ -140,7 +160,7 @@ export default function ContractorForm({services,publicSiteUrl=''}){
               <textarea rows={6} maxLength={5000} value={form.about} onChange={event=>set('about',event.target.value)}/>
               <small className={ui.hint}>{form.about.length} / 5000</small>
             </label>
-            <div className={ui.full}>
+            {!created&&<><div className={ui.full}>
               <h3 className={ui.subheading}>Contractor login</h3>
               <small className={ui.hint}>The contractor signs in to Quality Copilot with these details.</small>
             </div>
@@ -158,9 +178,12 @@ export default function ContractorForm({services,publicSiteUrl=''}){
               <button type="button" className="button-secondary" onClick={()=>setShow(!show)}>{show?'Hide password':'Show password'}</button>
               <button type="button" className="button-secondary" onClick={()=>navigator.clipboard?.writeText(form.password).then(()=>setMessage('Password copied.'),()=>setError('Clipboard unavailable.'))}>Copy password</button>
             </div>
+            </>}
           </fieldset>
+          {error&&<p role="alert" className={ui.error}>{error}</p>}
+          {message&&<p role="status" className={ui.message}>{message}</p>}
           <div className={ui.footer}>
-            <span/>
+            {created?<a href={'/contractors/'+created}>Open contractor profile</a>:<span/>}
             <button type="submit" className="button-primary" disabled={busy}>
               {busy?'Saving...':created?'Retry saving profile':'Create contractor & continue'}
             </button>
@@ -168,7 +191,7 @@ export default function ContractorForm({services,publicSiteUrl=''}){
         </form>
       )}
 
-      {created&&<>
+      {profileSaved&&<>
         <ShowcaseEditor key={step} contractorId={created} section={showcaseSections[step][0]} onBusyChange={setChildBusy} publicSiteUrl={publicSiteUrl}/>
         <p className={ui.hint}>Save each section before moving on — unsaved changes are not kept.</p>
         <div className={ui.footer}>
