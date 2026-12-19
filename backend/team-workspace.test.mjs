@@ -10,6 +10,38 @@ import {
   createTeamWorkspace
 } from './team-workspace.mjs';
 
+test('team completion requires the current project member assigned to the task', async () => {
+  const projectId = 'b8306ef5-2e95-4fc4-ade7-27a5087231cd';
+  const taskId = 'cd531f92-0560-45d4-9173-e8bf86bdae40';
+  const owner = 'a'.repeat(64);
+  let writes = 0;
+  const connection = {
+    beginTransaction: async () => {},
+    commit: async () => {},
+    rollback: async () => {},
+    release() {},
+    execute: async (sql, args) => {
+      if (sql.includes('FROM team_projects')) return [[{status: 'active'}]];
+      if (sql.includes('FROM team_tasks')) {
+        assert.match(sql, /JOIN team_project_members/);
+        assert.match(sql, /t\.assignee_id=\?/);
+        return [args[2] === owner ? [{id: taskId, status: 'in_progress'}] : []];
+      }
+      assert.match(sql, /UPDATE team_tasks/);
+      assert.equal(args[0], 'completed');
+      assert.deepEqual(args.slice(-2), [taskId, owner]);
+      writes += 1;
+      return [{affectedRows: 1}];
+    },
+  };
+  const workspace = createTeamWorkspace({db: {getConnection: async () => connection}});
+  await assert.rejects(workspace.progress({id: owner, role: 'customer'}, projectId, taskId, 'completed'), {status: 403});
+  await assert.rejects(workspace.progress({id: 'b'.repeat(64), role: 'team_member'}, projectId, taskId, 'completed'), {status: 404});
+  assert.equal(writes, 0);
+  assert.equal((await workspace.progress({id: owner, role: 'team_member'}, projectId, taskId, 'completed')).status, 'completed');
+  assert.equal(writes, 1);
+});
+
 test('validates calendar dates without changing their time zone',()=>{
   assert.equal(validateTeamDate('2026-12-18'),'2026-12-18');
   assert.equal(validateTeamDate('2028-02-29'),'2028-02-29');

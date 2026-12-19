@@ -3,6 +3,7 @@ import {notFound} from 'next/navigation';
 import {adminRequest} from '../admin-api';
 
 import PublicBoard from '../team-board/[token]/public-board';
+import {readBoardMember} from './team-session';
 
 export const dynamic='force-dynamic';
 
@@ -29,5 +30,6 @@ export default async function ProjectManagementPage(){
     notFound();
   }
 
-  return <PublicBoard data={data}/>;
+  const member=await readBoardMember(data);
+  return <PublicBoard data={data} member={member} teamSignIn/>;
 }
