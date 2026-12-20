@@ -84,7 +84,10 @@ export default async function ContractorProfilePage({ params }: Props) {
       {c.about && <section id="about" className="cp-section"><h2 className="cp-mobile-only">About us</h2><ReadMore text={c.about} /></section>}
 
       <section id="projects" className="cp-section">
-        <div className="cp-desktop-only"><ProjectsAndVideos projects={projects} videos={videos} /></div>
+        <div className="cp-desktop-only">
+          {!!projects.length && <div className="cp-section-heading"><h2>Portfolio</h2><Link href={`/${slug}/projects`}>View all projects ↗</Link></div>}
+          <ProjectsAndVideos projects={projects} videos={videos} />
+        </div>
         <div className="cp-mobile-only">
           <div className="cp-section-heading"><h2>{plural(projects.length, 'Project')}</h2>
             {!!(projects.length || videos.length) && <Link href={`/${slug}/projects`}>View all ›</Link>}
@@ -149,7 +152,10 @@ export default async function ContractorProfilePage({ params }: Props) {
         </article>)}
       </section>}
       {ideabooks.length > 0 && <section id="ideabooks" className="cp-section">
-        <div className="cp-desktop-only"><h2>{plural(ideabooks.length, 'Ideabook')}</h2><Ideabooks ideabooks={ideabooks} /></div>
+        <div className="cp-desktop-only">
+          <div className="cp-section-heading"><h2>{plural(ideabooks.length, 'Ideabook')}</h2><Link href={`/${slug}/ideabooks`}>View all ideabooks ↗</Link></div>
+          <Ideabooks ideabooks={ideabooks} />
+        </div>
         <Link className="cp-mobile-only cp-ideabooks-link" href={`/${slug}/ideabooks`}>
           <strong>Ideabooks</strong><span>{ideabooks.length} ›</span>
         </Link>

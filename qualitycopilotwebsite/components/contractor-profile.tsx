@@ -5,7 +5,9 @@ import Link from 'next/link';
 
 // Interactive pieces of the public contractor profile (/<slug>).
 
-export type MediaItem = { src: string; kind: 'image' | 'video'; title?: string };
+export type MediaItem =
+  | { src: string; kind: 'image' | 'video'; title?: string }
+  | { src: string; kind: 'youtube'; title?: string; playbackUrl: string };
 
 export function CameraIcon() {
   return <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z" /><circle cx="12" cy="13" r="3.5" /></svg>;
@@ -85,17 +87,24 @@ function Viewer({ title, items, start, onClose }: { title: string; items: MediaI
           const distance = point.clientX - origin.x;
           if (Math.abs(distance) >= 45 && Math.abs(distance) > Math.abs(point.clientY - origin.y) * 1.4) go(distance < 0 ? 1 : -1);
         }}>
-        {item.kind === 'video'
-          ? <video key={item.src} src={item.src} controls autoPlay playsInline />
-          : <img key={item.src} src={item.src} alt={item.title || `${title} ${index + 1}`} />}
+        {item.kind === 'youtube'
+          ? <iframe key={item.src} className="cp-youtube-frame" src={item.src} title={item.title || title}
+              allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen
+              referrerPolicy="strict-origin-when-cross-origin" />
+          : item.kind === 'video'
+            ? <video key={item.src} src={item.src} controls autoPlay playsInline />
+            : <img key={item.src} src={item.src} alt={item.title || `${title} ${index + 1}`} />}
         {items.length > 1 && <>
           <button type="button" className="cp-arrow prev" aria-label="Previous" onClick={() => go(-1)}>‹</button>
           <button type="button" className="cp-arrow next" aria-label="Next" onClick={() => go(1)}>›</button>
         </>}
       </div>
+      {item.kind === 'youtube' && <div className="cp-youtube-actions">
+        <a href={item.playbackUrl} target="_blank" rel="noopener noreferrer">Watch on YouTube ↗</a>
+      </div>}
       {items.length > 1 && <div className="cp-viewer-thumbs">{items.map((thumb, i) => (
         <button key={thumb.src + i} type="button" aria-current={i === index} aria-label={`Show item ${i + 1}`} onClick={() => setIndex(i)}>
-          {thumb.kind === 'video' ? <span className="cp-thumb-video"><PlayIcon /></span> : <img src={thumb.src} alt="" loading="lazy" />}
+          {thumb.kind !== 'image' ? <span className="cp-thumb-video"><PlayIcon /></span> : <img src={thumb.src} alt="" loading="lazy" />}
         </button>
       ))}</div>}
     </dialog>
@@ -143,7 +152,7 @@ export function Cards({ cards, columns, pageSize, emptyLabel, noun, rail = false
 }
 
 /** "N Projects | N Videos" switcher with card grids. */
-export function ProjectsAndVideos({ projects, videos }: { projects: GalleryCard[]; videos: GalleryCard[] }) {
+export function ProjectsAndVideos({ projects, videos, projectPageSize = 6 }: { projects: GalleryCard[]; videos: GalleryCard[]; projectPageSize?: number }) {
   const [tab, setTab] = useState<'projects' | 'videos'>(projects.length || !videos.length ? 'projects' : 'videos');
   const tags = new Map<string, string>();
   for (const project of projects) {
@@ -162,7 +171,7 @@ export function ProjectsAndVideos({ projects, videos }: { projects: GalleryCard[
         {!!tags.size && <ul className="cp-project-tags" aria-label="Project tags">
           {Array.from(tags, ([key, label]) => <li key={key}>{label}</li>)}
         </ul>}
-        <Cards key="projects" cards={projects} columns={2} pageSize={6} emptyLabel="No projects to display." noun="Projects" />
+        <Cards key="projects" cards={projects} columns={2} pageSize={projectPageSize} emptyLabel="No projects to display." noun="Projects" />
       </>
       : <Cards key="videos" cards={videos} columns={2} pageSize={6} emptyLabel="No videos yet." noun="Videos" />}
   </>;

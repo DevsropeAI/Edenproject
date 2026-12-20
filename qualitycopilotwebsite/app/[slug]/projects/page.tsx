@@ -10,7 +10,7 @@ export default async function ContractorProjects({ params }: { params: Promise<{
   if (!contractor) notFound();
   return <div className="cp-mobile-page cp-collection">
     <ContractorCollectionHeader contractor={contractor} title="Projects" backHref={`/${slug}#projects`} backLabel="Back to profile"/>
-    <ProjectsAndVideos projects={contractorProjectCards(contractor)} videos={contractorVideoCards(contractor)}/>
+    <ProjectsAndVideos projects={contractorProjectCards(contractor)} videos={contractorVideoCards(contractor)} projectPageSize={contractor.projects.length}/>
     {!!contractor.ideabooks.length && <Link className="cp-collection-next" href={`/${slug}/ideabooks`}>Browse ideabooks →</Link>}
     <ContractorMobileContact contractor={contractor}/>
   </div>;

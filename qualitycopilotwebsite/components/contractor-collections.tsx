@@ -5,6 +5,20 @@ import {
 } from '@/lib/contractor-source';
 import { ShareButton, type GalleryCard } from './contractor-profile';
 
+function youtubeVideoId(value: string) {
+  if (!URL.canParse(value)) return null;
+  const url = new URL(value);
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
+  const [, section, segment] = url.pathname.split('/');
+  let id: string | null | undefined;
+  if (url.hostname === 'youtu.be') {
+    id = section;
+  } else if (['youtube.com', 'www.youtube.com', 'm.youtube.com', 'music.youtube.com', 'www.youtube-nocookie.com', 'youtube-nocookie.com'].includes(url.hostname)) {
+    id = section === 'watch' ? url.searchParams.get('v') : ['shorts', 'live', 'embed'].includes(section) ? segment : null;
+  }
+  return id && /^[a-zA-Z0-9_-]{11}$/.test(id) ? id : null;
+}
+
 export function contractorProjectCards(contractor: ContractorProfile): GalleryCard[] {
   const { slug, projects } = contractor;
   return projects.map(project => {
@@ -23,12 +37,19 @@ export function contractorProjectCards(contractor: ContractorProfile): GalleryCa
 export function contractorVideoCards({ slug, projects, videos }: ContractorProfile): GalleryCard[] {
   const url = (id: string) => mediaUrl(slug, id);
   return [
-    ...videos.map(video => ({
-      key: video.id, title: video.title, video: true,
-      cover: video.thumbnail ? url(video.thumbnail) : null,
-      items: video.file ? [{ src: url(video.file), kind: 'video' as const }] : [],
-      href: video.url || undefined,
-    })),
+    ...videos.map(video => {
+      const youtube = youtubeVideoId(video.url);
+      return {
+        key: video.id, title: video.title, video: true,
+        cover: video.thumbnail ? url(video.thumbnail) : youtube ? `https://i.ytimg.com/vi/${youtube}/hqdefault.jpg` : null,
+        items: youtube ? [{
+          src: `https://www.youtube-nocookie.com/embed/${youtube}?autoplay=1&playsinline=1`,
+          kind: 'youtube' as const,
+          playbackUrl: `https://www.youtube.com/watch?v=${youtube}`,
+        }] : video.file ? [{ src: url(video.file), kind: 'video' as const }] : [],
+        href: video.url || undefined,
+      };
+    }),
     ...projects.flatMap(project => project.videos.map((id, index) => ({
       key: id, title: project.videos.length > 1 ? `${project.name} · video ${index + 1}` : project.name, video: true,
       cover: project.cover ? url(project.cover) : null,
