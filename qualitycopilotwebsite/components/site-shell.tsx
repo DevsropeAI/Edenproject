@@ -10,7 +10,7 @@ import { ProjectsMenu } from './projects-menu';
 
 const SiteContext = createContext({ saved: [] as string[], toggleSaved: (_id: string) => {}, notify: (_message: string) => {}, categories: [] as CategoryOption[] });
 export const useSite = () => useContext(SiteContext);
-const navigation = [['/categories', 'Explore'], ['/projects', 'Projects'], ['/professionals', 'Professionals'], ['/training', 'Training'], ['/franchise', 'Franchise']];
+const navigation = [['/services', 'Services'], ['/ideas', 'Ideas'], ['/professionals', 'Find a Pro'], ['/projects', 'Projects'], ['/training', 'Training'], ['/franchise', 'Franchise']];
 
 function Brand({ linked = true }: { linked?: boolean }) {
   const logo = <img src="/brand/qualitycopilot-logo.png" alt="QualityCopilot" width={680} height={130} />;
@@ -55,8 +55,8 @@ export function SiteShell({ children, projects, categories = [] }: { children: R
           return <Link key={href} href={href} className={active ? 'active' : undefined} aria-current={active ? 'page' : undefined} onClick={() => setMenuOpen(false)}>{label}</Link>;
         })}</nav>
         <div className="nav-actions">
-          <Link className="icon-button" href="/projects" aria-label="Search projects"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 5 5" /></svg></Link>
-          <Link className="btn outline" href="/signin">Sign in</Link><Link className="btn dark" href="/join">Join free</Link>
+          <Link className="icon-button" href="/search" aria-label="Search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 5 5" /></svg></Link>
+          <Link className="btn outline" href="/saved">Saved</Link><Link className="btn dark" href="/signin">Sign in</Link>
         </div>
       </header>
       <main id="app" key={pathname} onClick={() => setMenuOpen(false)}>{children}</main>

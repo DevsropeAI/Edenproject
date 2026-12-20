@@ -13,6 +13,7 @@ export type ContractorProfile = {
   slug: string;
   businessName: string;
   mainServices: string[];
+  serviceIds: string[];
   about: string;
   phone: string;
   address: string;
@@ -67,6 +68,7 @@ export async function getContractor(slug: string): Promise<ContractorProfile | n
     slug: text(raw.slug) || slug,
     businessName: text(raw.businessName) || 'Contractor',
     mainServices: strings(raw.mainServices),
+    serviceIds: strings(raw.serviceIds),
     about: text(raw.about),
     phone: text(raw.phone),
     address: text(raw.address),

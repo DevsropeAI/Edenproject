@@ -890,6 +890,45 @@ export function createContractorShowcase({db,enabled=false,reviewsEnabled=false,
   const query=async(sql,...args)=>(await db.execute(sql,args))[0];
   const unavailable=()=>fail(404,'Profile unavailable.');
 
+  async function publicDirectory(){
+    if(!enabled)return {professionals:[],projects:[]};
+    const published=`FROM contractor_public_profiles p
+      JOIN users u ON u.id=p.contractor_id
+      JOIN contractor_showcase_profiles s ON s.contractor_id=p.contractor_id`;
+    const visible='p.published=1 AND u.contractor=1 AND u.blocked=0';
+    const [profiles,services,areas,projects]=await Promise.all([
+      query(`SELECT p.slug,s.business_name AS name,s.business_category AS category,
+        EXISTS(SELECT 1 FROM account_images i WHERE i.user_id=u.id AND i.kind='profile') AS hasLogo
+        ${published} WHERE ${visible} ORDER BY s.business_name,p.slug`),
+      query(`SELECT p.slug,service.id FROM services service
+        JOIN users u ON (LOWER(u.service)=LOWER(service.title) OR EXISTS (
+          SELECT 1 FROM contractor_services cs WHERE cs.user_id=u.id AND cs.service_id=service.id
+        ))
+        JOIN contractor_public_profiles p ON p.contractor_id=u.id
+        JOIN contractor_showcase_profiles s ON s.contractor_id=u.id
+        WHERE ${visible} AND service.active=1 ORDER BY service.title`),
+      query(`SELECT p.slug,a.name ${published}
+        JOIN contractor_showcase_areas a ON a.contractor_id=u.id
+        WHERE ${visible} ORDER BY a.sort_order,a.created_at`),
+      query(`SELECT p.slug,j.id,j.name${projectTagsEnabled?',j.tags':''},
+        (SELECT m.id FROM contractor_showcase_media m WHERE m.contractor_id=u.id
+         AND m.owner_id=j.id AND m.owner_type IN ('project_cover','project_image')
+         ORDER BY (m.owner_type='project_cover') DESC,m.sort_order,m.created_at,m.id LIMIT 1) AS image
+        ${published} JOIN contractor_showcase_projects j ON j.contractor_id=u.id
+        WHERE ${visible} ORDER BY j.sort_order,j.created_at DESC,j.id`)
+    ]);
+    const professionals=new Map(profiles.map(({slug,name,category,hasLogo})=>[
+      slug,{slug,name,category,hasLogo:Boolean(hasLogo),serviceIds:[],areas:[]}
+    ]));
+    for(const {slug,id} of services)professionals.get(slug)?.serviceIds.push(id);
+    for(const {slug,name} of areas)professionals.get(slug)?.areas.push(name);
+    return {
+      professionals:[...professionals.values()],
+      projects:projects.filter(project=>project.image&&professionals.has(project.slug))
+        .map(project=>({...project,tags:parseJson(project.tags)??[]}))
+    };
+  }
+
   async function publicProfile(slug){
     if(!enabled||!validContractorSlug(slug))unavailable();
     const [row]=await query(
@@ -929,6 +968,8 @@ export function createContractorShowcase({db,enabled=false,reviewsEnabled=false,
       slug:row.slug,
       businessName:row.business_name,
       mainServices:selected.map(serviceId=>options.find(item=>item.id===serviceId)?.title).filter(Boolean),
+      serviceIds:selected,
+      serviceIds:selected,
       about:row.about,
       phone:row.show_phone?row.phone:'',
       address:row.show_address?row.business_address:'',
@@ -988,7 +1029,7 @@ export function createContractorShowcase({db,enabled=false,reviewsEnabled=false,
   }
 
   return {
-    get,saveProfile,savePublication,publicProfile,publicMedia,
+    get,saveProfile,savePublication,publicProfile,publicMedia,publicDirectory,
     saveServices:saveNames('contractor_showcase_services','services'),
     saveAreas:saveNames('contractor_showcase_areas','areas'),
     saveEntity,deleteEntity,saveReview,deleteReview,

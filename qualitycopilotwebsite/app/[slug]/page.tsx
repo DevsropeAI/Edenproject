@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { getContractor, mediaUrl } from '@/lib/contractor-source';
+import { getServices, serviceUrl } from '@/lib/discovery';
 import { Cards, CoverCarousel, Ideabooks, ProjectsAndVideos, ReadMore, ShareButton } from '@/components/contractor-profile';
 import { ContractorMobileContact, contractorIdeabookCards, contractorProjectCards, contractorVideoCards } from '@/components/contractor-collections';
 
@@ -31,6 +32,7 @@ export default async function ContractorProfilePage({ params }: Props) {
   const { slug } = await params;
   const c = await getContractor(slug);
   if (!c) notFound();
+  const services = c.serviceIds.length ? (await getServices())?.filter(service => c.serviceIds.includes(service.id)) ?? [] : [];
 
   const url = (id: string) => mediaUrl(slug, id);
   const projects = contractorProjectCards(c);
@@ -43,7 +45,7 @@ export default async function ContractorProfilePage({ params }: Props) {
     ['about', 'About Us', Boolean(c.about)],
     ['projects', 'Projects', true],
     ['business', 'Business', true],
-    ['services', 'Services', c.services.length > 0],
+    ['services', 'Services', c.services.length > 0 || services.length > 0],
     ['areas', 'Areas', c.areas.length > 0],
     ['credentials', 'Credentials', c.credentials.length > 0],
     ['reviews', 'Reviews', c.reviews.length > 0],
@@ -107,9 +109,12 @@ export default async function ContractorProfilePage({ params }: Props) {
         </dl>
       </section>
 
-      {c.services.length > 0 && <section id="services" className="cp-section">
+      {(c.services.length > 0 || services.length > 0) && <section id="services" className="cp-section">
         <h2>Services Provided</h2>
-        <ul className="cp-list">{c.services.map(s => <li key={s}>{s}</li>)}</ul>
+        <ul className="cp-list">
+          {services.map(service => <li key={service.id}><Link className="discovery-back" href={serviceUrl(service.id)}>{service.title} ↗</Link></li>)}
+          {c.services.filter(name => !services.some(service => service.title.toLowerCase() === name.toLowerCase())).map(name => <li key={name}>{name}</li>)}
+        </ul>
       </section>}
 
       {c.areas.length > 0 && <section id="areas" className="cp-section">

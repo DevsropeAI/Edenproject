@@ -360,6 +360,7 @@ export function createApi({
     const publicProfile=/^\/api\/public-contractors\/([a-z0-9-]{1,160})(?:\/media\/([a-f0-9-]{36}))?$/.exec(path);
 
     if(path==='/api/website-projects'&&method==='GET')return websiteProjects.publicCatalog();
+    if(path==='/api/public-contractors'&&method==='GET')return showcase.publicDirectory();
     if(publicProfile&&method==='GET'&&contractorShowcase&&!publicProfile[2]){
       return showcase.publicProfile(publicProfile[1]);
     }

@@ -2,10 +2,11 @@ import type { Metadata, Viewport } from 'next';
 import { SiteShell } from '@/components/site-shell';
 import { getCatalog } from '@/lib/project-source';
 import './globals.css';
+import './discovery.css';
 
 export const metadata: Metadata = {
-  title: { default: 'QualityCopilot — Design, build, train, franchise', template: '%s | QualityCopilot' },
-  description: 'Explore home design projects, connect with professionals, and discover practical training and franchise opportunities.',
+  title: { default: 'QualityCopilot — Home services, ideas and professionals', template: '%s | QualityCopilot' },
+  description: 'Explore real home projects, find professionals and request the services you need.',
 };
 export const viewport: Viewport = { themeColor: '#203b16' };
 // Projects and navigation can change through the backend without a rebuild.

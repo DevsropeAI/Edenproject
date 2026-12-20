@@ -5,7 +5,7 @@ test('all routes render, unknown records return 404, and images load', async ({ 
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
   const routes = [
-    '/', '/categories', '/projects', '/before-after', '/training', '/franchise', '/professionals', '/signin', '/join', '/apply/training', '/apply/franchise',
+    '/', '/categories', '/projects', '/before-after', '/training', '/franchise', '/professionals', '/services', '/ideas', '/saved', '/search', '/join', '/apply/training', '/apply/franchise',
     ...['kitchens', 'bathrooms', 'living-rooms', 'bedrooms', 'outdoor', 'renovation', 'interiors', 'exteriors'].map(slug => `/categories/${slug}`),
     ...['modern-home', 'organic-kitchen', 'garden-retreat', 'spa-bath', 'calm-bedroom', 'warm-living', 'kitchen-renovation', 'natural-dining'].map(slug => `/projects/${slug}`),
     ...['design', 'renovation', 'business'].map(slug => `/training/${slug}`),
@@ -26,19 +26,27 @@ test('all routes render, unknown records return 404, and images load', async ({ 
 
 test('search, filters, navigation and persistent favorites', async ({ page }) => {
   await page.goto('/');
+  await page.getByRole('searchbox').fill('kitchen');
+  await page.getByRole('button', { name: 'Search', exact: true }).click();
+  await expect(page).toHaveURL(/\/search\?q=kitchen$/);
+  await expect(page.getByRole('heading', { name: 'Results for “kitchen”' })).toBeVisible();
+  await page.goto('/projects');
   await page.getByRole('button', { name: 'Interior', exact: true }).click();
-  await expect(page.locator('#featured .project-grid .project-card')).toHaveCount(4);
-  await page.getByRole('button', { name: 'Commercial', exact: true }).click();
+  await expect(page.locator('.project-grid .project-card').first()).toBeVisible();
+  await page.goto('/projects?q=zzz-no-match');
   await expect(page.getByText('No matching projects')).toBeVisible();
-  const search = page.locator('.hero-search');
+  await page.goto('/projects?category=kitchens');
+  const search = page.locator('.search-field');
   await search.getByRole('textbox').fill('kitchen');
-  await search.getByRole('combobox').selectOption('kitchens');
   await search.getByRole('button', { name: 'Search', exact: true }).click();
   await expect(page).toHaveURL(/\/projects\?q=kitchen&category=kitchens/);
   await expect(page.locator('.project-grid .project-card')).toHaveCount(1);
   const save = page.locator('.project-grid').getByRole('button', { name: 'Save project' });
   await save.click();
   await expect(page.locator('.project-grid button.heart')).toHaveAttribute('aria-pressed', 'true');
+  await page.goto('/saved');
+  await expect(page.getByRole('heading', { name: 'Organic Modern Kitchen' })).toBeVisible();
+  await page.goto('/projects?q=kitchen&category=kitchens');
   await page.reload();
   await expect(page.locator('.project-grid button.heart')).toHaveAttribute('aria-pressed', 'true');
   await page.locator('.project-grid a').click();
@@ -46,22 +54,11 @@ test('search, filters, navigation and persistent favorites', async ({ page }) =>
   await expect(page.getByRole('button', { name: 'Remove from saved' })).toHaveAttribute('aria-pressed', 'true');
 });
 
-test('hero, modal, comparison, gallery, carousel and demo forms', async ({ page }) => {
+test('comparison, gallery and demo forms', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Next hero slide' }).click();
-  await expect(page.locator('.hero-card strong')).toContainText('Residential Design');
-  await expect(page.locator('.counter')).toHaveText('02 / 03');
-  await page.getByRole('button', { name: 'Previous hero slide' }).click();
-  await expect(page.locator('.counter')).toHaveText('01 / 03');
-  await page.getByRole('button', { name: 'Watch How It Works' }).click();
-  await expect(page.getByRole('dialog')).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(page.getByRole('dialog')).not.toBeVisible();
   const comparison = page.getByRole('slider', { name: 'Before and after comparison' });
   await comparison.fill('75');
   await expect(page.locator('.compare')).toHaveAttribute('style', /75%/);
-  await page.getByRole('button', { name: 'Next projects', exact: true }).click();
-  await expect.poll(() => page.locator('.slider').evaluate(el => el.scrollLeft)).toBeGreaterThan(0);
   await page.goto('/projects/modern-home');
   await page.getByRole('button', { name: 'Photo 1', exact: true }).click();
   await expect(page.locator('.detail-image')).toHaveAttribute('src', '/images/modern-home.webp');

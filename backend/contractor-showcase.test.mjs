@@ -12,6 +12,28 @@ const id='a'.repeat(64);
 const base='/api/admin/contractor-showcase/'+id;
 const uuid='12345678-1234-1234-1234-123456789abc';
 
+test('directory returns public profiles with active service IDs and pictured projects',async()=>{
+  const slug='quality-material';
+  const db={execute:async sql=>{
+    assert.match(sql,/p\.published=1 AND u\.contractor=1 AND u\.blocked=0/);
+    if(sql.includes('FROM services service')){
+      assert.match(sql,/service\.active=1/);
+      return [[{slug,id:'drivewayBuild'}]];
+    }
+    if(sql.includes('JOIN contractor_showcase_areas'))return [[{slug,name:'Toronto'}]];
+    if(sql.includes('JOIN contractor_showcase_projects'))return [[
+      {slug,id:uuid,name:'Driveways',tags:'["Pavers"]',image:uuid},
+      {slug,id:'no-photo',name:'Other work',image:null}
+    ]];
+    return [[{slug,name:'Quality Material',category:'Hardscaping',hasLogo:1}]];
+  }};
+  const showcase=createContractorShowcase({db,enabled:true,projectTagsEnabled:true});
+  assert.deepEqual(await showcase.publicDirectory(),{
+    professionals:[{slug,name:'Quality Material',category:'Hardscaping',hasLogo:true,serviceIds:['drivewayBuild'],areas:['Toronto']}],
+    projects:[{slug,id:uuid,name:'Driveways',tags:['Pavers'],image:uuid}]
+  });
+});
+
 test('project photo titles follow the ordered photo IDs and are scoped to the project',async()=>{
   const projectId='12345678-1234-1234-1234-123456789abd';
   const secondId='12345678-1234-1234-1234-123456789abe';

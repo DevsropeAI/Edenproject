@@ -14,7 +14,7 @@ const reserved=new Set([
   'public','portfolio','reviews','search','dashboard',
   // Top-level pages on the public website, which serves profiles at /<slug>.
   'apply','before-after','categories','franchise','join',
-  'professionals','projects','signin','training','logo',
+  'professionals','projects','signin','training','logo','ideas','saved',
   'project-photos','category-images',
   'undefined','null'
 ]);

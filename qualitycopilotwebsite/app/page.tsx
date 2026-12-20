@@ -1,20 +1,39 @@
-import { data } from '@/lib/data';
-import { Hero } from '@/components/hero';
-import { TransformationSlider, ProjectListing, ProjectSlider } from '@/components/projects';
+import Link from 'next/link';
+import { TransformationSlider } from '@/components/projects';
 import { getProjects } from '@/lib/project-source';
 import { CategoryCards, FranchisePanel, SectionHead, Steps, TrainingPanel } from '@/components/shared';
-import { Icon } from '@/components/icons';
+import { DiscoverySection, ProfessionalCards, SearchBox, ServiceCards } from '@/components/discovery';
+import { IdeaGrid } from '@/components/idea-grid';
+import { getDirectory, getIdeas, getServices } from '@/lib/discovery';
 
 export default async function Home() {
-  const projects = await getProjects();
+  const [projects, services, directory, ideas] = await Promise.all([getProjects(), getServices(), getDirectory(), getIdeas()]);
+  const heroIdea = ideas[0];
   return <>
-    <Hero />
-    <div className="intro-strip"><h2>Beautiful spaces.<br />Thoughtfully designed.</h2><p>Discover design inspiration, real project portfolios and opportunities to learn the skills behind great spaces.</p><img src="/images/garden.webp" alt="Landscaped outdoor seating" loading="lazy" /></div>
-    <section className="section" id="featured"><SectionHead title="Explore Real Projects" description="Discover ideas for every space." href="/projects" label="View All Projects →" /><ProjectListing projects={projects} featured /><ProjectSlider projects={projects} /></section>
+    <div className="discovery">
+      <section className="discovery-hero">
+        <div className="discovery-hero-copy">
+          <h1>Ideas for your home.<br /><em>Pros for your project.</em></h1>
+          <p>Explore real projects, find a service, and meet the people who can bring your plans to life.</p>
+          <SearchBox />
+          <div className="discovery-hero-links"><Link href="/services">Browse services</Link><Link href="/professionals">Find a pro</Link></div>
+        </div>
+        <div className="discovery-hero-media">
+          <img src={heroIdea?.image || '/images/modern-home.webp'} alt={heroIdea?.title || 'Modern landscaped home'} fetchPriority="high" />
+          {heroIdea && <Link href={heroIdea.href}>{heroIdea.title} <span aria-hidden="true">↗</span></Link>}
+        </div>
+      </section>
+      <DiscoverySection title="Browse services" href="/services" linkText="View all services">
+        {services?.length ? <ServiceCards services={services.slice(0, 8)} compact /> : <p className="discovery-empty">{services ? 'No services are available yet.' : 'Services could not load. Please try again shortly.'}</p>}
+      </DiscoverySection>
+      <div id="featured"><DiscoverySection title="Explore ideas" href="/ideas" linkText="View all ideas"><IdeaGrid ideas={ideas.slice(0, 12)} /></DiscoverySection></div>
+      <DiscoverySection title="Find a professional" href="/professionals" linkText="View all professionals">
+        {directory?.professionals.length ? <ProfessionalCards professionals={directory.professionals.slice(0, 4)} ideas={ideas} services={services ?? []} /> : <p className="discovery-empty">{directory ? 'No professional profiles are published yet.' : 'Professionals could not load. Please try again shortly.'}</p>}
+      </DiscoverySection>
+    </div>
     <section className="section"><SectionHead title="Browse by Category" description="Find inspiration for the space you want to transform." href="/categories" label="All Categories →" /><CategoryCards /></section>
     <section className="section"><SectionHead title="Before & After" description="See how design ideas can transform a space." href="/before-after" label="Explore Transformations →" /><TransformationSlider projects={projects} /><p className="notice">Illustrative renovation concepts for this website preview.</p></section>
     <section className="section"><TrainingPanel /><div style={{ marginTop: 32 }}><h3>Your Journey from Learning to Business</h3><Steps /></div></section>
     <section className="section"><FranchisePanel /></section>
-    <section className="section"><SectionHead title="Our Services" description="Discover the services available through our platform." /><div className="service-grid">{data.services.map(service => <article key={service.title}><Icon name={service.icon} /><h3>{service.title}</h3><p>{service.description}</p></article>)}</div></section>
   </>;
 }
