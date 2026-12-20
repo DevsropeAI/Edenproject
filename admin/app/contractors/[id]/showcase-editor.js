@@ -8,6 +8,7 @@ import ServicePicker from './service-picker';
 import ui from './showcase.module.css';
 import PublicProfileLink from '../public-profile-link';
 import ReviewsSection from './reviews-section';
+import ShowcaseImport from './showcase-import';
 
 export const showcaseSections=[
   ['profile','Profile information'],
@@ -373,6 +374,16 @@ export default function ShowcaseEditor({contractorId,initialData,section='all',o
     return next;
   },[request]);
 
+  async function refreshImportedMedia(){
+    const next=await refresh();
+    const known=new Set(data.media.map(item=>item.id));
+    const newCovers=existingItems(contractorId,next.media,'cover_photo').filter(item=>!known.has(item.id));
+    if(newCovers.length)setCovers(items=>[...items,...newCovers.filter(cover=>!items.some(item=>item.id===cover.id))]);
+    if(next.hasLogo&&!data.hasLogo){
+      setLogo(items=>items.length?items:[{key:'logo',id:'logo',kind:'image',url:mediaUrl(contractorId,'logo')}]);
+    }
+  }
+
   useEffect(()=>{
     if(initialData)return;
     let alive=true;
@@ -559,6 +570,7 @@ export default function ShowcaseEditor({contractorId,initialData,section='all',o
       {data&&entityConfigs[active]&&(
         <EntitySection key={active} kind={active} title={showcaseSections.find(([key])=>key===active)[1]} {...shared}/>
       )}
+      {data&&['projects','ideabooks'].includes(active)&&<ShowcaseImport key={'import-'+active} {...shared} refreshImportedMedia={refreshImportedMedia}/>}
       {data&&active==='reviews'&&<ReviewsSection reviews={data.reviews??[]} error={error} message={message} {...shared}/>}
 
       {data&&active==='summary'&&<>

@@ -46,7 +46,7 @@ function encode(file){
   });
 }
 
-export async function uploadShowcaseFile({request,item,ownerType,ownerId=null,replacementId=null}){
+export async function uploadShowcaseFile({request,item,ownerType,ownerId=null,replacementId=null,keepExistingLogo=false}){
   const data=await encode(item.file);
   const chunkLength=240000;
   const count=Math.ceil(data.length/chunkLength);
@@ -55,6 +55,8 @@ export async function uploadShowcaseFile({request,item,ownerType,ownerId=null,re
   for(let index=0;index<count;index++){
     result=await request('uploadPart',null,{
       ownerType,ownerId,replacementId,uploadId:item.uploadId,index,count,
+      ...(keepExistingLogo?{keepExistingLogo:true}:{}),
+      ...(item.importTitle?{photoTitle:item.importTitle}:{}),
       data:data.slice(index*chunkLength,(index+1)*chunkLength)
     });
   }

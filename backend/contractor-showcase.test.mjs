@@ -209,6 +209,33 @@ test('contractor profile reviews remain private until published and can be edite
   assert.deepEqual((await showcase.publicProfile('example')).reviews,[]);
 });
 
+test('importing a gallery again reuses its ID without overwriting later edits',async()=>{
+  const galleries=new Map();
+  const connection={beginTransaction:async()=>{},commit:async()=>{},rollback:async()=>{},release(){},
+    execute:async(sql,args)=>{
+      if(sql.includes('FROM users'))return [[{id}]];
+      if(sql.includes('FROM contractor_profiles'))return [[]];
+      if(sql.includes('FROM contractor_showcase_profiles'))return [[{contractor_id:id}]];
+      if(sql.startsWith('SELECT id FROM contractor_showcase_projects')){
+        assert.equal(args[0],id);
+        return [galleries.has(args[1])?[{id:args[1]}]:[]];
+      }
+      if(sql.includes('COUNT(*)'))return [[{n:galleries.size,last:-1}]];
+      if(sql.startsWith('INSERT INTO contractor_showcase_projects')){
+        assert.ok(!galleries.has(args[0]));
+        galleries.set(args[0],args[3]);
+        return [{affectedRows:1}];
+      }
+      assert.fail(sql);
+    }};
+  const showcase=createContractorShowcase({db:{getConnection:async()=>connection},enabled:true});
+  const body={name:'Interior Renovation Portfolio',importId:uuid};
+  assert.deepEqual(await showcase.saveEntity(id,'projects',body),{id:uuid});
+  galleries.set(uuid,'Renamed Portfolio');
+  assert.deepEqual(await showcase.saveEntity(id,'projects',body),{id:uuid});
+  assert.deepEqual([...galleries],[[uuid,'Renamed Portfolio']]);
+});
+
 test('a cover photo larger than one part is persisted once across upload retries',async t=>{
   const directory=await mkdtemp(join(tmpdir(),'eden-showcase-upload-'));
   t.after(()=>rm(directory,{recursive:true,force:true}));

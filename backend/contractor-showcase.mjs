@@ -536,6 +536,7 @@ export function createContractorShowcase({db,enabled=false,reviewsEnabled=false,
       return {
         saved:Boolean(row),
         hasRegistration:Object.keys(ctx.registration).length>0,
+        supportsZipImport:true,
         profile,
         hasLogo:Boolean(logo),
         mainServices:await mainServices(ctx),
@@ -596,6 +597,7 @@ export function createContractorShowcase({db,enabled=false,reviewsEnabled=false,
     const config=entities[kind];
     if(!config)fail(404,'Showcase endpoint unavailable.');
     const value=config.validate(body);
+    const importId=id===null&&body?.importId!=null?uuid(body.importId,'import'):null;
     if(kind==='projects'&&body?.tags!==undefined){
       if(!Array.isArray(body.tags)||body.tags.length>12)fail(400,'Enter up to 12 project tags.');
       const names=body.tags.map(tag=>text(tag,'project tag',40,false).replace(/\s+/gu,' '));
@@ -616,6 +618,12 @@ export function createContractorShowcase({db,enabled=false,reviewsEnabled=false,
           ...columns.map(column=>value[column]),contractorId,id
         );
       }else{
+        if(importId){
+          const existing=await ctx.first(
+            'SELECT id FROM '+config.table+' WHERE contractor_id=? AND id=?',contractorId,importId
+          );
+          if(existing)return {id:existing.id};
+        }
         const group=await ctx.first(
           'SELECT COUNT(*) AS n,COALESCE(MAX(sort_order),-1) AS last FROM '+
           config.table+' WHERE contractor_id=?',contractorId
@@ -623,7 +631,7 @@ export function createContractorShowcase({db,enabled=false,reviewsEnabled=false,
         if(Number(group.n)>=config.max){
           fail(409,'Maximum '+config.max+' '+config.label+'s.');
         }
-        id=randomUUID();
+        id=importId??randomUUID();
         await ctx.run(
           'INSERT INTO '+config.table+' (id,contractor_id,sort_order,'+columns.join(',')+
           ') VALUES (?,?,?,'+columns.map(()=>'?').join(',')+')',
@@ -673,6 +681,8 @@ export function createContractorShowcase({db,enabled=false,reviewsEnabled=false,
     const requestId=body?.uploadId==null?null:uuid(body.uploadId,'upload');
     const replacementId=body?.replacementId==null?null:uuid(body.replacementId,'replacement file');
     const file=rule.kind==='video'?decodeVideo(body?.data):decodeImage(body?.data);
+    const photoTitle=projectPhotoTitlesEnabled&&ownerType==='project_image'&&body?.photoTitle!==undefined
+      ?text(body.photoTitle,'photo title',160,false):null;
 
     return transaction(contractorId,async(ctx)=>{
       await ensure(ctx);
@@ -721,11 +731,12 @@ export function createContractorShowcase({db,enabled=false,reviewsEnabled=false,
         await ctx.run(
           `INSERT INTO contractor_showcase_media
            (id,contractor_id,owner_type,owner_id,media_type,storage_key,
-            mime_type,size_bytes,sort_order)
-           VALUES (?,?,?,?,?,?,?,?,?)`,
+            mime_type,size_bytes,sort_order${photoTitle!==null?',photo_title':''})
+           VALUES (?,?,?,?,?,?,?,?,?${photoTitle!==null?',?':''})`,
           id,contractorId,ownerType,ownerId,rule.kind,key,file.mimeType,
           file.bytes.length,
-          rule.single||!existing.length?0:Math.max(...existing.map(row=>row.sort_order))+1
+          rule.single||!existing.length?0:Math.max(...existing.map(row=>row.sort_order))+1,
+          ...(photoTitle!==null?[photoTitle]:[])
         );
       }catch(error){
         await fs.unlink(filename(key)).catch(()=>{});
@@ -849,8 +860,9 @@ export function createContractorShowcase({db,enabled=false,reviewsEnabled=false,
     if(!data)fail(400,'Choose a logo image.');
     return transaction(contractorId,async(ctx)=>{
       await ctx.run(
-        "INSERT INTO account_images (user_id,kind,data) VALUES (?,'profile',?) ON DUPLICATE KEY UPDATE data=?",
-        contractorId,data,data
+        "INSERT INTO account_images (user_id,kind,data) VALUES (?,'profile',?) ON DUPLICATE KEY UPDATE "+
+          (body.keepExistingLogo===true?'data=data':'data=?'),
+        contractorId,data,...(body.keepExistingLogo===true?[]:[data])
       );
       return {saved:true};
     });

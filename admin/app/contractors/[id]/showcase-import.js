@@ -1,0 +1,119 @@
+'use client';
+
+import {useState} from 'react';
+import {uploadShowcaseFile} from './showcase-media';
+import {imageImportId,importId,readShowcaseZip} from './showcase-zip';
+import ui from './showcase.module.css';
+
+export default function ShowcaseImport({contractorId,data,request,refreshImportedMedia,run,busy,setError,setMessage}){
+  const [batch,setBatch]=useState(null);
+  const [targets,setTargets]=useState({});
+  const [reading,setReading]=useState(false);
+
+  async function select(event){
+    const file=event.target.files?.[0];
+    event.target.value='';
+    if(!file)return;
+    setBatch(null);
+    setError('');
+    setMessage('');
+    setReading(true);
+    try{
+      const next=await readShowcaseZip(file);
+      setTargets(Object.fromEntries([...next.projects,...next.ideabooks].map(gallery=>[
+        gallery.key,data[gallery.type].find(existing=>existing.name.trim().toLowerCase()===gallery.name.toLowerCase())?.id??''
+      ])));
+      setBatch(next);
+    }catch(error){
+      setError(error.message||'Could not read this ZIP.');
+    }finally{
+      setReading(false);
+    }
+  }
+
+  async function apply(){
+    await run(async()=>{
+      try{
+        const current=await request('get');
+        if(!current.supportsZipImport)throw Error('The backend needs the portfolio ZIP import update.');
+        const savedMedia=new Set(current.media.map(item=>item.id));
+        const galleries=[...batch.projects,...batch.ideabooks];
+        const selected=galleries.map(gallery=>targets[gallery.key]).filter(Boolean);
+        if(new Set(selected).size!==selected.length)throw Error('Choose a different existing gallery for each folder.');
+        const planned=[];
+        for(const gallery of galleries){
+          const expectedId=await importId(contractorId,gallery.key);
+          const existing=current[gallery.type].find(item=>item.id===(targets[gallery.key]||expectedId));
+          if(targets[gallery.key]&&!existing)throw Error('The selected gallery no longer exists. Select the ZIP again.');
+          const ownerId=existing?.id??expectedId;
+          const ownerType=gallery.type==='projects'?'project_image':'ideabook_image';
+          const files=await Promise.all(gallery.files.map(async file=>({
+            file,uploadId:await imageImportId(contractorId,ownerType,ownerId,file),
+            importTitle:ownerType==='project_image'?file.name.replace(/\.[^.]+$/,'').replace(/[_-]+/g,' ').slice(0,160):undefined
+          })));
+          const missing=[...new Map(files.filter(item=>!savedMedia.has(item.uploadId)).map(item=>[item.uploadId,item])).values()];
+          const count=current.media.filter(item=>item.ownerType===ownerType&&item.ownerId===ownerId).length;
+          if(count+missing.length>50)throw Error(gallery.name+' would exceed the 50-image gallery limit.');
+          planned.push({gallery,existing,ownerId,ownerType,missing});
+        }
+        const covers=await Promise.all(batch.covers.map(async file=>({file,uploadId:await imageImportId(contractorId,'cover_photo',null,file)})));
+        const newCovers=[...new Map(covers.filter(item=>!savedMedia.has(item.uploadId)).map(item=>[item.uploadId,item])).values()];
+        if(current.media.filter(item=>item.ownerType==='cover_photo').length+newCovers.length>50)throw Error('The profile would exceed the 50-cover-photo limit.');
+        const useLogo=batch.logo&&!current.hasLogo;
+        const uploads=planned.reduce((sum,entry)=>sum+entry.missing.length,newCovers.length+Number(Boolean(useLogo)));
+        let done=0;
+        async function upload(item,ownerType,ownerId=null){
+          setMessage('Importing image '+(++done)+' of '+uploads+'…');
+          const result=await uploadShowcaseFile({request,item,ownerType,ownerId,keepExistingLogo:ownerType==='logo'});
+          if(ownerType==='logo'?!result?.saved:result?.id!==item.uploadId)throw Error('The server did not confirm '+item.file.name+'.');
+        }
+        if(useLogo)await upload({file:batch.logo},'logo');
+        for(const item of newCovers)await upload(item,'cover_photo');
+        for(const {gallery,existing,ownerId,ownerType,missing} of planned){
+          if(!existing){
+            const result=await request('save:'+gallery.type,null,{name:gallery.name,importId:ownerId});
+            if(result?.id!==ownerId)throw Error('This Admin installation needs the matching backend update for bulk imports.');
+          }
+          for(const item of missing)await upload(item,ownerType,ownerId);
+        }
+        await refreshImportedMedia();
+        setBatch(null);
+        setMessage(uploads?'Imported '+uploads+' images.':'These images are already in the showcase.');
+      }catch(error){
+        await refreshImportedMedia().catch(()=>{});
+        throw error;
+      }
+    });
+  }
+
+  if(!data.supportsZipImport)return null;
+
+  return <section className={ui.panel}>
+    <header className={ui.panelHeader}><div>
+      <h2>Import portfolio ZIP</h2>
+      <p>Add projects, ideabooks, cover photos and a logo in one import.</p>
+    </div></header>
+    <fieldset disabled={busy||reading} className={ui.form}>
+      <label className={ui.full}>Portfolio ZIP
+        <input type="file" accept=".zip,application/zip" onChange={select}/>
+        <small className={ui.hint}>JPEG, PNG and WebP up to 2 MB per image. ZIP up to 100 MB.</small>
+      </label>
+      <details className={ui.full}>
+        <summary>ZIP folder structure</summary>
+        <p><code>logo.webp</code> · <code>Cover-photos/photo.webp</code> · <code>Projects/Project name/photo.webp</code> · <code>Ideabooks/Collection name/photo.webp</code></p>
+      </details>
+      {batch&&<>
+        <p className={ui.full}>{batch.count} images across {batch.projects.length} projects and {batch.ideabooks.length} ideabooks. Existing galleries keep their current photos.</p>
+        {[...batch.projects,...batch.ideabooks].map(gallery=><label key={gallery.key}>
+          {gallery.name} · {gallery.files.length} photos
+          <select value={targets[gallery.key]} onChange={event=>setTargets({...targets,[gallery.key]:event.target.value})}>
+            <option value="">Create {gallery.type==='projects'?'project':'ideabook'}</option>
+            {data[gallery.type].map(item=><option key={item.id} value={item.id}>Add to {item.name}</option>)}
+          </select>
+        </label>)}
+        <div className={ui.full}><button type="button" className="button-primary" onClick={apply}>Import ZIP</button></div>
+      </>}
+    </fieldset>
+    {reading&&<p role="status">Reading ZIP…</p>}
+  </section>;
+}
