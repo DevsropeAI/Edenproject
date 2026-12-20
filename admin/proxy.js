@@ -26,6 +26,7 @@ export const config = {
   matcher: [
     '/',
     '/operations/:path*',
+    '/security',
     '/contractors/:path*',
     '/website-projects/:path*',
     '/team/:path*',

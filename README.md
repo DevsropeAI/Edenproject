@@ -44,6 +44,8 @@ npm --prefix admin run dev
 
 Open `http://localhost:3000` and sign in as `admin` using the password above. Set the admin server's `EDEN_API_URL` if the API runs elsewhere. Serve the admin site over HTTPS if exposing it beyond local development.
 
+**Admin → Change password** stores a salted password hash and invalidates existing Admin sessions. The file defaults to `~/.qualitycopilot-admin/credential.json` for the Admin service user. Set `EDEN_ADMIN_CREDENTIAL_FILE` to an absolute path on persistent private storage if the service's home directory is temporary. Multiple Admin processes must share the same file and directory. Keep the file across deployments. Once it exists, it supplies the password and `EDEN_ADMIN_PASSWORD` can be removed from the Admin service configuration.
+
 ## Client walkthrough
 
 Open the Flutter web app in two separate browser profiles so the customer and contractor sessions stay independent. Open the Next.js admin panel in another tab. All three views use the same MySQL database through the Node.js API.

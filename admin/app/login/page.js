@@ -1,7 +1,12 @@
 import { signIn } from './sign-in';
 
 export default async function Login({ searchParams }) {
-  const { error } = await searchParams;
+  const { error, changed } = await searchParams;
+  const errors = {
+    config:'Set the admin key and password before signing in.',
+    unavailable:'Admin sign-in is temporarily unavailable.',
+    credentials:'Incorrect username or password.',
+  };
 
   return (
     <main className="admin-login">
@@ -9,9 +14,10 @@ export default async function Login({ searchParams }) {
         <img className="login-logo" src="/brand/qualitycopilot-logo.png" alt="QualityCopilot" width={680} height={130}/>
         <h1 id="admin-login-title">Admin sign in</h1>
         <p className="admin-login__intro">Sign in to manage the marketplace.</p>
+        {changed === '1' && <p role="status">Password changed. Sign in with your new password.</p>}
         {error && (
           <p className="admin-login__error" role="alert">
-            {error === 'config' ? 'Set the admin key and password before signing in.' : 'Incorrect username or password.'}
+            {Object.hasOwn(errors,error) ? errors[error] : errors.credentials}
           </p>
         )}
         <form action={signIn} className="admin-login__form">
