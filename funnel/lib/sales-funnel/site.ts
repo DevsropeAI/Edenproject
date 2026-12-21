@@ -1,5 +1,26 @@
 import {funnelPrefix,type FunnelConfig,type Service} from './source';
 
+function portfolioOrigin() {
+  const fallback = 'https://qualitycopilot.ca';
+  try {
+    const url = new URL(process.env.QC_PUBLIC_WEBSITE_URL || fallback);
+    return ['http:','https:'].includes(url.protocol) && !url.username && !url.password ? url.origin : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+export function funnelPageResponse(request: Request, config: FunnelConfig, slug = '') {
+  const url = new URL(request.url);
+  const origin = new URL(process.env.SALES_FUNNEL_PUBLIC_URL || url.origin).origin;
+  const body = request.method === 'HEAD' ? null : renderFunnel(config,slug,url.searchParams,origin);
+  return new Response(body,{headers:{
+    'Cache-Control':'no-store','X-Content-Type-Options':'nosniff',
+    'Content-Type':'text/html; charset=utf-8','Referrer-Policy':'strict-origin-when-cross-origin',
+    'Content-Security-Policy':"default-src 'self'; img-src 'self' https:; script-src 'self'; style-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+  }});
+}
+
 const escape = (value: string = '') => value.replace(/[&<>"']/g,letter=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[letter] || letter));
 const audiences = {
   homeowner:'Homeowners', 'property-manager':'Property managers', business:'Commercial businesses',
@@ -102,7 +123,10 @@ export function renderFunnel(config: FunnelConfig,slug: string,params: URLSearch
   const second = service ? related : featuredVisible;
   const pageUrl = origin+(slug ? funnelPrefix+'/'+slug : '/');
   const banner=season.banner || config.banner;
-  const portfolio = lines(service?.portfolio || '').filter(url=>/^\/(?!\/)[\w/.-]+$/.test(url)||/^https:\/\/[^\s<>]+$/.test(url));
+  const portfolioSite = portfolioOrigin();
+  const portfolio = lines(service?.portfolio || '')
+    .filter(url=>/^\/(?!\/)[\w/.-]+$/.test(url)||/^https:\/\/[^\s<>]+$/.test(url))
+    .map(url=>url.startsWith('/')?new URL(url,portfolioSite).href:url);
   const faq = lines(service?.faq || '').map(line=>line.split('|')).filter(pair=>pair.length===2);
   return `<!doctype html><html lang="en-CA"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <title>${escape((service?.name || 'Seasonal property services')+' | Quality Pros')}</title>
@@ -132,7 +156,7 @@ export function renderFunnel(config: FunnelConfig,slug: string,params: URLSearch
   ${faq.map(([question,answer])=>`<details><summary>${escape(question)}</summary><p>${escape(answer)}</p></details>`).join('')}</section>`:''}
   ${hasQuote?quote(config,slug,params):''}
   ${!service?`<section class="section wrap"${second.length?'':' id="services"'}><h2>All services</h2><ul class="all-services">${available.map(id=>`<li><a href="${link(id)}">${escape(config.services[id].name)}</a></li>`).join('')}</ul></section>`:''}
-  </main><footer><div class="wrap bar"><div class="brand">Quality<span>Pros</span></div>${config.phone?`<a href="tel:${escape(config.phone.replace(/[^+\d]/g,''))}">${escape(config.phone)}</a>`:''}<a href="/projects">Browse project portfolios ↗</a></div></footer>
+  </main><footer><div class="wrap bar"><div class="brand">Quality<span>Pros</span></div>${config.phone?`<a href="tel:${escape(config.phone.replace(/[^+\d]/g,''))}">${escape(config.phone)}</a>`:''}<a href="${escape(portfolioSite)}/projects">Browse project portfolios ↗</a></div></footer>
   ${hasQuote?`<aside class="mobile-cta">${config.phone?`<a class="text-link" href="tel:${escape(config.phone.replace(/[^+\d]/g,''))}">Call Quality Pros</a>`:''}<a class="button" href="#quote">Request estimate ↗</a></aside>`:''}
   </body></html>`;
 }

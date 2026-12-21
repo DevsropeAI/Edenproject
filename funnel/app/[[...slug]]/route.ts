@@ -1,31 +1,30 @@
 import {backendUrl,funnelConfig,funnelPrefix} from '@/lib/sales-funnel/source';
-import {renderFunnel} from '@/lib/sales-funnel/site';
+import {funnelPageResponse} from '@/lib/sales-funnel/site';
 
 type Context = {params: Promise<{slug?: string[]}>};
 const headers = {'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};
 
 export async function GET(request: Request,context: Context) {
   const parts = (await context.params).slug ?? [];
-  const slug = parts[0] ?? '';
+  if (parts.length && (parts[0] !== 'sales-funnel' || parts.length > 2)) {
+    return new Response('Page unavailable.',{status:404,headers});
+  }
+  const slug = parts[1] ?? '';
   const config = await funnelConfig();
-  if (!config || parts.length>1) return new Response('Page unavailable.',{status:404,headers});
-  const url = new URL(request.url);
-  const origin = new URL(process.env.SALES_FUNNEL_PUBLIC_URL || url.origin).origin;
+  if (!config) return new Response('The sales funnel is currently unavailable.',{status:slug?404:503,headers});
   if (slug==='sitemap.xml') {
+    const origin = new URL(process.env.SALES_FUNNEL_PUBLIC_URL || request.url).origin;
     const urls = [origin+'/',...Object.keys(config.services).map(key=>origin+funnelPrefix+'/'+key)];
     return new Response('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+
       urls.map(item=>'<url><loc>'+item+'</loc></url>').join('')+'</urlset>',
     {headers:{...headers,'Content-Type':'application/xml; charset=utf-8'}});
   }
   if (slug && !Object.hasOwn(config.services,slug)) return new Response('Page unavailable.',{status:404,headers});
-  return new Response(renderFunnel(config,slug,url.searchParams,origin),{headers:{
-    ...headers,'Content-Type':'text/html; charset=utf-8','Referrer-Policy':'strict-origin-when-cross-origin',
-    'Content-Security-Policy':"default-src 'self'; img-src 'self' https:; script-src 'self'; style-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
-  }});
+  return funnelPageResponse(request,config,slug);
 }
 
 export async function POST(request: Request,context: Context) {
-  if ((await context.params).slug?.join('/') !== 'submit') return new Response('Page unavailable.',{status:404,headers});
+  if ((await context.params).slug?.join('/') !== 'sales-funnel/submit') return new Response('Page unavailable.',{status:404,headers});
   if (request.headers.get('sec-fetch-site')==='cross-site' || !request.headers.get('content-type')?.startsWith('application/json')) {
     return Response.json({message:'Invalid request.'},{status:403,headers});
   }

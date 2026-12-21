@@ -2,13 +2,19 @@ import {cookies} from 'next/headers';
 import {redirect} from 'next/navigation';
 import {sessionCookie,validSession} from '../../admin-auth';
 import {adminRequest} from '../admin-api';
-import {publicSiteUrl} from '../public-site';
 import {saveFunnelLead,saveFunnelSettings,switchFunnel} from './actions';
 
 export const metadata={title:'Sales Funnel | Admin'};
 const stages=['New','Contacted','Qualified','Site Visit','Quotation Sent','Negotiation','Won','Lost'];
 const money=new Intl.NumberFormat('en-CA',{style:'currency',currency:'CAD'});
 const stamp=value=>value?String(value).slice(0,10):'';
+
+function funnelOrigin(){
+  try{
+    const url=new URL(process.env.SALES_FUNNEL_PUBLIC_URL?.trim()||'');
+    return ['http:','https:'].includes(url.protocol)&&!url.username&&!url.password ? url.origin : '';
+  }catch{return '';}
+}
 
 export default async function SalesFunnelPage({searchParams}){
   if(!validSession((await cookies()).get(sessionCookie)?.value))redirect('/login');
@@ -33,7 +39,7 @@ export default async function SalesFunnelPage({searchParams}){
     ['Confirmed sales',money.format(closed.reduce((sum,lead)=>sum+(lead.value_cents||0),0)/100)],
     ['Commission on won leads',money.format(closed.reduce((sum,lead)=>sum+(lead.commission_cents||0),0)/100)],
   ];
-  const origin=publicSiteUrl();
+  const origin=funnelOrigin();
   const campaignService=String(filters.linkService||'snow-removal');
   const campaignQuery=new URLSearchParams();
   for(const [key,field] of Object.entries({ref:'ref',utm_source:'linkSource',utm_campaign:'linkCampaign',customer:'linkCustomer'})){
@@ -41,20 +47,21 @@ export default async function SalesFunnelPage({searchParams}){
     const value=filters[field].trim().slice(0,150);
     if(value)campaignQuery.set(key,value);
   }
-  const campaignLink=Object.hasOwn(config.services,campaignService)&&campaignQuery.size
-    ? origin.replace(/\/$/,'')+'/sales-funnel/'+campaignService+'?'+campaignQuery.toString() : '';
+  const campaignLink=origin&&Object.hasOwn(config.services,campaignService)&&campaignQuery.size
+    ? origin+'/sales-funnel/'+campaignService+'?'+campaignQuery.toString() : '';
   return <main>
     <a href="/">← Admin</a><h1>Sales Funnel</h1>
     {filters.result==='saved'&&<p role="status">Saved.</p>}
     {filters.result==='failed'&&<p role="alert">The update failed. Check the values and try again.</p>}
     <section className="records">
-      <h2>Public website</h2>
-      <p>{config.enabled?'Sales funnel is live on the homepage.':'The current homepage is live.'}</p>
+      <h2>Funnel website</h2>
+      <p>{config.enabled?'Sales funnel is enabled.':'Sales funnel is off.'}</p>
+      {!origin&&<p>Set the funnel domain in the Admin server configuration to open the site and create campaign links.</p>}
       <form action={switchFunnel}>
         <button className="button-primary" role="switch" aria-label="Sales funnel homepage" aria-checked={config.enabled} name="enabled" value={String(!config.enabled)}>
           {config.enabled?'Turn sales funnel off':'Turn sales funnel on'}
         </button>
-        {config.enabled&&<p><a href={origin} target="_blank" rel="noreferrer">Open public website ↗</a></p>}
+        {config.enabled&&origin&&<p><a href={origin} target="_blank" rel="noreferrer">Open funnel website ↗</a></p>}
       </form>
     </section>
     <section className="records">
@@ -65,7 +72,7 @@ export default async function SalesFunnelPage({searchParams}){
         <label>Source <input name="linkSource" maxLength={150} defaultValue={filters.linkSource||''}/></label>
         <label>Campaign <input name="linkCampaign" maxLength={150} defaultValue={filters.linkCampaign||''}/></label>
         <label>Audience <select name="linkCustomer" defaultValue={filters.linkCustomer||''}><option value="">Any</option><option value="homeowner">Homeowner</option><option value="property-manager">Property manager</option><option value="business">Commercial business</option><option value="general-contractor">General contractor</option><option value="subcontractor">Subcontractor</option></select></label>
-        <button type="submit">Generate link</button>
+        <button type="submit" disabled={!origin}>Generate link</button>
       </form>
       {campaignLink&&<label>Shareable URL <input readOnly value={campaignLink}/></label>}
     </section>

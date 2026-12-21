@@ -1,0 +1,38 @@
+# Dependencies and package-manager caches
+node_modules/
+.npm-cache/
+.pnpm-store/
+
+# Next.js and generated build output
+.next/
+/out/
+/build/
+/dist/
+.turbo/
+.swc/
+*.tsbuildinfo
+next-env.d.ts
+
+# Local environment variables (keep the configuration template)
+.env*
+!.env.example
+
+# Test output and coverage
+coverage/
+playwright-report/
+test-results/
+blob-report/
+playwright/.cache/
+
+# Deployment metadata and logs
+.vercel/
+*.log
+
+# Editor and operating-system files
+.idea/
+.vs/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+Desktop.ini
