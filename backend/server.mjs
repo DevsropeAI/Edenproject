@@ -1,6 +1,7 @@
 import {createContractorOnboarding} from './contractor-onboarding.mjs';
 import {createSubcontractorApplications} from './subcontractor-applications.mjs';
 import {createAdminOperations} from './admin-operations.mjs';
+import {createSalesFunnel} from './sales-funnel.mjs';
 import {contractorWorkspace} from './contractor-workspace.mjs';
 import {createTimeClock} from './time-clock.mjs';
 import {completeContractorTask,startContractorTask} from './contractor-task-completion.mjs';
@@ -103,6 +104,7 @@ export function createApi({
   origins = [],
   adminKey,
   sendPasswordReset,
+  sendSalesFunnelLead,
   sendBookingQuotation,
   sendContractorAssignment,
   sendAdminDecision,
@@ -133,6 +135,7 @@ export function createApi({
 } = {}) {
   const run = async (sql, ...args) => (await db.execute(sql, args))[0];
   const operations=createAdminOperations(db);
+  const salesFunnel=createSalesFunnel(db,sendSalesFunnelLead);
   const subcontractorApplications=createSubcontractorApplications(db);
   const first = async (sql, ...args) => (await run(sql, ...args))[0];
   const addressStore = structuredAddresses ? createAddressStore(run, first) : null;
@@ -261,6 +264,11 @@ export function createApi({
 
   async function route(req, path) {
     const method = req.method;
+    if(path==='/api/sales-funnel'&&method==='GET')return salesFunnel.settings();
+    if(path==='/api/sales-funnel/leads'&&method==='POST'){
+      limitAuth(req,'sales-funnel');
+      return salesFunnel.submit(await readJson(req,2_850_000));
+    }
     if (method === 'POST' && path === '/api/payments/webhook' && payments) return payments.webhook(req, run, first);
     if (method === 'GET' && path === '/api/health') return { status: 'ok' };
     if (method === 'GET' && path === '/api/map-config') return markerConfig;
@@ -374,6 +382,18 @@ export function createApi({
     if (path.startsWith('/api/admin/')) {
       if (!adminKey || !timingSafeEqual(Buffer.from(digest(authorization)), Buffer.from(digest('Bearer ' + adminKey)))) {
         fail(401, 'Admin authentication required.');
+      }
+      if(path==='/api/admin/sales-funnel'){
+        if(method==='GET')return {config:await salesFunnel.settings(),leads:await salesFunnel.leads()};
+        if(method==='POST'){
+          const body=await readJson(req,175_000);
+          return body.action==='switch' ? salesFunnel.switchMode(body.enabled) : salesFunnel.saveSettings(body);
+        }
+      }
+      const salesLead=/^\/api\/admin\/sales-funnel\/([a-f0-9-]{36})(\/photo)?$/.exec(path);
+      if(salesLead){
+        if(salesLead[2]&&method==='GET')return salesFunnel.photo(salesLead[1]);
+        if(!salesLead[2]&&method==='POST')return salesFunnel.update(salesLead[1],await readJson(req));
       }
       if(path==='/api/admin/subcontractor-applications'){
         if(method==='GET'){

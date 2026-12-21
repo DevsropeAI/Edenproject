@@ -27,6 +27,7 @@ export const config = {
     '/',
     '/operations/:path*',
     '/security',
+    '/sales-funnel/:path*',
     '/contractors/:path*',
     '/website-projects/:path*',
     '/team/:path*',

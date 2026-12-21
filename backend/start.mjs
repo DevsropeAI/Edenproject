@@ -104,6 +104,11 @@ const server = createApi({
   sendBookingQuotation: bookingMailer?.quotation,
   sendContractorAssignment: bookingMailer?.assignment,
   sendAdminDecision: bookingMailer?.decision,
+  sendSalesFunnelLead: mail && process.env.EDEN_ADMIN_EMAIL?.trim() ? (id,lead) => mail.sendMail({
+    from:EDEN_EMAIL_FROM, to:process.env.EDEN_ADMIN_EMAIL.trim(),
+    subject:(lead.urgency==='urgent'?'Urgent: ':'')+'New Quality Pros estimate request',
+    text:'Request '+id+'\nService: '+lead.service+'\nOpen Sales Funnel in Admin to review and follow up.'
+  }) : undefined,
   phoneVerification: createPhoneVerification(process.env),
   sendPasswordReset: mail ? (email, code) => mail.sendMail({
     from: EDEN_EMAIL_FROM, to: email, subject: 'Reset your Quality Copilot password',
