@@ -68,6 +68,17 @@ test('sales mode defaults off and collects attributed guest leads once after act
   assert.equal(list.leads[0].details.campaign.ref,'PM001');
   assert.equal(list.leads[0].details.season,'spring');
   assert.equal(sent.length,1);
+  const callback = {id:'da17ffe9-ab2c-4f53-abde-9e6c203ffaaf',form:'snow-callback',
+    service:'snow-removal',phone:lead.phone,email:lead.email,urgency:'urgent'};
+  assert.equal((await request(guest,{...callback,service:'kitchen-renovation'})).status,400);
+  assert.equal((await request(guest,{...callback,phone:''})).status,400);
+  assert.equal((await request(guest,{...callback,email:''})).status,400);
+  assert.equal((await request(guest,callback)).status,200);
+  const savedCallback=(await (await request(admin,null,true)).json()).leads.find(row=>row.id===callback.id);
+  assert.equal(savedCallback.status,'New');
+  assert.equal(savedCallback.details.urgency,'urgent');
+  assert.equal(savedCallback.details.phone,lead.phone);
+  assert.equal(savedCallback.details.email,lead.email);
   assert.equal((await (await request(admin,{action:'switch',enabled:false},true)).json()).enabled,false);
   assert.equal((await request(guest,lead)).status,404);
 });

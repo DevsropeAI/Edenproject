@@ -119,14 +119,19 @@ export function createSalesFunnel(db,notify) {
     checkId(id);
     if (clean(body.website,500)) fail(400,'Please try again.');
     const contact = fields(body,['name','email','phone','location','company','service','customer','property','urgency','preferredDate'],200);
-    if (!contact.name || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact.email??'') || !/^\+?[\d ().-]{7,30}$/.test(contact.phone??'') || !contact.location ||
-      !['homeowner','property-manager','business','general-contractor','subcontractor'].includes(contact.customer) ||
-      !['home','commercial','multi-property','other'].includes(contact.property)) fail(400,'Enter your service, location and contact details.');
     if (!Object.hasOwn(config.services,contact.service??'') || config.services[contact.service].availability === 'unavailable') fail(400,'Choose an available service.');
+    const snowCallback = body.form === 'snow-callback' && config.services[contact.service].kind === 'snow';
+    const validCustomer = ['homeowner','property-manager','business','general-contractor','subcontractor'].includes(contact.customer);
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact.email??'') || !/^\+?[\d ().-]{7,30}$/.test(contact.phone??'')) fail(400,'Enter a valid phone number and email address.');
+    if (snowCallback) {
+      contact.urgency = contact.urgency === 'urgent' ? 'urgent' : 'flexible';
+      if (!validCustomer) delete contact.customer;
+    } else if (!contact.name || !contact.location || !validCustomer ||
+      !['home','commercial','multi-property','other'].includes(contact.property)) fail(400,'Enter your service, location and contact details.');
     const details = {...contact,requirements:clean(body.requirements,2000),answers:fields(body.answers,
       ['area','size','frequency','salt','current','scope','budget','materials','spring','properties','contract','territory','volume','extra'],700),
       campaign:fields(body.campaign,['ref','utm_source','utm_medium','utm_campaign','utm_content','landing'],150),season:config.season};
-    if (!details.requirements) fail(400,'Tell us what you need help with.');
+    if (!snowCallback && !details.requirements) fail(400,'Tell us what you need help with.');
     const photo = body.photo ? decodeImage(body.photo) : null;
     const result = await query(`INSERT INTO sales_funnel_leads (id,details,photo,photo_type,notification)
       VALUES (?,?,?,?,?) ON DUPLICATE KEY UPDATE id=id`,id,JSON.stringify(details),

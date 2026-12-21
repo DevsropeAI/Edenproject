@@ -109,10 +109,15 @@ footer .brand span{color:var(--accent)}
   font-size:clamp(2rem,3vw,2.85rem);
 }
 .quote-inline .quote-intro{margin:10px 0 20px;color:var(--muted)}
-.quote-inline legend{font:700 1.05rem/1.3 "Segoe UI",system-ui,sans-serif}
-.quote-inline input,.quote-inline select,.quote-inline textarea{min-height:44px;border-radius:7px}
-.quote-inline button{border-radius:8px}
-.quote-inline fieldset>button[data-next]{width:100%;margin-top:6px}
+.quote-inline input:not([type=checkbox]){min-height:44px;border-radius:7px}
+.quote-inline button{border-radius:8px;width:100%;margin-top:6px}
+.quote-inline .urgent{display:flex;align-items:center;gap:10px;min-height:44px}
+.quote-inline .urgent input{width:18px;height:18px;accent-color:var(--deep);margin:0}
+.snow-gallery figure{margin:0;min-width:0}
+.snow-gallery img{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:12px}
+.snow-gallery figcaption{display:grid;gap:2px;margin-top:10px;font-weight:700}
+.snow-gallery figcaption small{color:var(--muted);font-weight:400}
+.portfolio-links{display:grid;gap:8px;padding-left:22px;margin-top:24px}
 .winter-cta{display:flex;align-items:center;justify-content:space-between;gap:20px;flex-wrap:wrap}
 .winter-cta h2{margin-bottom:8px}
 .winter-cta p{margin:0}

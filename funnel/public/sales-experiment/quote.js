@@ -38,11 +38,13 @@ if (form) {
   form.querySelectorAll('[data-back]').forEach(button=>button.addEventListener('click',()=>show(step-1)));
   service.addEventListener('change',questions);
   customer.addEventListener('change',questions);
-  questions();
-  show(0,false);
+  if (steps.length) {
+    questions();
+    show(0,false);
+  }
   form.addEventListener('submit',async event=>{
     event.preventDefault();
-    if(step!==steps.length-1) {steps[step].querySelector('[data-next]').click();return;}
+    if(steps.length && step!==steps.length-1) {steps[step].querySelector('[data-next]').click();return;}
     const submit = form.querySelector('[type=submit]');
     const values = new FormData(form);
     const photo = values.get('photo');
@@ -68,7 +70,8 @@ if (form) {
       const result=await response.json();
       if(!response.ok||!result.reference) throw new Error(result.message||'Your request could not be sent. Please try again.');
       form.hidden=true;
-      document.querySelector('#progress').hidden=true;
+      const progressList = document.querySelector('#progress');
+      if (progressList) progressList.hidden=true;
       const confirmation=document.querySelector('#confirmation');
       confirmation.hidden=false;
       confirmation.querySelector('code').textContent=result.reference;

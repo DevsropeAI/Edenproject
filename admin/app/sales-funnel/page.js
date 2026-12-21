@@ -97,7 +97,7 @@ export default async function SalesFunnelPage({searchParams}){
           <label>Content configuration
             <textarea name="content" rows={18} spellCheck={false} defaultValue={JSON.stringify({seasons:config.seasons,services:config.services},null,2)}/>
           </label>
-          <p>Availability values are enquiries, available, limited, future and unavailable. The featured list controls the order. Use one URL per line for portfolio links, and write FAQ entries as question | answer.</p>
+          <p>Availability values are enquiries, available, limited, future and unavailable. The featured list controls the order. Use one URL per line for portfolio links. Snow service portfolios can also include direct image URLs for the gallery. Write FAQ entries as question | answer.</p>
         </details>
         <button type="submit">Save seasonal settings</button>
       </form>
@@ -116,13 +116,13 @@ export default async function SalesFunnelPage({searchParams}){
         <button type="submit">Filter leads</button>
       </form>
       <div className="metrics">{stats.map(([label,value])=><article key={label}><span>{label}</span><strong>{value}</strong></article>)}</div>
-      {followups.length>0&&<><h3>Follow up today</h3><ul>{followups.map(lead=><li key={lead.id}><a href={'#lead-'+lead.id}>{lead.details.name} · {stamp(lead.follow_up)}</a></li>)}</ul></>}
+      {followups.length>0&&<><h3>Follow up today</h3><ul>{followups.map(lead=><li key={lead.id}><a href={'#lead-'+lead.id}>{lead.details.name||lead.details.phone} · {stamp(lead.follow_up)}</a></li>)}</ul></>}
       {rows.length===0&&<p>No leads match these filters.</p>}
       {rows.map(lead=>{const d=lead.details;return <details className="record" id={'lead-'+lead.id} key={lead.id}>
-        <summary>{d.name} · {config.services[d.service]?.name||d.service} · {lead.status}{d.urgency==='urgent'?' · Urgent':''}</summary>
+        <summary>{d.name||d.phone} · {config.services[d.service]?.name||d.service} · {lead.status}{d.urgency==='urgent'?' · Urgent':''}</summary>
         <p>{d.company&&d.company+' · '}<a href={'mailto:'+d.email}>{d.email}</a> · <a href={'tel:'+d.phone}>{d.phone}</a></p>
-        <p>{d.location} · {d.customer} · {d.property}{d.preferredDate&&' · '+d.preferredDate}</p>
-        <p>{d.requirements}</p>
+        {[d.location,d.customer,d.property,d.preferredDate].some(Boolean)&&<p>{[d.location,d.customer,d.property,d.preferredDate].filter(Boolean).join(' · ')}</p>}
+        {d.requirements&&<p>{d.requirements}</p>}
         <dl>{Object.entries(d.answers||{}).filter(([,value])=>value).map(([key,value])=><div key={key}><dt>{key}</dt><dd>{value}</dd></div>)}</dl>
         <p>Reference {lead.id} · {stamp(lead.created_at)}</p>
         <p>{Object.entries(d.campaign||{}).filter(([,value])=>value).map(([key,value])=>key+' '+value).join(' · ')}</p>

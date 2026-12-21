@@ -41,7 +41,28 @@ function choice(label: string,key: string,values: string[]) {
 function answer(label: string,key: string) {
   return `<label>${label}<input name="answer_${key}" maxlength="250"></label>`;
 }
-function quote(config: FunnelConfig,slug: string,params: URLSearchParams,inline: boolean) {
+function callbackQuote(config: FunnelConfig, slug: string, params: URLSearchParams) {
+  return `<section class="quote quote-inline" id="quote" aria-labelledby="quote-heading">
+  <div class="paper">
+  <h2 id="quote-heading">Request snow removal</h2>
+  <p class="quote-intro">Leave your contact details. Our team will call to confirm availability and give you an estimate.</p>
+  <noscript>Enable JavaScript to request a callback.${config.phone?' Or call '+escape(config.phone)+'.':''}</noscript>
+  <form id="quote-form">
+  <input type="hidden" name="form" value="snow-callback">
+  <input type="hidden" name="service" value="${escape(slug)}">
+  <input type="hidden" name="customer" value="${escape(params.get('customer') || (slug==='commercial-snow-removal'?'business':''))}">
+  <label>Phone<input type="tel" name="phone" autocomplete="tel" required maxlength="30"></label>
+  <label>Email<input type="email" name="email" autocomplete="email" required maxlength="200"></label>
+  <label class="urgent"><input type="checkbox" name="urgency" value="urgent"> I need urgent snow removal</label>
+  <label class="trap" aria-hidden="true">Website<input name="website" tabindex="-1" autocomplete="off"></label>
+  <button type="submit">Request a callback <span aria-hidden="true">↗</span></button>
+  </form>
+  <p id="form-status" role="status" aria-live="polite"></p>
+  <div id="confirmation" hidden><h2 tabindex="-1">Request received.</h2><p>Our team will call you about your snow removal request.</p><code></code></div>
+  </div></section>`;
+}
+
+function quote(config: FunnelConfig,slug: string,params: URLSearchParams) {
   const audience = params.get('customer') || '';
   const serviceOptions = Object.entries(config.services).filter(([,item])=>item.availability!=='unavailable').map(([id,item])=>
     `<option value="${id}" data-kind="${escape(item.kind)}" data-question="${escape(item.questions)}" ${id===slug?'selected':''}>${escape(item.name)}</option>`).join('');
@@ -50,26 +71,23 @@ function quote(config: FunnelConfig,slug: string,params: URLSearchParams,inline:
   const locationField = '<label>Address or postal code<input name="location" required maxlength="200" placeholder="Enter address or postal code"></label>';
   const timingFields = `<label>Preferred date (optional)<input type="date" name="preferredDate"></label>
   <label>Timing<select name="urgency"><option value="flexible">Flexible</option><option value="soon">As soon as available</option><option value="urgent">Urgent request</option></select></label>`;
-  const steps = inline ? ['Property','Service details','Contact'] : ['Service','Location','Project','Contact'];
-  return `<section class="${inline?'quote quote-inline':'quote wrap'}" id="quote" aria-labelledby="quote-heading">
-  ${inline?'':`
-  <div><h2 id="quote-heading">Tell us what you need.</h2><p>Share a few details so the Quality Pros team can review your request, confirm availability and follow up.</p></div>`}
-  <div class="paper">${inline?`<h2 id="quote-heading">Get a free estimate</h2><p class="quote-intro">Tell us where you need service. We’ll confirm availability and pricing for your property.</p>`:''}
+  const steps = ['Service','Location','Project','Contact'];
+  return `<section class="quote wrap" id="quote" aria-labelledby="quote-heading">
+  <div><h2 id="quote-heading">Tell us what you need.</h2><p>Share a few details so the Quality Pros team can review your request, confirm availability and follow up.</p></div>
+  <div class="paper">
   <ol id="progress">${steps.map((item,index)=>`<li data-progress${index===0?' aria-current="step"':''}>${item}</li>`).join('')}</ol>
   <noscript>Enable JavaScript to send an estimate request.${config.phone?' You can also call '+escape(config.phone)+'.':''}</noscript>
   <form id="quote-form">
-  <fieldset data-step><legend tabindex="-1">${inline?'Start with your property':'What can we help with?'}</legend>
+  <fieldset data-step><legend tabindex="-1">What can we help with?</legend>
   <label>Service<select name="service" required><option value="">Choose a service</option>${serviceOptions}</select></label>
-  ${inline?locationField:customerField}
+  ${customerField}
   <label>Property type<select name="property" required><option value="">Choose a property type</option><option value="home">Home</option><option value="commercial">Commercial property</option><option value="multi-property">Multiple properties</option><option value="other">Other or not sure yet</option></select></label>
-  <button type="button" data-next>${inline?'Continue to service details':'Continue'}</button></fieldset>
-  ${inline?'':`
+  <button type="button" data-next>Continue</button></fieldset>
   <fieldset data-step hidden><legend tabindex="-1">Where is the property?</legend>
   ${locationField}
   ${timingFields}
-  <div class="buttons"><button type="button" data-back>Back</button><button type="button" data-next>Continue</button></div></fieldset>`}
+  <div class="buttons"><button type="button" data-back>Back</button><button type="button" data-next>Continue</button></div></fieldset>
   <fieldset data-step hidden><legend tabindex="-1">Tell us about the work.</legend>
-  ${inline?customerField+timingFields:''}
   <div data-kind="snow">${choice('Areas to clear','area',['Driveway','Walkway or sidewalk','Parking lot','Multiple areas'])}${answer('Approximate property size (optional)','size')}${choice('Service frequency','frequency',['One-time','Recurring','Seasonal contract'])}${choice('Is salting needed?','salt',['Yes','No'])}${choice('Current arrangement','current',['New requirement','Existing contractor','Backup coverage'])}</div>
   <div data-kind="renovation">${answer('Rooms or areas (optional)','area')}${answer('Approximate budget range (optional)','budget')}</div>
   <div data-kind="outdoor">${answer('Approximate area (optional)','size')}${answer('Preferred materials (optional)','materials')}${answer('Approximate budget (optional)','budget')}${choice('Spring planning','spring',['Spring consultation','Later in the year'])}</div>
@@ -126,13 +144,12 @@ export function renderFunnel(config: FunnelConfig,slug: string,params: URLSearch
   const heroImage = offer ? imageFor(offer,snowLanding?'snow-removal':slug) : season.image;
   const available = Object.keys(config.services);
   const hasQuote = service ? service.availability!=='unavailable' : available.some(id=>config.services[id].availability!=='unavailable');
-  const inlineQuote = snowHero && hasQuote;
   const selectedService = snowLanding ? ['property-manager','business'].includes(audience || '')
     ? 'commercial-snow-removal' : 'snow-removal' : slug;
-  const quoteService = config.services[selectedService]?.availability === 'unavailable' && snowLanding
-    ? ['snow-removal','residential-snow-removal','commercial-snow-removal'].find(id => config.services[id] && config.services[id].availability !== 'unavailable') || ''
-    : selectedService;
-  const cta = offer?.cta || season.cta || config.cta || 'Get a Free Estimate';
+  const quoteService = (snowLanding ? [selectedService,'snow-removal','residential-snow-removal','commercial-snow-removal'] : [selectedService])
+    .find(id => config.services[id]?.kind === 'snow' && config.services[id].availability !== 'unavailable');
+  const inlineQuote = !!quoteService;
+  const cta = inlineQuote ? 'Request a callback' : offer?.cta || season.cta || config.cta || 'Get a Free Estimate';
   const snowOptions = ['residential-snow-removal','commercial-snow-removal','ice-management'];
   const snowDescriptions: Record<string,string> = {
     'residential-snow-removal':'Clear driveways, front steps and walkways around your home.',
@@ -149,15 +166,19 @@ export function renderFunnel(config: FunnelConfig,slug: string,params: URLSearch
   const featured = [...new Set([...(audience?[favourite]:[]),...season.featured])];
   const featuredVisible = featured.filter(id=>config.services[id] && config.services[id].availability!=='unavailable');
   const second = service ? related : featuredVisible;
-  const winterCards = snowLanding ? snowOptions.filter(id=>config.services[id] && config.services[id].availability!=='unavailable') : [];
-  const otherCards = second.filter(id=>!winterCards.includes(id) && !(snowLanding && id==='snow-removal'));
+  const otherCards = snowHero
+    ? second.filter(id=>config.services[id]?.kind!=='snow')
+    : second;
   const showWinterPhoto = heroImage.startsWith('/sales-experiment/') && snowHero;
   const pageUrl = origin+(slug ? funnelPrefix+'/'+slug : '/');
   const banner=season.banner || config.banner;
   const portfolioSite = portfolioOrigin();
-  const portfolio = lines(service?.portfolio || '')
+  const portfolioServices = snowHero ? [offer,...snowOptions.map(id=>config.services[id])] : [service];
+  const portfolio = [...new Set(portfolioServices.flatMap(item=>lines(item?.portfolio || '')))]
     .filter(url=>/^\/(?!\/)[\w/.-]+$/.test(url)||/^https:\/\/[^\s<>]+$/.test(url))
     .map(url=>url.startsWith('/')?new URL(url,portfolioSite).href:url);
+  const galleryPhotos = snowHero ? portfolio.filter(url=>/\.(?:avif|jpe?g|png|webp)(?:[?#]|$)/i.test(url)) : [];
+  const projectLinks = portfolio.filter(url=>!galleryPhotos.includes(url));
   const faq = lines(service?.faq || '').map(line=>line.split('|')).filter(pair=>pair.length===2);
   return `<!doctype html><html lang="en-CA"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <title>${escape((snowLanding ? 'Snow Removal for Homes & Businesses' : service?.name || 'Seasonal property services')+' | Quality Pros')}</title>
@@ -171,26 +192,32 @@ export function renderFunnel(config: FunnelConfig,slug: string,params: URLSearch
   ${banner?`<p class="campaign">${escape(banner)}</p>`:''}
   <main id="main"><section class="hero wrap${snowHero?' snow-hero':''}${inlineQuote?' hero-with-quote':''}"><div class="hero-copy">${label?`<p class="eyebrow">${escape(label)}</p>`:''}<h1>${escape(title)}</h1>
   <p>${escape(description)}</p><div class="buttons">${hasQuote?`<a class="button" href="#quote">${escape(cta)} <span aria-hidden="true">↗</span></a>`:''}
-  <a class="text-link" href="${service?link():winterCards.length?'#winter-services':'#services'}">${service?'Browse all services':winterCards.length?'See winter services':'Explore '+escape(config.season)+' services'} <span aria-hidden="true">↓</span></a></div>
+  <a class="text-link" href="${snowHero?'#snow-gallery':service?link():'#services'}">${snowHero?'View snow removal gallery':service?'Browse all services':'Explore '+escape(config.season)+' services'} <span aria-hidden="true">↓</span></a></div>
   ${offer&&(service||['limited','future','unavailable'].includes(offer.availability))?`<p class="availability">${escape(info[offer.availability])}</p>`:''}
   ${snowLanding&&(offer?.areas||config.areas)?`<p class="availability">Service areas: ${escape(offer?.areas||config.areas)}</p>`:''}</div>
-  ${inlineQuote?quote(config,quoteService,params,true):''}
+  ${quoteService?callbackQuote(config,quoteService,params):''}
   <figure class="hero-media">${image(heroImage,snowHero?'Snow removal service illustration':'Seasonal property and renovation inspiration','eager')}
   ${heroImage==='/sales-experiment/winter.webp'?'<figcaption>Snow clearing in Québec City · illustrative photo</figcaption>':''}
   ${showWinterPhoto&&heroImage!=='/sales-experiment/winter.webp'?'<figcaption>Illustrative service photo</figcaption>':''}
   ${!snowHero&&!service&&season.video?`<figcaption><a href="${escape(season.video)}">Watch seasonal video ↗</a></figcaption>`:''}</figure></section>
-  ${winterCards.length?`<section class="section wrap" id="winter-services"><h2>Choose your winter service</h2><div class="services">${winterCards.map(card).join('')}</div></section>`:''}
+  ${snowHero?`<section class="section wrap" id="snow-gallery"><h2>Snow removal gallery</h2>
+    <div class="services snow-gallery">${galleryPhotos.map(src=>`<figure><a href="${escape(src)}">${image(src,'Snow removal project photo')}</a></figure>`).join('')}
+    ${snowOptions.filter(id=>config.services[id] && (config.services[id].image || !galleryPhotos.length)).map(id=>{
+      const item=config.services[id];
+      return `<figure>${image(imageFor(item,id),item.name)}<figcaption><a href="${link(id)}">${escape(item.name)}</a>${item.image?'':'<small>Illustrative photo</small>'}</figcaption></figure>`;
+    }).join('')}</div>
+    ${projectLinks.length?`<ul class="portfolio-links">${projectLinks.map((url,index)=>`<li><a class="text-link" href="${escape(url)}">View snow removal project ${index+1} ↗</a></li>`).join('')}</ul>`:''}</section>`:''}
   ${otherCards.length?`<section class="section wrap" id="services"><h2>${service?'Explore related services':'More '+escape(config.season)+' services'}</h2><div class="services">${otherCards.map(card).join('')}</div></section>`:''}
   ${snowLanding&&hasQuote?`<section class="section wrap winter-cta"><div><h2>Need snow cleared?</h2><p>Tell us which areas need clearing and when you need service.</p></div><a class="button" href="#quote">${escape(cta)} <span aria-hidden="true">↗</span></a></section>`:''}
   ${!service?`<section class="audiences"><div class="wrap"><h2>Who are you planning for?</h2><div class="audience-list">${Object.entries(audiences).map(([id,name])=>`<a href="${link(id==='homeowner'?'residential-snow-removal':id==='property-manager'?'property-maintenance':id==='business'?'commercial-snow-removal':'contractor-partnership',id)}">${name} <span aria-hidden="true">↗</span></a>`).join('')}</div></div></section>
     <section class="section wrap"><h2>Plan a spring project</h2><p>Share plans for landscaping, patios, driveways, retaining walls, decks or other outdoor work. We’ll review timing with you.</p><a class="text-link" href="${link('spring-booking')}">Explore spring bookings ↗</a></section>`:''}
   ${service&&lines(service.benefits).length?`<section class="section wrap"><h2>Service options</h2><ul>${lines(service.benefits).map(value=>`<li>${escape(value)}</li>`).join('')}</ul></section>`:''}
-  ${portfolio.length?`<section class="section wrap"><h2>Related projects</h2><ul>${portfolio.map((url,i)=>`<li><a class="text-link" href="${escape(url)}">View project ${i+1} ↗</a></li>`).join('')}</ul></section>`:''}
+  ${!snowHero&&portfolio.length?`<section class="section wrap"><h2>Related projects</h2><ul>${portfolio.map((url,i)=>`<li><a class="text-link" href="${escape(url)}">View project ${i+1} ↗</a></li>`).join('')}</ul></section>`:''}
   ${service?`<section class="section wrap"><h2>Getting an estimate</h2><p>Tell us about the work, the property and your timeline. We’ll confirm scope and availability before quoting.</p>
   ${config.areas||service.areas?`<p>Service areas: ${escape(service.areas||config.areas)}</p>`:''}
   <details><summary>Can I request urgent or recurring service?</summary><p>Yes. Include your preferred schedule in the form so the team can check availability.</p></details>
   ${faq.map(([question,answer])=>`<details><summary>${escape(question)}</summary><p>${escape(answer)}</p></details>`).join('')}</section>`:''}
-  ${hasQuote&&!inlineQuote?quote(config,slug,params,false):''}
+  ${hasQuote&&!inlineQuote?quote(config,slug,params):''}
   ${!service?`<section class="section wrap"${otherCards.length?'':' id="services"'}><h2>All services</h2><ul class="all-services">${available.map(id=>`<li><a href="${link(id)}">${escape(config.services[id].name)}</a></li>`).join('')}</ul></section>`:''}
   </main><footer><div class="wrap bar"><div class="brand">Quality<span>Pros</span></div>${config.phone?`<a href="tel:${escape(config.phone.replace(/[^+\d]/g,''))}">${escape(config.phone)}</a>`:''}<a href="${escape(portfolioSite)}/projects">Browse project portfolios ↗</a></div></footer>
   ${hasQuote?`<aside class="mobile-cta">${config.phone?`<a class="text-link" href="tel:${escape(config.phone.replace(/[^+\d]/g,''))}">Call Quality Pros</a>`:''}<a class="button" href="#quote">Request estimate ↗</a></aside>`:''}
