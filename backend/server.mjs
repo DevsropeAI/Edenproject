@@ -118,6 +118,7 @@ export function createApi({
   contractorProjectYoutube = false,
   contractorProjectDrive = false,
   contractorListCategories = false,
+  contractorSlugHistory = false,
   contractorProfileReviews = false,
   contractorProjectTags = false,
   contractorProjectPhotoTitles = false,
@@ -160,13 +161,13 @@ export function createApi({
 
   const portfolio=createContractorPortfolio({
     db,
-    enabled:contractorPublicProfiles
+    enabled:contractorPublicProfiles,slugHistoryEnabled:contractorSlugHistory
   });
   const showcase=createContractorShowcase({
     db,enabled:contractorShowcase,reviewsEnabled:contractorProfileReviews,
     projectTagsEnabled:contractorProjectTags,projectPhotoTitlesEnabled:contractorProjectPhotoTitles,
     projectYoutubeEnabled:contractorProjectYoutube,projectDriveEnabled:contractorProjectDrive,
-    listCategoriesEnabled:contractorListCategories
+    listCategoriesEnabled:contractorListCategories,slugHistoryEnabled:contractorSlugHistory
   });
   const materials=createContractorMaterials(db);
   const websiteProjects=createWebsiteProjects({db,enabled:websiteProjectsEnabled});
@@ -247,7 +248,7 @@ export function createApi({
               if(contractorPublicProfiles){
                 await ensureContractorPublicProfile(
                   transactionRun,userId,
-                  preparedProfile.profile.businessName
+                  preparedProfile.profile.businessName,contractorSlugHistory
                 );
               }
             }

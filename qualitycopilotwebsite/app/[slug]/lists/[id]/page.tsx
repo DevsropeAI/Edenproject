@@ -3,11 +3,11 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ContractorCollectionHeader, ContractorMobileContact, contractorListMedia } from '@/components/contractor-collections';
 import { ProjectMediaGrid } from '@/components/contractor-profile';
-import { contractorProjectUrl, getContractor, mediaIdPattern } from '@/lib/contractor-source';
+import { contractorProjectUrl, getContractor, mediaIdPattern, redirectContractorSlug, type ContractorQuery } from '@/lib/contractor-source';
 
 type Props = {
   params: Promise<{ slug: string; id: string }>;
-  searchParams: Promise<{ media?: string | string[] }>;
+  searchParams: ContractorQuery;
 };
 
 async function findList({ slug, id }: Awaited<Props['params']>) {
@@ -26,6 +26,7 @@ export default async function ContractorListPage({ params, searchParams }: Props
   const [list, query] = await Promise.all([params.then(findList), searchParams]);
   if (!list) notFound();
   const { contractor, category } = list;
+  await redirectContractorSlug((await params).slug, contractor.slug, `/lists/${category.id}`, searchParams);
   const { projects, items } = contractorListMedia(contractor, category);
   const index = typeof query.media === 'string' ? Number(query.media) - 1 : -1;
   const initialIndex = Number.isInteger(index) && index >= 0 && index < items.length ? index : null;

@@ -8,7 +8,7 @@ import {randomUUID} from 'node:crypto';
 import {decodeImage} from './contractor-profile-media.mjs';
 import {image as validateLogo} from './marketplace.mjs';
 import {ensureContractorPublicProfile} from './contractor-public-profile-identity.mjs';
-import {contractorSlug,validContractorSlug} from './contractor-public-slug.mjs';
+import {validContractorSlug} from './contractor-public-slug.mjs';
 
 const fail=(status,message)=>{
   throw Object.assign(Error(message),{status});
@@ -244,7 +244,7 @@ export function projectDriveUrls(links){
   return [...urls.values()];
 }
 
-export function createContractorShowcase({db,enabled=false,reviewsEnabled=false,projectTagsEnabled=false,projectPhotoTitlesEnabled=false,projectYoutubeEnabled=false,projectDriveEnabled=false,listCategoriesEnabled=false}){
+export function createContractorShowcase({db,enabled=false,reviewsEnabled=false,projectTagsEnabled=false,projectPhotoTitlesEnabled=false,projectYoutubeEnabled=false,projectDriveEnabled=false,listCategoriesEnabled=false,slugHistoryEnabled=false}){
   async function listCategories(run,contractorId){
     if(!listCategoriesEnabled)return [];
     const rows=await run(`SELECT id,name,project_ids AS projectIds,featured_keys AS featuredKeys
@@ -298,9 +298,10 @@ export function createContractorShowcase({db,enabled=false,reviewsEnabled=false,
       return {deleted:true};
     });
   }
-  async function loadEntities(run, contractorId) {
+  async function loadEntities(run, contractorId, kinds=Object.keys(entities)) {
     const lists = {};
-    for (const [kind, config] of Object.entries(entities)) {
+    for (const kind of kinds) {
+      const config=entities[kind];
       const withTags = kind === 'projects' && projectTagsEnabled;
       const rows = await run(
         'SELECT ' + config.select + (withTags ? ',tags' : '') +
@@ -357,7 +358,7 @@ export function createContractorShowcase({db,enabled=false,reviewsEnabled=false,
     });
   }
 
-  async function transaction(contractorId,work){
+  async function transaction(contractorId,work,{lock=true}={}){
     if(!enabled)fail(503,'The contractor showcase needs migration 011.');
     if(typeof contractorId!=='string'||!/^[a-f0-9]{64}$/.test(contractorId)){
       fail(400,'Invalid contractor.');
@@ -370,7 +371,7 @@ export function createContractorShowcase({db,enabled=false,reviewsEnabled=false,
       const first=async(sql,...args)=>(await run(sql,...args))[0];
 
       const user=await first(
-        'SELECT id,name,phone,service FROM users WHERE id=? AND contractor=1 FOR UPDATE',
+        'SELECT id,name,phone,service,email FROM users WHERE id=? AND contractor=1'+(lock?' FOR UPDATE':''),
         contractorId
       );
       if(!user)fail(404,'Contractor unavailable.');
@@ -460,7 +461,7 @@ export function createContractorShowcase({db,enabled=false,reviewsEnabled=false,
   }
 
   // Creates the showcase row (prefilled from registration) on first write.
-  async function ensure(ctx){
+  async function ensure(ctx,businessName){
     const existing=await ctx.first(
       'SELECT contractor_id FROM contractor_showcase_profiles WHERE contractor_id=? FOR UPDATE',
       ctx.contractorId
@@ -482,35 +483,26 @@ export function createContractorShowcase({db,enabled=false,reviewsEnabled=false,
     );
     await replaceNames(ctx,'contractor_showcase_services',initial.services);
     await replaceNames(ctx,'contractor_showcase_areas',initial.areas);
-    await syncSlug(ctx,value.business_name);
+    await ensureContractorPublicProfile(ctx.run,ctx.contractorId,businessName??value.business_name,slugHistoryEnabled);
   }
 
-  // The public profile lives at /<slug>, where the slug is built from the
-  // business name. It is reserved on first save and follows name changes
-  // (with -2, -3… when another business already uses that name).
-  async function syncSlug(ctx,name){
-    const current=await ctx.first(
-      'SELECT slug FROM contractor_public_profiles WHERE contractor_id=?',ctx.contractorId
-    );
-    if(!current){
-      await ensureContractorPublicProfile(ctx.run,ctx.contractorId,name);
-      return;
-    }
-    const base=contractorSlug(name,1);
-    if(current.slug===base||new RegExp('^'+base+'-\\d+$').test(current.slug))return;
-    for(let attempt=1;attempt<=500;attempt++){
-      const slug=contractorSlug(name,attempt);
-      const taken=await ctx.first(
-        'SELECT contractor_id FROM contractor_public_profiles WHERE slug=?',slug
-      );
-      if(taken&&taken.contractor_id!==ctx.contractorId)continue;
-      await ctx.run(
-        'UPDATE contractor_public_profiles SET slug=?,version=version+1 WHERE contractor_id=?',
-        slug,ctx.contractorId
-      );
-      return;
-    }
-    fail(409,'Could not allocate a unique profile address for this business name.');
+  async function saveSlug(contractorId,body){
+    if(!slugHistoryEnabled)fail(503,'Public URL editing requires migration 027.');
+    const slug=typeof body?.slug==='string'?body.slug.trim().toLowerCase():'';
+    if(!validContractorSlug(slug))fail(400,'Use letters, numbers and single hyphens for the public URL.');
+    return transaction(contractorId,async(ctx)=>{
+      const current=await ctx.first('SELECT slug FROM contractor_public_profiles WHERE contractor_id=?',contractorId);
+      if(!current)fail(404,'Save the contractor profile before editing its public URL.');
+      if(current.slug===slug)return {slug};
+      try{
+        await ctx.run('INSERT INTO contractor_profile_slugs (slug,contractor_id) VALUES (?,?)',slug,contractorId);
+      }catch(error){
+        if(error.code==='ER_DUP_ENTRY')fail(409,'That public URL is already in use or reserved by a previous link.');
+        throw error;
+      }
+      await ctx.run('UPDATE contractor_public_profiles SET slug=?,version=version+1 WHERE contractor_id=?',slug,contractorId);
+      return {slug};
+    });
   }
 
   async function owned(ctx,kind,id){
@@ -570,7 +562,10 @@ export function createContractorShowcase({db,enabled=false,reviewsEnabled=false,
     };
   }
 
-  async function get(contractorId){
+  async function get(contractorId,section='all'){
+    const all=section==='all';
+    const kinds=all?Object.keys(entities):section==='list-categories'?['projects']:Object.hasOwn(entities,section)?[section]:[];
+    const types=Object.keys(ownerTypes).filter(type=>all||type==='cover_photo'||kinds.includes(ownerTypes[type].entity));
     return transaction(contractorId,async(ctx)=>{
       const id=contractorId;
       const row=await ctx.first(
@@ -590,7 +585,7 @@ export function createContractorShowcase({db,enabled=false,reviewsEnabled=false,
         otherSocialLinks:parseJson(row.other_social_links)??[]
       }:initial.profile;
 
-      const lists=await loadEntities(ctx.run,id);
+      const lists=await loadEntities(ctx.run,id,kinds);
       const names=async(table)=>(await ctx.run(
         'SELECT name FROM '+table+' WHERE contractor_id=? ORDER BY sort_order,created_at',id
       )).map(item=>item.name);
@@ -600,11 +595,11 @@ export function createContractorShowcase({db,enabled=false,reviewsEnabled=false,
          media_type AS mediaType,mime_type AS mimeType,
          size_bytes AS sizeBytes,sort_order AS sortOrder${projectPhotoTitlesEnabled?',photo_title AS photoTitle':''}
          FROM contractor_showcase_media WHERE contractor_id=?
-         AND owner_type IN (`+Object.keys(ownerTypes).map(()=>'?').join(',')+`)
-         ORDER BY sort_order,created_at,id`,id,...Object.keys(ownerTypes)
+         AND owner_type IN (`+types.map(()=>'?').join(',')+`)
+         ORDER BY sort_order,created_at,id`,id,...types
       )).map(item=>({...item,sizeBytes:Number(item.sizeBytes)}));
 
-      for(const ideabook of lists.ideabooks){
+      for(const ideabook of lists.ideabooks??[]){
         ideabook.imageCount=media.filter(item=>
           item.ownerId===ideabook.id&&item.ownerType==='ideabook_image'
         ).length;
@@ -631,25 +626,27 @@ export function createContractorShowcase({db,enabled=false,reviewsEnabled=false,
         hasRegistration:Object.keys(ctx.registration).length>0,
         supportsZipImport:true,
         supportsListCategories:listCategoriesEnabled,
-        listCategories:await listCategories(ctx.run,id),
+        supportsSlugEditing:slugHistoryEnabled,
+        ...(section==='profile'?{account:{name:ctx.user.name,email:ctx.user.email,phone:ctx.user.phone}}:{}),
+        ...(all||section==='list-categories'?{listCategories:await listCategories(ctx.run,id)}:{}),
         profile,
         hasLogo:Boolean(logo),
         mainServices:await mainServices(ctx),
-        services:row?await names('contractor_showcase_services'):initial.services,
-        areas:row?await names('contractor_showcase_areas'):initial.areas,
+        ...(all||section==='services'?{services:row?await names('contractor_showcase_services'):initial.services}:{}),
+        ...(all||section==='areas'?{areas:row?await names('contractor_showcase_areas'):initial.areas}:{}),
         ...lists,
-        reviews:await profileReviews(ctx.run,id),
+        ...(all||section==='reviews'?{reviews:await profileReviews(ctx.run,id)}:{}),
         media,
-        stats:await stats(ctx),
+        ...(all||section==='summary'?{stats:await stats(ctx)}:{}),
         publicProfile
       };
-    });
+    },{lock:false});
   }
 
   async function saveProfile(contractorId,body){
     const value=validateProfile(body);
     return transaction(contractorId,async(ctx)=>{
-      await ensure(ctx);
+      await ensure(ctx,value.business_name);
       if(value.mainServiceIds!==undefined){
         value.business_category=await saveMainServices(ctx,value.mainServiceIds);
       }else{
@@ -668,7 +665,7 @@ export function createContractorShowcase({db,enabled=false,reviewsEnabled=false,
         value.instagram_url,value.x_url,JSON.stringify(value.other_social_links),
         contractorId
       );
-      await syncSlug(ctx,value.business_name);
+      await ensureContractorPublicProfile(ctx.run,contractorId,value.business_name,slugHistoryEnabled);
       return {saved:true};
     });
   }
@@ -991,7 +988,7 @@ export function createContractorShowcase({db,enabled=false,reviewsEnabled=false,
       const profile=await ctx.first(
         'SELECT business_name FROM contractor_showcase_profiles WHERE contractor_id=?',contractorId
       );
-      await ensureContractorPublicProfile(ctx.run,contractorId,profile.business_name);
+      await ensureContractorPublicProfile(ctx.run,contractorId,profile.business_name,slugHistoryEnabled);
       await ctx.run(
         `UPDATE contractor_public_profiles
          SET published=?,show_phone=?,show_address=?,version=version+1
@@ -1054,6 +1051,10 @@ export function createContractorShowcase({db,enabled=false,reviewsEnabled=false,
     };
   }
 
+  const slugOwner=slugHistoryEnabled
+    ? 'p.contractor_id=(SELECT contractor_id FROM contractor_profile_slugs WHERE slug=?)'
+    : 'p.slug=?';
+
   async function publicProfile(slug){
     if(!enabled||!validContractorSlug(slug))unavailable();
     const [row]=await query(
@@ -1061,7 +1062,7 @@ export function createContractorShowcase({db,enabled=false,reviewsEnabled=false,
        FROM contractor_public_profiles p
        JOIN users u ON u.id=p.contractor_id
        JOIN contractor_showcase_profiles s ON s.contractor_id=p.contractor_id
-       WHERE p.slug=? AND p.published=1 AND u.contractor=1 AND u.blocked=0`,
+       WHERE ${slugOwner} AND p.published=1 AND u.contractor=1 AND u.blocked=0`,
       slug
     );
     if(!row)unavailable();
@@ -1143,7 +1144,7 @@ export function createContractorShowcase({db,enabled=false,reviewsEnabled=false,
        FROM contractor_showcase_media m
        JOIN contractor_public_profiles p ON p.contractor_id=m.contractor_id
        JOIN users u ON u.id=p.contractor_id
-       WHERE p.slug=? AND m.id=? AND p.published=1
+       WHERE ${slugOwner} AND m.id=? AND p.published=1
        AND u.contractor=1 AND u.blocked=0
        AND m.owner_type IN (`+Object.keys(ownerTypes).map(()=>'?').join(',')+`)`,
       slug,id,...Object.keys(ownerTypes)
@@ -1157,7 +1158,7 @@ export function createContractorShowcase({db,enabled=false,reviewsEnabled=false,
   }
 
   return {
-    get,saveProfile,savePublication,publicProfile,publicMedia,publicDirectory,saveListCategory,deleteListCategory,
+    get,saveProfile,saveSlug,savePublication,publicProfile,publicMedia,publicDirectory,saveListCategory,deleteListCategory,
     saveServices:saveNames('contractor_showcase_services','services'),
     saveAreas:saveNames('contractor_showcase_areas','areas'),
     saveEntity,deleteEntity,saveReview,deleteReview,

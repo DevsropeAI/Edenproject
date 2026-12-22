@@ -3,9 +3,9 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ProjectMediaGrid, ShareButton } from '@/components/contractor-profile';
 import { ContractorMobileContact, contractorProjectMedia } from '@/components/contractor-collections';
-import { contractorProjectUrl, getContractor, mediaIdPattern, mediaUrl, projectPhotoIds } from '@/lib/contractor-source';
+import { contractorProjectUrl, getContractor, mediaIdPattern, mediaUrl, projectPhotoIds, redirectContractorSlug, type ContractorQuery } from '@/lib/contractor-source';
 
-type Props = { params: Promise<{ slug: string; projectId: string }> };
+type Props = { params: Promise<{ slug: string; projectId: string }>; searchParams: ContractorQuery };
 
 async function findProject({ slug, projectId }: Awaited<Props['params']>) {
   if (!mediaIdPattern.test(projectId)) return null;
@@ -19,11 +19,12 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return { title: result ? `${result.project.name} · ${result.contractor.businessName}` : 'Project unavailable' };
 }
 
-export default async function ContractorProjectPage({ params }: Props) {
+export default async function ContractorProjectPage({ params, searchParams }: Props) {
   const result = await findProject(await params);
   if (!result) notFound();
   const { contractor, project } = result;
   const { slug } = contractor;
+  await redirectContractorSlug((await params).slug, slug, `/projects/${project.id}`, searchParams);
   const photos = projectPhotoIds(project);
   const items = contractorProjectMedia(slug, project);
 

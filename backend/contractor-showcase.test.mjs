@@ -12,6 +12,59 @@ const id='a'.repeat(64);
 const base='/api/admin/contractor-showcase/'+id;
 const uuid='12345678-1234-1234-1234-123456789abc';
 
+test('Admin profile and project tabs fetch scoped data without locking the contractor',async()=>{
+  const queries=[];
+  const execute=async(sql,args)=>{
+    queries.push({sql,args});
+    if(sql.includes('FROM users WHERE'))return [[{id,name:'Contractor',email:'pro@example.com'}]];
+    if(sql.includes('FROM contractor_showcase_profiles'))return [[{business_name:'Garden Pro'}]];
+    if(sql.includes('FROM contractor_showcase_projects'))return [[{id:uuid,name:'Patio'}]];
+    return [[]];
+  };
+  const db={getConnection:async()=>({execute,beginTransaction:async()=>{},commit:async()=>{},rollback:async()=>{},release(){}})};
+  const showcase=createContractorShowcase({db,enabled:true,reviewsEnabled:true,listCategoriesEnabled:true});
+  const profile=await showcase.get(id,'profile');
+  assert.equal(profile.account.email,'pro@example.com');
+  assert.equal(profile.projects,undefined);
+  assert.ok(queries.every(({sql})=>!/FOR UPDATE|contractor_showcase_projects|contractor_profile_reviews|COUNT\(/.test(sql)));
+  assert.deepEqual(queries.find(({sql})=>sql.includes('FROM contractor_showcase_media')).args,[id,'cover_photo']);
+  queries.length=0;
+  const projects=await showcase.get(id,'projects');
+  assert.equal(projects.projects[0].name,'Patio');
+  assert.equal(projects.ideabooks,undefined);
+  assert.deepEqual(queries.find(({sql})=>sql.includes('FROM contractor_showcase_media')).args,[id,'cover_photo','project_cover','project_image','project_video']);
+});
+
+test('slug changes retain old URLs, reject reserved names and leave business renames independent',async()=>{
+  let slug='garden-pro';
+  const reserved=new Map([[slug,id],['another-company','b'.repeat(64)]]);
+  const execute=async(sql,args)=>{
+    if(sql.includes('FROM users WHERE'))return [[{id,name:'Garden Pro'}]];
+    if(sql.includes('FROM contractor_public_profiles p')){
+      assert.match(sql,/contractor_profile_slugs.*p\.published=1/);
+      return [reserved.get(args[0])===id?[{contractor_id:id,slug}]:[]];
+    }
+    if(sql.startsWith('SELECT slug FROM contractor_public_profiles'))return [[{slug}]];
+    if(sql.startsWith('INSERT INTO contractor_profile_slugs')){
+      if(reserved.has(args[0]))throw Object.assign(Error('Duplicate'),{code:'ER_DUP_ENTRY'});
+      reserved.set(...args);
+    }
+    if(sql.startsWith('UPDATE contractor_public_profiles SET slug'))slug=args[0];
+    if(sql.includes('FROM contractor_showcase_profiles'))return [[{contractor_id:id,business_category:'Landscaping'}]];
+    if(sql.includes('COUNT(*)'))return [[{n:0}]];
+    return [[]];
+  };
+  const db={execute,getConnection:async()=>({execute,beginTransaction:async()=>{},commit:async()=>{},rollback:async()=>{},release(){}})};
+  const showcase=createContractorShowcase({db,enabled:true,slugHistoryEnabled:true});
+  assert.deepEqual(await showcase.saveSlug(id,{slug:'garden-studio'}),{slug:'garden-studio'});
+  await showcase.saveProfile(id,{businessName:'Garden Company'});
+  assert.equal((await showcase.publicProfile('garden-pro')).slug,'garden-studio');
+  assert.equal((await showcase.publicProfile('garden-studio')).slug,'garden-studio');
+  await assert.rejects(showcase.saveSlug(id,{slug:'another-company'}),{status:409});
+  await assert.rejects(showcase.saveSlug(id,{slug:'garden-pro'}),{status:409});
+  await assert.rejects(showcase.saveSlug(id,{slug:'projects'}),{status:400});
+});
+
 test('directory returns public profiles with active service IDs and pictured projects',async()=>{
   const slug='quality-material';
   const db={execute:async sql=>{

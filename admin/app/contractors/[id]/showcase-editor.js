@@ -209,7 +209,7 @@ function EntitySection({kind,title,data,contractorId,request,refresh,run,busy,se
       const found=data.media
         .filter(media=>media.ownerType===type&&media.ownerId===item.id&&media.mediaType==='image')
         .sort((a,b)=>a.sortOrder-b.sortOrder)[0];
-      if(found)return mediaUrl(contractorId,found.id);
+      if(found)return mediaUrl(contractorId,found.id)+'&preview=1';
     }
     return null;
   }
@@ -342,12 +342,14 @@ function Publication({contractorId,identity,refresh,run,busy,setMessage,publicSi
   );
 }
 
-export default function ShowcaseEditor({contractorId,initialData,section='all',onBusyChange,publicSiteUrl=''}){
+export default function ShowcaseEditor({contractorId,initialData,section='all',onBusyChange,publicSiteUrl='',loadSections=false}){
   const router=useRouter();
   const inFlight=useRef(false);
   const [tab,setTab]=useState('profile');
   const active=section==='all'?tab:section;
-  const [data,setData]=useState(initialData??null);
+  const [loadedData,setData]=useState(initialData??null);
+  const [loadedSection,setLoadedSection]=useState('profile');
+  const data=loadSections&&active!==loadedSection?null:loadedData;
   const [profile,setProfile]=useState(()=>initialData?{
     ...initialData.profile,otherSocialLinks:initialData.profile.otherSocialLinks??[],
     mainServiceIds:initialData.mainServices?.selected??[]
@@ -366,6 +368,10 @@ export default function ShowcaseEditor({contractorId,initialData,section='all',o
     return result.data;
   },[contractorId]);
 
+  const read=useCallback(()=>loadSections
+    ?request('getSection',null,{section:active})
+    :request('get'),[active,loadSections,request]);
+
   const load=useCallback((next,version)=>{
     setData(next);
     setProfile({
@@ -379,10 +385,21 @@ export default function ShowcaseEditor({contractorId,initialData,section='all',o
 
   // Refreshes lists and counts without discarding unsaved profile edits.
   const refresh=useCallback(async()=>{
-    const next=await request('get');
+    const next=await read();
     setData(next);
     return next;
-  },[request]);
+  },[read]);
+
+  useEffect(()=>{
+    if(!loadSections||active===loadedSection)return;
+    let alive=true;
+    read().then(next=>{
+      if(!alive)return;
+      setData(next);
+      setLoadedSection(active);
+    }).catch(failure=>{if(alive)setError(failure.message||'Could not load this section.');});
+    return ()=>{alive=false;};
+  },[active,loadedSection,loadSections,read,loadAttempt]);
 
   async function refreshImportedMedia(){
     const next=await refresh();
@@ -443,7 +460,7 @@ export default function ShowcaseEditor({contractorId,initialData,section='all',o
           items:covers,onProgress:setMessage,contractorId
         });
       }
-      const next=await request('get');
+      const next=await read();
       if(withMedia){
         const saved=existingItems(contractorId,next.media,'cover_photo');
         if(saved.length!==covers.length||saved.some((item,index)=>item.id!==covers[index].id)){

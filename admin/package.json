@@ -1,1 +1,1 @@
-{"name":"eden-admin","private":true,"scripts":{"dev":"next dev","build":"next build","start":"next start"},"dependencies":{"fflate":"^0.8.4","leaflet":"^1.9.4","next":"^16.4.6","react":"^19.3.1","react-dom":"^19.3.1","read-excel-file":"^9.3.28"}}
+{"name":"eden-admin","private":true,"scripts":{"dev":"next dev","build":"next build","start":"next start"},"dependencies":{"fflate":"^0.8.4","leaflet":"^1.9.4","next":"^16.4.6","react":"^19.3.1","react-dom":"^19.3.1","read-excel-file":"^9.3.28","sharp":"0.35.5"}}

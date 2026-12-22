@@ -70,7 +70,7 @@ export function validateProject(body){
 
 export function createContractorPortfolio({
   db,
-  enabled=false
+  enabled=false,slugHistoryEnabled=false
 }){
   const ready=()=>{
     if(!enabled){
@@ -143,7 +143,7 @@ export function createContractorPortfolio({
     return ensureContractorPublicProfile(
       ctx.run,
       ctx.contractorId,
-      ctx.profile.businessName
+      ctx.profile.businessName,slugHistoryEnabled
     );
   }
 

@@ -221,7 +221,7 @@ body:has(.gallery-lightbox[open]){overflow:hidden}
   }
   .cp-profile .cp-main{display:flex;flex-direction:column}
   .cp-profile .cp-section{order:3;padding:20px 0}
-  .cp-profile #projects{order:1}
+  .cp-profile #projects,.cp-profile #list-categories{order:1}
   .cp-profile #about{order:2}
   .cp-profile-back{margin-bottom:12px;font-size:14px;color:var(--forest)}
   .cp-profile .cp-cover{border-radius:14px;aspect-ratio:1.85}

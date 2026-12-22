@@ -22,7 +22,10 @@ export async function showcaseAction(contractorId,action,id=null,body={}){
   let method='POST';
   let suffix;
   if(action==='get'){method='GET';suffix='';}
-  else if(['profile','publication','services','areas','reorder','logo'].includes(action))suffix='/'+action;
+  else if(action==='getSection'&&['profile','business','projects','videos','credentials','ideabooks','list-categories','services','areas','reviews','summary'].includes(body.section)){
+    method='GET';suffix='/sections/'+body.section;
+  }
+  else if(['profile','publication','services','areas','reorder','logo','slug'].includes(action))suffix='/'+action;
   else if(action==='uploadMedia')suffix='/media';
   else if(action==='uploadPart')suffix='/upload-part';
   else if(action==='deleteMedia'&&id){method='DELETE';suffix='/media';}
@@ -38,7 +41,7 @@ export async function showcaseAction(contractorId,action,id=null,body={}){
       '/contractor-showcase/'+contractorId+suffix+(id?'/'+id:''),
       {method,signal:AbortSignal.timeout(30000),...(method==='POST'?{body:JSON.stringify(body)}:{})}
     );
-    if(method!=='GET'&&['profile','logo','publication'].includes(action))revalidatePath('/contractors/'+contractorId);
+    if(method!=='GET'&&['profile','logo','publication','slug'].includes(action))revalidatePath('/contractors/'+contractorId);
     return {ok:true,data};
   }catch(error){
     if(error.name==='TimeoutError')return {ok:false,message:'The backend took too long to respond. Try again.'};

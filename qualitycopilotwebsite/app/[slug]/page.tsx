@@ -1,14 +1,14 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { getContractor, mediaUrl } from '@/lib/contractor-source';
+import { getContractor, mediaUrl, redirectContractorSlug, type ContractorQuery } from '@/lib/contractor-source';
 import { getServices, serviceUrl } from '@/lib/discovery';
 import { Cards, CoverCarousel, Ideabooks, ProjectsAndVideos, ReadMore, ShareButton } from '@/components/contractor-profile';
 import { ContractorListPreviews, ContractorMobileContact, contractorIdeabookCards, contractorProjectCards, contractorVideoCards } from '@/components/contractor-collections';
 import { MaterialCards } from '@/components/material-cards';
 import { getMaterials } from '@/lib/materials';
 
-type Props = { params: Promise<{ slug: string }> };
+type Props = { params: Promise<{ slug: string }>; searchParams: ContractorQuery };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
@@ -30,10 +30,11 @@ function SocialIcon({ label }: { label: string }) {
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
-export default async function ContractorProfilePage({ params }: Props) {
+export default async function ContractorProfilePage({ params, searchParams }: Props) {
   const { slug } = await params;
   const c = await getContractor(slug);
   if (!c) notFound();
+  await redirectContractorSlug(slug, c.slug, '', searchParams);
   const [catalogue, supplierMaterials] = await Promise.all([c.serviceIds.length ? getServices() : null, getMaterials(slug)]);
   const services = catalogue?.filter(service => c.serviceIds.includes(service.id)) ?? [];
   const materials = supplierMaterials ?? [];

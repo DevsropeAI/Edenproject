@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import AdminSidebar,{AdminPageHeader} from './admin-sidebar';
 import QuotationPanel from './quotation-panel';
 import ServiceCatalog from './service-catalog';
@@ -37,7 +38,7 @@ function Record({ section, search, record,services }) {
       {requestSection&&record.request&&<details open={section==='OneTimeJobs'||undefined}><summary>Request details</summary><ProjectAnswers data={record.request}/><BookingEditor key={`${record.id}-${record.version}`} record={record} services={services} reviewQueue={section==='OneTimeJobs'}/></details>}
       {section==='Orders'&&<><AssignmentEmailStatus record={record}/><a className="button-secondary" href={'/operations?view=leads&id='+record.id}>Manage lead / project & tasks</a></>}
       {section === 'Verification' && <DocumentPreview record={record} />}
-      {section==='Contractors'&&<><a className="button-secondary" style={{textDecoration:'none'}} href={'/contractors/'+record.id}>Business profile & agreements</a><ContractorActivity record={record}/></>}
+      {section==='Contractors'&&<><Link className="button-secondary" style={{textDecoration:'none'}} href={'/contractors/'+record.id}>Business profile & agreements</Link><ContractorActivity record={record}/></>}
       {section==='Contractors'&&<form action={setWalkingAccess.bind(null,record.id)} className="walking-access">
         <input type="hidden" name="enabled" value={String(!record.doorToDoorEnabled)}/>
         <button type="submit" role="switch" aria-checked={Boolean(record.doorToDoorEnabled)} aria-label={`Door-to-door access for ${record.title}`}>

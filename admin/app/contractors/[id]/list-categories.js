@@ -11,9 +11,9 @@ function projectItems(data,contractorId,projectIds){
     const media=data.media.filter(item=>item.ownerId===id&&['project_cover','project_image','project_video'].includes(item.ownerType));
     const photos=media.filter(item=>item.mediaType==='image').sort((a,b)=>
       Number(b.ownerType==='project_cover')-Number(a.ownerType==='project_cover')||a.sortOrder-b.sortOrder);
-    const cover=photos[0]?mediaUrl(contractorId,photos[0].id):'';
+    const cover=photos[0]?mediaUrl(contractorId,photos[0].id)+'&preview=1':'';
     return [
-      ...photos.map((item,index)=>({key:id+':media:'+item.id,image:mediaUrl(contractorId,item.id),label:item.photoTitle||'Photo '+(index+1)})),
+      ...photos.map((item,index)=>({key:id+':media:'+item.id,image:mediaUrl(contractorId,item.id)+'&preview=1',label:item.photoTitle||'Photo '+(index+1)})),
       ...media.filter(item=>item.mediaType==='video').sort((a,b)=>a.sortOrder-b.sortOrder)
         .map((item,index)=>({key:id+':media:'+item.id,image:cover,label:'Video '+(index+1),video:true})),
       ...(project.youtubeIds??[]).map((video,index)=>({key:id+':youtube:'+video,image:'https://i.ytimg.com/vi/'+video+'/hqdefault.jpg',label:'YouTube '+(index+1),video:true})),

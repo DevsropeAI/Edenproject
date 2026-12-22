@@ -36,7 +36,7 @@ export default async function MaterialAdmin({params,searchParams}){
   const notice=await searchParams;
   let data, name;
   try{
-    const result=await Promise.all([adminRequest('/contractor-materials/'+id),adminRequest('/contractor-showcase/'+id)]);
+    const result=await Promise.all([adminRequest('/contractor-materials/'+id),adminRequest('/contractor-showcase/'+id+'/sections/business')]);
     data=result[0];name=result[1].profile.businessName;
   }catch(error){
     return <main><a href={'/contractors/'+id}>← Contractor profile</a><h1>Materials &amp; orders</h1><p role="alert">{error.message}</p></main>;

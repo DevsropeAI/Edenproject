@@ -1,4 +1,5 @@
 import { cache } from 'react';
+import { permanentRedirect } from 'next/navigation';
 
 // Server-only reads of published contractor profiles from the Eden backend.
 // The backend URL never reaches the browser; images go through same-origin routes.
@@ -112,6 +113,16 @@ export async function getContractor(slug: string): Promise<ContractorProfile | n
 }
 
 export const mediaUrl = (slug: string, id: string) => `/${slug}/media/${id}`;
+export type ContractorQuery = Promise<Record<string, string | string[] | undefined>>;
+
+export async function redirectContractorSlug(requested: string, canonical: string, path: string, searchParams: ContractorQuery) {
+  if (requested === canonical) return;
+  const query = new URLSearchParams();
+  for (const [key, values] of Object.entries(await searchParams)) {
+    for (const value of Array.isArray(values) ? values : values === undefined ? [] : [values]) query.append(key, value);
+  }
+  permanentRedirect(`/${encodeURIComponent(canonical)}${path}${query.size ? `?${query}` : ''}`);
+}
 export const contractorProjectUrl = (slug: string, id: string) => `/${slug}/projects/${encodeURIComponent(id)}`;
 export const contractorIdeabookUrl = (slug: string, id: string) => `/${slug}/ideabooks/${encodeURIComponent(id)}`;
 

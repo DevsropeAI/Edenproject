@@ -4,6 +4,7 @@ import {
   type ContractorListCategory, type ContractorProfile, type ContractorProject,
 } from '@/lib/contractor-source';
 import { MediaThumbnail, ShareButton, type GalleryCard, type LinkedVideo, type MediaItem } from './contractor-profile';
+import { ContractorListSearch } from './contractor-list-search';
 
 function youtubeVideoId(value: string) {
   if (!URL.canParse(value)) return null;
@@ -91,11 +92,11 @@ export function contractorListMedia(contractor: ContractorProfile, category: Con
 export const contractorListUrl = (slug: string, id: string) => `/${slug}/lists/${id}`;
 
 export function ContractorListPreviews({ contractor }: { contractor: ContractorProfile }) {
-  return contractor.listCategories.map(category => {
-    const { items } = contractorListMedia(contractor, category);
-    if (!items.length) return null;
+  const lists = contractor.listCategories.flatMap(category => {
+    const { items, projects } = contractorListMedia(contractor, category);
+    if (!items.length) return [];
     const href = contractorListUrl(contractor.slug, category.id);
-    return <section className="cp-list-preview" key={category.id} aria-labelledby={`list-${category.id}`}>
+    const content = <section className="cp-list-preview" aria-labelledby={`list-${category.id}`}>
       <div className="cp-section-heading">
         <h3 id={`list-${category.id}`}>{category.name}</h3>
         <Link href={href}>View all <span aria-hidden="true">›</span><span className="cp-list-sr-only"> {category.name}</span></Link>
@@ -110,7 +111,9 @@ export function ContractorListPreviews({ contractor }: { contractor: ContractorP
         })}
       </div>
     </section>;
+    return [{ id: category.id, searchText: [category.name, ...projects.map(project => project.name)].join(' ').toLowerCase(), content }];
   });
+  return lists.length ? <ContractorListSearch lists={lists} /> : null;
 }
 
 export function contractorProjectCards(contractor: ContractorProfile): GalleryCard[] {

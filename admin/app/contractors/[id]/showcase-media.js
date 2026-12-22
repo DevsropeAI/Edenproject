@@ -154,7 +154,7 @@ export function MediaField({
           <figure key={item.key} className={ui.mediaTile}>
             {item.kind==='video'
               ?<video src={item.url} controls preload="metadata"/>
-              :<img src={item.url} alt={label+' '+(index+1)} loading="lazy"/>}
+              :<img src={item.file?item.url:item.url+'&preview=1'} alt={label+' '+(index+1)} loading="lazy"/>}
             {item.file&&<span className={ui.badge}>New · not saved</span>}
             {photoTitles&&<label className={ui.photoTitle}>
               Photo title (optional)
@@ -191,7 +191,7 @@ export function Carousel({items,label}){
   const go=delta=>setIndex((current+delta+items.length)%items.length);
   return (
     <div className={ui.carousel} aria-roledescription="carousel" aria-label={label}>
-      <img src={items[current].url} alt={label+' '+(current+1)+' of '+items.length}/>
+      <img src={items[current].file?items[current].url:items[current].url+'&preview=1'} alt={label+' '+(current+1)+' of '+items.length}/>
       {items.length>1&&<>
         <button type="button" className={ui.carouselPrev} aria-label="Previous cover photo" onClick={()=>go(-1)}>‹</button>
         <button type="button" className={ui.carouselNext} aria-label="Next cover photo" onClick={()=>go(1)}>›</button>

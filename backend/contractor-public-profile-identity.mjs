@@ -3,8 +3,15 @@ import {
   validContractorSlug
 } from './contractor-public-slug.mjs';
 
+export async function reserveContractorSlug(run,slug,contractorId){
+  await run(`INSERT INTO contractor_profile_slugs (slug,contractor_id) VALUES (?,?)
+    ON DUPLICATE KEY UPDATE slug=slug`,slug,contractorId);
+  const [row]=await run('SELECT contractor_id FROM contractor_profile_slugs WHERE slug=? FOR UPDATE',slug);
+  return row?.contractor_id===contractorId;
+}
+
 export async function ensureContractorPublicProfile(
-  run, contractorId, businessName
+  run, contractorId, businessName, slugHistoryEnabled=false
 ){
   if(typeof contractorId!=='string'||
      !/^[a-f0-9]{64}$/.test(contractorId)){
@@ -28,6 +35,7 @@ export async function ensureContractorPublicProfile(
     }
 
     try{
+      if(slugHistoryEnabled&&!await reserveContractorSlug(run,slug,contractorId))continue;
       await run(
         'INSERT INTO contractor_public_profiles (contractor_id,slug,published) VALUES (?,?,FALSE)',
         contractorId,slug

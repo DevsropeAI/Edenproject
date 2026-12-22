@@ -250,6 +250,14 @@
   .discovery-pro-filter input, .discovery-pro-filter select { flex-basis: 45%; }
 }
 .cp-list-preview { padding-block:20px; border-bottom:1px solid var(--line); }
+.cp-list-search { display:block; margin-top:16px; }
+.cp-list-search input {
+  width:min(100%,380px); min-height:44px; padding:8px 12px; font-size:16px;
+  border:1px solid var(--line); border-radius:10px; background:var(--surface); color:var(--ink);
+}
+.cp-list-search input::placeholder { color:var(--muted); }
+.cp-list-search input:focus-visible { outline:2px solid var(--forest); outline-offset:2px; }
+.cp-list-empty { margin:12px 0 20px; }
 .cp-list-preview .cp-section-heading { margin-bottom:9px; gap:8px; }
 .cp-list-preview h3 { font-size:clamp(18px,3vw,26px); overflow-wrap:anywhere; }
 .cp-list-preview-tiles {
