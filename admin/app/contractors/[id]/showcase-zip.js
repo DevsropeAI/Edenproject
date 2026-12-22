@@ -2,7 +2,9 @@ import {unzipSync} from 'fflate';
 
 const imageTypes={jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp'};
 const maxImage=2*1024*1024;
-const maxArchive=100*1024*1024;
+export const portfolioZipLimitMb=500;
+const maxPortfolioArchive=portfolioZipLimitMb*1024*1024;
+const maxMaterialArchive=100*1024*1024;
 const maxGallery=50;
 const signatures={
   'image/jpeg':[[0,[255,216,255]]],
@@ -28,7 +30,7 @@ function location(name){
 }
 
 export async function readShowcaseZip(file){
-  if(!file.size||file.size>maxArchive)throw Error('Choose a ZIP file up to 100 MB.');
+  if(!file.size||file.size>maxPortfolioArchive)throw Error('Choose a ZIP file up to '+portfolioZipLimitMb+' MB.');
   const entries=new Map();
   let bytes=0;
   const extracted=unzipSync(new Uint8Array(await file.arrayBuffer()),{
@@ -36,9 +38,10 @@ export async function readShowcaseZip(file){
       const details=location(entry.name);
       if(!details)return false;
       if(entries.has(entry.name))throw Error('Duplicate ZIP entry: '+entry.name);
-      if(entry.originalSize<1||entry.originalSize>maxImage)throw Error(details.filename+' must be 2 MB or smaller.');
+      if(entry.originalSize<1)throw Error(details.filename+' is empty.');
+      if(details.type!=='projects'&&entry.originalSize>maxImage)throw Error(details.filename+' must be 2 MB or smaller.');
       bytes+=entry.originalSize;
-      if(bytes>maxArchive)throw Error('The selected images exceed 100 MB after extraction.');
+      if(bytes>maxPortfolioArchive)throw Error('The selected images exceed '+portfolioZipLimitMb+' MB after extraction.');
       entries.set(entry.name,details);
       return true;
     }
@@ -48,12 +51,13 @@ export async function readShowcaseZip(file){
   const ordered=[...entries].sort(([a],[b])=>a.localeCompare(b,undefined,{numeric:true}));
   for(const [filePath,{type,extension,filename,name}] of ordered){
     const contents=extracted[filePath];
-    if(!contents?.length||contents.length>maxImage)throw Error(filename+' could not be read as a supported image.');
+    if(!contents?.length||(type!=='projects'&&contents.length>maxImage))throw Error(filename+' could not be read as a supported image.');
     const mime=imageTypes[extension];
     if(!signatures[mime].every(([offset,bytes])=>bytes.every((byte,index)=>contents[offset+index]===byte))){
       throw Error(filename+' does not match its image format.');
     }
     const file=new File([contents],filename,{type:mime});
+    delete extracted[filePath];
     batch.count++;
     if(type==='logo'){
       if(batch.logo)throw Error('Use a single logo file.');
@@ -95,7 +99,7 @@ export async function imageImportId(contractorId,ownerType,ownerId,file){
 }
 
 export async function readMaterialZip(file){
-  if(!file.size||file.size>maxArchive)throw Error('Choose a ZIP file up to 100 MB.');
+  if(!file.size||file.size>maxMaterialArchive)throw Error('Choose a ZIP file up to 100 MB.');
   let bytes=0,count=0;
   const entries=unzipSync(new Uint8Array(await file.arrayBuffer()),{filter:entry=>{
     const parts=entry.name.split('/');
@@ -105,7 +109,7 @@ export async function readMaterialZip(file){
     if(!Object.hasOwn(imageTypes,ext))return false;
     if(entry.originalSize<1||entry.originalSize>maxImage)throw Error(name+' must be 2 MB or smaller.');
     bytes+=entry.originalSize;
-    if(bytes>maxArchive||++count>200)throw Error('Import up to 200 images and 100 MB per ZIP.');
+    if(bytes>maxMaterialArchive||++count>200)throw Error('Import up to 200 images and 100 MB per ZIP.');
     return true;
   }});
   const items=Object.entries(entries).sort(([a],[b])=>a.localeCompare(b,undefined,{numeric:true})).map(([path,contents])=>{

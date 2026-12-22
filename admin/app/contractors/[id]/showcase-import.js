@@ -2,7 +2,7 @@
 
 import {useState} from 'react';
 import {uploadShowcaseFile} from './showcase-media';
-import {imageImportId,importId,readShowcaseZip} from './showcase-zip';
+import {imageImportId,importId,portfolioZipLimitMb,readShowcaseZip} from './showcase-zip';
 import ui from './showcase.module.css';
 
 export default function ShowcaseImport({contractorId,data,request,refreshImportedMedia,run,busy,setError,setMessage}){
@@ -47,10 +47,13 @@ export default function ShowcaseImport({contractorId,data,request,refreshImporte
           if(targets[gallery.key]&&!existing)throw Error('The selected gallery no longer exists. Select the ZIP again.');
           const ownerId=existing?.id??expectedId;
           const ownerType=gallery.type==='projects'?'project_image':'ideabook_image';
-          const files=await Promise.all(gallery.files.map(async file=>({
-            file,uploadId:await imageImportId(contractorId,ownerType,ownerId,file),
-            importTitle:ownerType==='project_image'?file.name.replace(/\.[^.]+$/,'').replace(/[_-]+/g,' ').slice(0,160):undefined
-          })));
+          const files=[];
+          for(const file of gallery.files){
+            files.push({
+              file,uploadId:await imageImportId(contractorId,ownerType,ownerId,file),
+              importTitle:ownerType==='project_image'?file.name.replace(/\.[^.]+$/,'').replace(/[_-]+/g,' ').slice(0,160):undefined
+            });
+          }
           const missing=[...new Map(files.filter(item=>!savedMedia.has(item.uploadId)).map(item=>[item.uploadId,item])).values()];
           const count=current.media.filter(item=>item.ownerType===ownerType&&item.ownerId===ownerId).length;
           if(count+missing.length>50)throw Error(gallery.name+' would exceed the 50-image gallery limit.');
@@ -96,7 +99,7 @@ export default function ShowcaseImport({contractorId,data,request,refreshImporte
     <fieldset disabled={busy||reading} className={ui.form}>
       <label className={ui.full}>Portfolio ZIP
         <input type="file" accept=".zip,application/zip" onChange={select}/>
-        <small className={ui.hint}>JPEG, PNG and WebP up to 2 MB per image. ZIP up to 100 MB.</small>
+        <small className={ui.hint}>JPEG, PNG and WebP. Large project photos are optimized automatically. Logo, profile covers and ideabook photos can be up to 2 MB each. ZIP and extracted content can be up to {portfolioZipLimitMb} MB.</small>
       </label>
       <details className={ui.full}>
         <summary>ZIP folder structure</summary>

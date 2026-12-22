@@ -1,6 +1,7 @@
 'use client';
 
 import {useState} from 'react';
+import {encodeImage} from '../../website-projects/shared';
 import ui from './showcase.module.css';
 
 const rules={
@@ -47,7 +48,10 @@ function encode(file){
 }
 
 export async function uploadShowcaseFile({request,item,ownerType,ownerId=null,replacementId=null,keepExistingLogo=false}){
-  const data=await encode(item.file);
+  const projectPhoto=ownerType==='project_image'||ownerType==='project_cover';
+  const data=projectPhoto&&item.file.size>rules.image.max
+    ? await encodeImage(item.file,{maxBytes:rules.image.max,outputType:'image/webp'})
+    : await encode(item.file);
   const chunkLength=240000;
   const count=Math.ceil(data.length/chunkLength);
   item.uploadId??=crypto.randomUUID();
@@ -107,8 +111,9 @@ export function MediaField({
     const files=Array.from(event.target.files??[]);
     event.target.value='';
     if(!files.length)return;
-    if(files.some(file=>!rule.types.includes(file.type)||!file.size||file.size>rule.max)){
-      onError?.(rule.error);
+    if(files.some(file=>!rule.types.includes(file.type)||!file.size||
+      (!(photoTitles&&kind==='image')&&file.size>rule.max))){
+      onError?.(photoTitles&&kind==='image'?'Choose a valid JPEG, PNG or WebP photo.':rule.error);
       return;
     }
     if(!single&&items.length+files.length>max){
@@ -170,7 +175,7 @@ export function MediaField({
           <label className={ui.uploadTile}>
             <strong>+</strong>
             <span>{single&&items.length?'Replace':(single?'Choose ':'Add ')+(kind==='video'?'video':'image')+(single?'':'s')}</span>
-            <small>{kind==='video'?'MP4, MOV or WebM · 10 MB':'JPEG, PNG or WebP · 2 MB'}{!single&&' · Select multiple files'}</small>
+            <small>{kind==='video'?'MP4, MOV or WebM · 10 MB':photoTitles?'JPEG, PNG or WebP · Large photos optimized on save':'JPEG, PNG or WebP · 2 MB'}{!single&&' · Select multiple files'}</small>
             <input type="file" accept={rule.accept} multiple={!single} onChange={add}/>
           </label>
         )}
