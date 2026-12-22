@@ -93,3 +93,28 @@ export async function imageImportId(contractorId,ownerType,ownerId,file){
   const digest=hex(new Uint8Array(await crypto.subtle.digest('SHA-256',await file.arrayBuffer())));
   return importId(contractorId,ownerType,ownerId,digest);
 }
+
+export async function readMaterialZip(file){
+  if(!file.size||file.size>maxArchive)throw Error('Choose a ZIP file up to 100 MB.');
+  let bytes=0,count=0;
+  const entries=unzipSync(new Uint8Array(await file.arrayBuffer()),{filter:entry=>{
+    const parts=entry.name.split('/');
+    const name=parts.at(-1);
+    if(parts.some(part=>!part||part.startsWith('.')||part==='__MACOSX'||/[\\\x00-\x1f]/.test(part)))return false;
+    const ext=name.split('.').at(-1).toLowerCase();
+    if(!Object.hasOwn(imageTypes,ext))return false;
+    if(entry.originalSize<1||entry.originalSize>maxImage)throw Error(name+' must be 2 MB or smaller.');
+    bytes+=entry.originalSize;
+    if(bytes>maxArchive||++count>200)throw Error('Import up to 200 images and 100 MB per ZIP.');
+    return true;
+  }});
+  const items=Object.entries(entries).sort(([a],[b])=>a.localeCompare(b,undefined,{numeric:true})).map(([path,contents])=>{
+    const name=path.split('/').at(-1),mime=imageTypes[name.split('.').at(-1).toLowerCase()];
+    if(!signatures[mime].every(([offset,expected])=>expected.every((byte,i)=>contents[offset+i]===byte)))throw Error(name+' does not match its image format.');
+    const title=name.replace(/\.[^.]+$/,'').replace(/[_-]+/g,' ').trim().slice(0,160);
+    if(!title)throw Error('Give each material image a descriptive filename.');
+    return {path,title,file:new File([contents],name,{type:mime})};
+  });
+  if(!items.length)throw Error('Add JPG, PNG or WebP images to the ZIP.');
+  return items;
+}

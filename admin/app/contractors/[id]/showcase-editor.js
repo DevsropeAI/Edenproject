@@ -222,7 +222,7 @@ function EntitySection({kind,title,data,contractorId,request,refresh,run,busy,se
     if(type==='textarea'){
       return <label key={key} className={ui.full}>{label}{!required&&' (optional)'}
         <textarea rows={4} {...props}/>
-        {key==='youtubeUrls'&&<small className={ui.hint}>Paste one YouTube link per line. Use public or unlisted videos with embedding enabled.</small>}
+        {key==='youtubeUrls'&&<small className={ui.hint}>Add up to 12 YouTube videos per project, one link per line. Use public or unlisted videos with embedding enabled.</small>}
         {max>0&&<small className={ui.hint}>{String(value??'').length} / {max}</small>}</label>;
     }
     return <label key={key}>{label}{!required&&type!=='date'&&' (optional)'}

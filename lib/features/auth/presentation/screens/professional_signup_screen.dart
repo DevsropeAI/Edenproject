@@ -173,12 +173,34 @@ class ProfessionalWelcomeScreen extends StatelessWidget {
   }
 }
 
+const _serviceIcons = {
+  'electrical': Icons.electrical_services_outlined,
+  'hvac': Icons.air,
+  'tools': Icons.handyman_outlined,
+  'landscaping': Icons.yard_outlined,
+  'cleaning': Icons.cleaning_services_outlined,
+  'pool': Icons.pool,
+  'appliance': Icons.kitchen_outlined,
+  'plumbing': Icons.plumbing_outlined,
+  'contractor': Icons.construction,
+  'carpet': Icons.texture,
+  'garage': Icons.garage_outlined,
+  'chimney': Icons.fireplace_outlined,
+  'pest': Icons.pest_control_outlined,
+  'windows': Icons.window_outlined,
+  'washing': Icons.water_drop_outlined,
+  'snow': Icons.ac_unit,
+  'painting': Icons.format_paint_outlined,
+  'shop': Icons.storefront_outlined,
+};
+
 class _ProfessionalService {
-  const _ProfessionalService(this.id, this.title, this.category);
+  const _ProfessionalService(this.id, this.title, this.category, this.icon);
 
   final String id;
   final String title;
   final String category;
+  final IconData icon;
 }
 
 final _professionalServices =
@@ -205,6 +227,7 @@ final _professionalServices =
             id,
             title,
             (row['categoryName'] ?? row['service_category'] ?? '').toString(),
+            _serviceIcons[row['iconKey']] ?? Icons.home_repair_service_outlined,
           ),
         );
       }
@@ -233,7 +256,6 @@ class _ProfessionalSignupScreenState
 
   final Set<String> _selected = {};
 
-  String _query = '';
   String? _error;
 
   bool _busy = false;
@@ -323,87 +345,97 @@ class _ProfessionalSignupScreenState
     );
   }
 
-  Widget _servicePicker(List<_ProfessionalService> services) {
-    final query = _query.trim().toLowerCase();
+  Widget _servicePicker(List<_ProfessionalService> services) => ListTile(
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+    tileColor: _pale,
+    leading: const Icon(Icons.home_repair_service_outlined, color: _green),
+    title: const Text('Select services'),
+    subtitle: Text('${_selected.length} selected'),
+    trailing: const Icon(Icons.chevron_right),
+    onTap: _busy ? null : () => _openServicePicker(services),
+  );
 
-    final visible = services
-        .where((s) => '${s.title} ${s.category}'.toLowerCase().contains(query))
-        .toList();
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        TextField(
-          enabled: !_busy,
-          onChanged: (value) => setState(() => _query = value),
-          decoration: _decoration('Search professional services', Icons.search),
-        ),
-        const SizedBox(height: 12),
-        Text(
-          '${_selected.length} services selected',
-          style: const TextStyle(color: _green, fontWeight: FontWeight.w700),
-        ),
-        if (_selected.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            child: Wrap(
-              spacing: 6,
-              runSpacing: 4,
-              children: [
-                for (final service in services.where(
-                  (s) => _selected.contains(s.id),
-                ))
-                  InputChip(
-                    label: Text(service.title),
-                    onDeleted: _busy
-                        ? null
-                        : () => setState(() {
-                            _selected.remove(service.id);
-                          }),
-                  ),
-              ],
-            ),
-          ),
-        const SizedBox(height: 8),
-        Container(
-          height: 280,
-          decoration: BoxDecoration(
-            color: _pale,
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: visible.isEmpty
-              ? const Center(child: Text('No matching services'))
-              : ListView.separated(
-                  itemCount: visible.length,
-                  separatorBuilder: (_, _) => const Divider(height: 1),
-                  itemBuilder: (context, index) {
-                    final service = visible[index];
-
-                    return CheckboxListTile(
-                      key: ValueKey('service-${service.id}'),
-                      activeColor: _green,
-                      title: Text(service.title),
-                      subtitle: service.category.isEmpty
-                          ? null
-                          : Text(service.category),
-                      value: _selected.contains(service.id),
-                      onChanged:
-                          _busy ||
-                              (_selected.length >= 50 &&
-                                  !_selected.contains(service.id))
-                          ? null
-                          : (checked) => setState(() {
-                              if (checked == true) {
-                                _selected.add(service.id);
-                              } else {
-                                _selected.remove(service.id);
-                              }
-                            }),
-                    );
-                  },
+  Future<void> _openServicePicker(List<_ProfessionalService> services) {
+    var query = '';
+    return Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        fullscreenDialog: true,
+        builder: (_) => StatefulBuilder(
+          builder: (context, refresh) {
+            final visible = services
+                .where(
+                  (service) => '${service.title} ${service.category}'
+                      .toLowerCase()
+                      .contains(query),
+                )
+                .toList();
+            return Theme(
+              data: _professionalTheme(),
+              child: Scaffold(
+                appBar: AppBar(
+                  leading: const CloseButton(),
+                  title: const Text('Select services'),
                 ),
+                body: SafeArea(
+                  child: Column(
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
+                        child: TextField(
+                          onChanged: (value) =>
+                              refresh(() => query = value.trim().toLowerCase()),
+                          decoration: _decoration(
+                            'Search professional services',
+                            Icons.search,
+                          ),
+                        ),
+                      ),
+                      Text('${_selected.length} selected · Up to 50'),
+                      Expanded(
+                        child: visible.isEmpty
+                            ? const Center(child: Text('No matching services'))
+                            : ListView.separated(
+                                itemCount: visible.length,
+                                separatorBuilder: (_, _) =>
+                                    const Divider(height: 1, indent: 56),
+                                itemBuilder: (_, index) {
+                                  final service = visible[index];
+                                  final selected = _selected.contains(
+                                    service.id,
+                                  );
+                                  return CheckboxListTile(
+                                    key: ValueKey('service-${service.id}'),
+                                    secondary: Icon(
+                                      service.icon,
+                                      color: _green,
+                                    ),
+                                    title: Text(service.title),
+                                    value: selected,
+                                    onChanged:
+                                        !selected && _selected.length >= 50
+                                        ? null
+                                        : (checked) {
+                                            setState(() {
+                                              if (checked == true) {
+                                                _selected.add(service.id);
+                                              } else {
+                                                _selected.remove(service.id);
+                                              }
+                                            });
+                                            refresh(() {});
+                                          },
+                                  );
+                                },
+                              ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
         ),
-      ],
+      ),
     );
   }
 

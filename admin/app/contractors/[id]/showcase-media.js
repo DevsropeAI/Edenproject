@@ -170,7 +170,7 @@ export function MediaField({
           <label className={ui.uploadTile}>
             <strong>+</strong>
             <span>{single&&items.length?'Replace':(single?'Choose ':'Add ')+(kind==='video'?'video':'image')+(single?'':'s')}</span>
-            <small>{kind==='video'?'MP4, MOV or WebM · 10 MB':'JPEG, PNG or WebP · 2 MB'}</small>
+            <small>{kind==='video'?'MP4, MOV or WebM · 10 MB':'JPEG, PNG or WebP · 2 MB'}{!single&&' · Select multiple files'}</small>
             <input type="file" accept={rule.accept} multiple={!single} onChange={add}/>
           </label>
         )}

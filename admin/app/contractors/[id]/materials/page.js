@@ -4,6 +4,7 @@ import {sessionCookie,validSession} from '../../../../admin-auth';
 import {adminRequest} from '../../../admin-api';
 import {saveMaterial,saveMaterialOrder} from './actions';
 import ui from '../showcase.module.css';
+import MaterialZip from './material-zip';
 
 const cad=new Intl.NumberFormat('en-CA',{style:'currency',currency:'CAD'});
 function MaterialForm({owner,material={}}){
@@ -12,8 +13,8 @@ function MaterialForm({owner,material={}}){
       <label>Material name<input name="name" required maxLength={160} defaultValue={material.name}/></label>
       <label>Brand<input name="brand" required maxLength={120} defaultValue={material.brand}/></label>
       <label>Category<input name="category" required maxLength={120} defaultValue={material.category}/></label>
-      <label>Price (CAD)<input name="price" type="number" required min="0.01" max="1000000" step="0.01"
-        defaultValue={material.priceCents==null?'':(material.priceCents/100).toFixed(2)}/></label>
+      <label>Price (CAD)<input name="price" type="number" min="0.01" max="1000000" step="0.01"
+        defaultValue={material.priceCents?(material.priceCents/100).toFixed(2):''}/></label>
       <label>Sold per<input name="unit" required maxLength={60} placeholder="Bag, piece, sq. ft." defaultValue={material.unit}/></label>
       <label>Description<textarea name="description" maxLength={2000} defaultValue={material.description}/></label>
       <label>Photo (JPEG, PNG or WebP)<input name="photo" type="file" accept="image/jpeg,image/png,image/webp"/></label>
@@ -64,9 +65,10 @@ export default async function MaterialAdmin({params,searchParams}){
     <section className="records">
       <h2>Materials</h2>
       <p>Published items appear in Shop and on this supplier’s public profile.</p>
+      <MaterialZip owner={id} brand={name}/>
       <details open={!data.materials.length}><summary>Add material</summary><MaterialForm owner={id}/></details>
       {data.materials.map(material=><details key={material.id} className="record">
-        <summary>{material.name} · {cad.format(material.priceCents/100)} per {material.unit} · {material.published?'Published':'Draft'}</summary>
+        <summary>{material.name} · {material.priceCents?cad.format(material.priceCents/100)+' per '+material.unit:'Price pending'} · {material.published?'Published':'Draft'}</summary>
         <MaterialForm owner={id} material={material}/>
       </details>)}
     </section>

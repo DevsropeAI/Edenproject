@@ -1,6 +1,25 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {catalogAdmin} from './catalog-routes.mjs';
+import {catalogAdmin,importCatalogServices} from './catalog-routes.mjs';
+
+test('TXT import persists chosen icons and skips existing or repeated service names',async()=>{
+  const inserted=[];
+  const connection={
+    query:async()=>[[{acquired:1}]],release(){},beginTransaction:async()=>{},commit:async()=>{},rollback:async()=>{},
+    execute:async(sql,args)=>{
+      if(sql.startsWith('SELECT'))return [[{title:'House Cleaning'}]];
+      inserted.push(args);
+      return [{affectedRows:1}];
+    },
+  };
+  const result=await importCatalogServices({getConnection:async()=>connection},[
+    {title:'house cleaning',iconKey:'cleaning'},
+    {title:'Electrical',iconKey:'electrical'},
+    {title:'ELECTRICAL',iconKey:'shop'},
+  ]);
+  assert.deepEqual(result,{added:1,skipped:2});
+  assert.deepEqual(inserted[0].slice(1),['Electrical','electrical']);
+});
 import {createApi} from './server.mjs';
 
 const valid={title:'Window Cleaning',priceCents:7500,status:'Active',shortDescription:'Windows and frames',estimatedDurationMinutes:60,minimumPriceCents:0,imageUrl:''};

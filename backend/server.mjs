@@ -31,7 +31,7 @@ import { image, marketplace } from './marketplace.mjs';
 import { createGeocoding } from './geocoding.mjs';
 import { createAddressStore } from './addresses.mjs';
 import { createPricing } from './pricing.mjs';
-import { catalogAdmin, contractorServices } from './catalog-routes.mjs';
+import { catalogAdmin, contractorServices, importCatalogServices } from './catalog-routes.mjs';
 import { categoryAdmin } from './service-categories.mjs';
 import { createCustomerQuotations } from './customer-quotations.mjs';
 import {createAdminNotifications} from './admin-notifications.mjs';
@@ -114,6 +114,7 @@ export function createApi({
   contractorPublicProfiles = false,
   contractorShowcase = false,
   contractorMaterials = false,
+  serviceIcons = false,
   contractorProjectYoutube = false,
   contractorProfileReviews = false,
   contractorProjectTags = false,
@@ -283,12 +284,12 @@ export function createApi({
     if (method === 'GET' && path === '/api/services') {
       if (serviceCategories) return run(`SELECT s.id,s.title,s.price_cents AS priceCents,s.service_category,
         s.short_description AS description,s.image_url AS imageUrl,s.estimated_duration_minutes AS durationMinutes,
-        s.minimum_price_cents AS minimumPriceCents,s.currency,s.category_id AS categoryId,c.name AS categoryName
+        s.minimum_price_cents AS minimumPriceCents,s.currency,s.category_id AS categoryId,c.name AS categoryName${serviceIcons?',s.icon_key AS iconKey':''}
         FROM services s LEFT JOIN service_categories c ON c.id=s.category_id WHERE s.active=1 ORDER BY c.name,s.title`);
       if (pricing) return run(`SELECT id,title,price_cents AS priceCents,service_category,
         short_description AS description,image_url AS imageUrl,estimated_duration_minutes AS durationMinutes,
-        minimum_price_cents AS minimumPriceCents,currency FROM services WHERE active=1 ORDER BY title`);
-      return run('SELECT id, title, price_cents AS priceCents FROM services WHERE active = 1 ORDER BY id');
+        minimum_price_cents AS minimumPriceCents,currency${serviceIcons?',icon_key AS iconKey':''} FROM services WHERE active=1 ORDER BY title`);
+      return run('SELECT id, title, price_cents AS priceCents'+(serviceIcons?', icon_key AS iconKey':'')+' FROM services WHERE active = 1 ORDER BY id');
     }
     if(method==='POST'&&path==='/api/subcontractor-applications'){
       limitAuth(req,'subcontractor-applications');
@@ -596,7 +597,11 @@ export function createApi({
         if (categoryResponse !== undefined) return categoryResponse;
       }
       if(pricing||(serviceLifecycle&&method==='DELETE')){
-        const response=await catalogAdmin({path,method,read:()=>readJson(req),run,db,categoriesEnabled:serviceCategories,serviceLifecycle});
+        if(method==='POST'&&path==='/api/admin/services/import'){
+          if(!serviceIcons)fail(503,'Service import requires migration 024.');
+          return importCatalogServices(db,(await readJson(req,100_000))?.services);
+        }
+        const response=await catalogAdmin({path,method,read:()=>readJson(req),run,db,categoriesEnabled:serviceCategories,serviceLifecycle,serviceIcons});
         if(response!==undefined)return response;
       }
       if (method === 'GET' && path === '/api/admin/dashboard') {
@@ -652,7 +657,7 @@ export function createApi({
           Services: (await run('SELECT * FROM services'+(serviceLifecycle?' WHERE archived_at IS NULL':'')+' ORDER BY title')).map(service => ({
             ...(serviceCategories ? { categoryId: service.category_id, categoriesEnabled: true } : {}),
             id: service.id, title: service.title, detail: 'CAD ' + (service.price_cents / 100).toFixed(2),
-            description: service.short_description ?? '', imageUrl: service.image_url ?? '', durationMinutes: service.estimated_duration_minutes ?? 60, minimumPriceCents: service.minimum_price_cents ?? 0, priceCents: service.price_cents, service_category: service.service_category ?? 'small', status: service.active ? 'Active' : 'Inactive',
+            description: service.short_description ?? '', imageUrl: service.image_url ?? '', iconKey: service.icon_key ?? '', durationMinutes: service.estimated_duration_minutes ?? 60, minimumPriceCents: service.minimum_price_cents ?? 0, priceCents: service.price_cents, service_category: service.service_category ?? 'small', status: service.active ? 'Active' : 'Inactive',
           })),
           Verification: await run(`SELECT users.id, users.name AS title, users.email AS detail,
             CASE WHEN contractor_reviews.status='ApprovedV2' THEN 'Approved' WHEN contractor_reviews.status='Rejected' THEN 'Rejected' ELSE 'Pending' END AS status, COUNT(DISTINCT CASE WHEN account_images.kind IN ('identification', 'insurance', 'license') THEN account_images.kind END) = 3 AS complete, GROUP_CONCAT(DISTINCT account_images.kind ORDER BY account_images.kind) AS documentKinds

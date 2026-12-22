@@ -18,7 +18,8 @@ export async function saveMaterial(owner,id,form){
   let error;
   try{
     const price=String(form.get('price')??'');
-    if(!/^\d{1,7}(?:\.\d{1,2})?$/.test(price)||Number(price)<=0)throw Error('Enter a valid CAD price.');
+    if(price&&!/^\d{1,7}(?:\.\d{1,2})?$/.test(price))throw Error('Enter a valid CAD price.');
+    if(form.get('published')==='on'&&Number(price)<=0)throw Error('Set a positive CAD price before publishing.');
     let imageUrl=String(form.get('existingImage')??'');
     const photo=form.get('photo');
     if(photo?.size){
@@ -31,6 +32,18 @@ export async function saveMaterial(owner,id,form){
     });
   }catch(cause){error=cause.message||'Could not save this material.';}
   finish(owner,error);
+}
+export async function importMaterialPhoto(owner,brand,name,form){
+  await authorize(owner,null);
+  try{
+    const photo=form.get('photo');
+    if(!photo?.size||photo.size>2*1024*1024)throw Error('Choose an image of 2 MB or less.');
+    const {imageUrl}=await post('/service-images',{image:Buffer.from(await photo.arrayBuffer()).toString('base64')});
+    await post('/contractor-materials/'+owner+'/items',{
+      name,brand,category:'Uncategorized',unit:'item',description:'',imageUrl,priceCents:0,published:false,imageImport:true,
+    });
+    return {ok:true};
+  }catch(error){return {ok:false,message:error.message};}
 }
 export async function saveMaterialOrder(owner,id,form){
   await authorize(owner,id);

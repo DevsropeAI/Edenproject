@@ -5,7 +5,35 @@ import {serviceNameKey,serviceTitle} from './service-names.mjs';
 const fail = (status,message) => {throw Object.assign(new Error(message),{status});};
 const integer = (v,max=1000000) => Number.isInteger(v)&&v>=0&&v<=max;
 const str = (v,max=100) => typeof v==='string'&&v.trim().length>0&&v.length<=max;
-export async function catalogAdmin({path,method,read,run,db,categoriesEnabled=false,serviceLifecycle=false}) {
+const iconKeys=['','electrical','hvac','tools','landscaping','cleaning','pool','appliance','plumbing','contractor','carpet','garage','chimney','pest','windows','washing','snow','painting','shop'];
+function validateIcon(value){if(!iconKeys.includes(value))fail(400,'Choose a supported service icon.');}
+export async function importCatalogServices(db,entries){
+  if(!Array.isArray(entries)||!entries.length||entries.length>200)fail(400,'Choose 1 to 200 services.');
+  const rows=entries.map(item=>{
+    if(!str(item?.title,80))fail(400,'Enter a service name up to 80 characters on each line.');
+    const title=serviceTitle(item.title),icon=item.iconKey??'';
+    if(!str(title,80))fail(400,'Enter a service name up to 80 characters on each line.');
+    validateIcon(icon);
+    return {title,icon,key:serviceNameKey(title)};
+  });
+  const c=await acquireMaintenanceLock(db,5);
+  try{
+    await c.beginTransaction();
+    const [existing]=await c.execute('SELECT title FROM services WHERE archived_at IS NULL');
+    const names=new Set(existing.map(row=>serviceNameKey(row.title)));
+    let added=0;
+    for(const {title,icon,key} of rows){
+      if(names.has(key))continue;
+      await c.execute(`INSERT INTO services
+        (id,title,price_cents,active,short_description,estimated_duration_minutes,minimum_price_cents,currency,icon_key)
+        VALUES (?,?,100,1,'',60,0,'CAD',?)`,['svc'+randomBytes(8).toString('hex'),title,icon]);
+      names.add(key);added++;
+    }
+    await c.commit();
+    return {added,skipped:rows.length-added};
+  }catch(error){await c.rollback();throw error;}finally{await releaseMaintenanceLock(c);}
+}
+export async function catalogAdmin({path,method,read,run,db,categoriesEnabled=false,serviceLifecycle=false,serviceIcons=false}) {
   const match=/^\/api\/admin\/(services|add-ons|pricing-rules|taxes|coupons)(?:\/([A-Za-z0-9_-]{1,40}))?$/.exec(path);
   if(!match)return undefined;
   const [,kind,id]=match;
@@ -22,6 +50,7 @@ export async function catalogAdmin({path,method,read,run,db,categoriesEnabled=fa
   if(method!=='POST'||(!id&&kind!=='services'))return undefined;
   const b=await read();
   if(kind==='services') {
+    if(b.iconKey!==undefined){validateIcon(b.iconKey);if(!serviceIcons&&b.iconKey)fail(503,'Service icons require migration 024.');}
     if (b.categoryId !== undefined && !categoriesEnabled) fail(503,'Service categories are awaiting database migration 005.');
     if(!['Active','Inactive'].includes(b.status)||(b.priceCents!==undefined&&(!integer(b.priceCents)||b.priceCents<100)))fail(400,'Check price and status.');
     if((!id||b.title!=null)&&!str(b.title,80))fail(400,'Enter a service name (up to 80 characters).');
@@ -45,13 +74,11 @@ export async function catalogAdmin({path,method,read,run,db,categoriesEnabled=fa
     if(!id){
       if (b.categoryId !== undefined) await validateCategory(b.categoryId, write);
       const serviceId='svc'+randomBytes(8).toString('hex');
-      if (b.categoryId !== undefined) {
-        await write(`INSERT INTO services (id,title,price_cents,active,short_description,image_url,estimated_duration_minutes,minimum_price_cents,currency,category_id)
-          VALUES (?,?,?,?,?,?,?,?,?,?)`,serviceId,b.title.trim(),b.priceCents??100,Number(b.status==='Active'),b.shortDescription??'',b.imageUrl||null,b.estimatedDurationMinutes??60,b.minimumPriceCents??0,'CAD',b.categoryId);
-        return {saved:true,id:serviceId};
-      }
-      await write(`INSERT INTO services (id,title,price_cents,active,short_description,image_url,estimated_duration_minutes,minimum_price_cents,currency)
-        VALUES (?,?,?,?,?,?,?,?,?)`,serviceId,b.title.trim(),b.priceCents??100,Number(b.status==='Active'),b.shortDescription??'',b.imageUrl||null,b.estimatedDurationMinutes??60,b.minimumPriceCents??0,'CAD');
+      const optional=[];
+      if(b.categoryId!==undefined)optional.push(['category_id',b.categoryId]);
+      if(serviceIcons&&b.iconKey!==undefined)optional.push(['icon_key',b.iconKey]);
+      await write(`INSERT INTO services (id,title,price_cents,active,short_description,image_url,estimated_duration_minutes,minimum_price_cents,currency${optional.map(([column])=>','+column).join('')})
+        VALUES (?,?,?,?,?,?,?,?,?${',?'.repeat(optional.length)})`,serviceId,b.title.trim(),b.priceCents??100,Number(b.status==='Active'),b.shortDescription??'',b.imageUrl||null,b.estimatedDurationMinutes??60,b.minimumPriceCents??0,'CAD',...optional.map(([,value])=>value));
       return {saved:true,id:serviceId};
     }
     // Renaming a catalog entry also preserves legacy primary-service matching.
@@ -71,6 +98,7 @@ export async function catalogAdmin({path,method,read,run,db,categoriesEnabled=fa
         Number(b.status==='Active'),b.priceCents??null,b.title?.trim()??null,b.minimumPriceCents??null,b.estimatedDurationMinutes??null,b.shortDescription??null,b.imageUrl??null,id);
       if(!r.affectedRows)fail(404,'Service unavailable.');
       if (b.categoryId !== undefined) await execute('UPDATE services SET category_id=? WHERE id=?', b.categoryId, id);
+      if (serviceIcons&&b.iconKey!==undefined) await execute('UPDATE services SET icon_key=? WHERE id=?',b.iconKey,id);
       if(connection)await connection.commit();
       return {saved:true};
     }catch(e){if(connection)await connection.rollback();throw e;}finally{if(!lock)connection?.release();}

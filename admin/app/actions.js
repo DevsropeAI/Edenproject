@@ -90,10 +90,18 @@ export async function saveCatalogService(id, operation, form) {
     !['save','delete'].includes(operation)||(operation==='delete'&&!id))return {ok:false,message:'Invalid service.'};
   try {
     await adminRequest('/services'+(id?'/'+id:''),operation==='delete'?{method:'DELETE'}:
-      {method:'POST',body:JSON.stringify({...await serviceFields(form),status:form.get('status')})});
+      {method:'POST',body:JSON.stringify({...await serviceFields(form),status:form.get('status'),iconKey:form.get('iconKey')??undefined})});
     revalidatePath('/');
     return {ok:true};
   } catch (error) {return {ok:false,message:error.message||'Could not save the service.'};}
+}
+export async function importServiceList(services){
+  if(!validSession((await cookies()).get(sessionCookie)?.value))return {ok:false,message:'Admin sign-in required.'};
+  try{
+    const result=await adminRequest('/services/import',{method:'POST',body:JSON.stringify({services})});
+    revalidatePath('/');
+    return {ok:true,...result};
+  }catch(error){return {ok:false,message:error.message};}
 }
 
 export async function dispatchJob(id, section, search, formData) {

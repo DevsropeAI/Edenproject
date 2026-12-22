@@ -1,4 +1,4 @@
-import {randomUUID} from 'node:crypto';
+import {createHash,randomUUID} from 'node:crypto';
 
 const idPattern=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const imagePattern=/^\/api\/service-images\/[a-f0-9]{64}\.(?:jpg|png|webp)$/;
@@ -46,7 +46,7 @@ export function createContractorMaterials(db){
     await owner(ownerId);
     if(!body||typeof body!=='object')fail(400,'Enter the material details.');
     const {priceCents,published}=body;
-    if(!Number.isSafeInteger(priceCents)||priceCents<1||priceCents>100_000_000||typeof published!=='boolean'){
+    if(!Number.isSafeInteger(priceCents)||priceCents<0||published&&priceCents<1||priceCents>100_000_000||typeof published!=='boolean'){
       fail(400,'Enter a positive CAD price and choose the publication status.');
     }
     const image=text(body.imageUrl,'image',160,false);
@@ -59,6 +59,15 @@ export function createContractorMaterials(db){
         price_cents=?,image_url=?,published=? WHERE id=? AND contractor_id=?`,...values,id,ownerId);
       if(!result.affectedRows)fail(404,'Material unavailable.');
     }else{
+      if(body.imageImport===true){
+        if(!image||published||priceCents!==0)fail(400,'Import material photos as unpriced drafts.');
+        const hash=createHash('sha256').update(JSON.stringify([ownerId,values[0],image])).digest('hex').slice(0,32);
+        id=[hash.slice(0,8),hash.slice(8,12),hash.slice(12,16),hash.slice(16,20),hash.slice(20)].join('-');
+        await query(`INSERT INTO contractor_materials
+          (id,contractor_id,name,brand,category,description,unit,price_cents,image_url,published)
+          VALUES (?,?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE id=id`,id,ownerId,...values);
+        return {id};
+      }
       id=randomUUID();
       await query(`INSERT INTO contractor_materials
         (id,contractor_id,name,brand,category,description,unit,price_cents,image_url,published)
