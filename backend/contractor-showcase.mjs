@@ -209,17 +209,36 @@ function logoMime(data){
 
 const parseJson=value=>typeof value==='string'?JSON.parse(value):value;
 
-export function createContractorShowcase({db,enabled=false,reviewsEnabled=false,projectTagsEnabled=false,projectPhotoTitlesEnabled=false}){
+export function projectYoutubeIds(links){
+  if(!Array.isArray(links)||links.length>12)fail(400,'Enter up to 12 YouTube links.');
+  return [...new Set(links.map(link=>{
+    let url;
+    try{url=new URL(link);}catch{fail(400,'Enter a valid YouTube video link.');}
+    const [,section,segment]=url.pathname.split('/');
+    const hosts=['youtube.com','www.youtube.com','m.youtube.com','www.youtube-nocookie.com','youtube-nocookie.com'];
+    const id=url.hostname==='youtu.be'?section:
+      hosts.includes(url.hostname)?(section==='watch'?url.searchParams.get('v'):
+        ['shorts','embed','live'].includes(section)?segment:null):null;
+    if(!['http:','https:'].includes(url.protocol)||url.username||url.password||
+      !id||!/^[A-Za-z0-9_-]{11}$/.test(id))fail(400,'Enter a valid YouTube video link.');
+    return id;
+  }))];
+}
+
+export function createContractorShowcase({db,enabled=false,reviewsEnabled=false,projectTagsEnabled=false,projectPhotoTitlesEnabled=false,projectYoutubeEnabled=false}){
   async function loadEntities(run, contractorId) {
     const lists = {};
     for (const [kind, config] of Object.entries(entities)) {
       const withTags = kind === 'projects' && projectTagsEnabled;
       const rows = await run(
-        'SELECT ' + config.select + (withTags ? ',tags' : '') + ' FROM ' + config.table +
+        'SELECT ' + config.select + (withTags ? ',tags' : '') +
+        (kind==='projects'&&projectYoutubeEnabled?',youtube_ids AS youtubeIds':'')+' FROM ' + config.table +
         ' WHERE contractor_id=? ORDER BY sort_order,created_at,id', contractorId
       );
       lists[kind] = kind === 'projects'
-        ? rows.map(row => ({...row, tags: parseJson(row.tags) ?? []}))
+        ? rows.map(row => ({...row, tags: parseJson(row.tags) ?? [],
+          ...(projectYoutubeEnabled?{youtubeIds:parseJson(row.youtubeIds)??[]}:{}),
+        }))
         : rows;
     }
     return lists;
@@ -604,6 +623,11 @@ export function createContractorShowcase({db,enabled=false,reviewsEnabled=false,
       const tags=validateNames({names},'tags');
       if(projectTagsEnabled)value.tags=JSON.stringify(tags);
       else if(tags.length)fail(503,'Project tags require migration 021.');
+    }
+    if(kind==='projects'&&body?.youtubeUrls!==undefined){
+      const ids=projectYoutubeIds(body.youtubeUrls);
+      if(projectYoutubeEnabled)value.youtube_ids=JSON.stringify(ids);
+      else if(ids.length)fail(503,'Project YouTube links require migration 023.');
     }
     const columns=Object.keys(value);
 
@@ -1008,7 +1032,8 @@ export function createContractorShowcase({db,enabled=false,reviewsEnabled=false,
         photoTitles:Object.fromEntries(media.filter(item=>item.ownerId===project.id&&
           ['project_cover','project_image'].includes(item.ownerType)&&item.photoTitle)
           .map(item=>[item.id,item.photoTitle])),
-        videos:files('project_video',project.id)
+        videos:files('project_video',project.id),
+        ...(projectYoutubeEnabled?{youtubeIds:project.youtubeIds}:{})
       })),
       videos:lists.videos.map(video=>({
         id:video.id,title:video.title,url:safe(video.videoUrl),

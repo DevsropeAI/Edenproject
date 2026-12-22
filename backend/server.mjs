@@ -2,6 +2,7 @@ import {createContractorOnboarding} from './contractor-onboarding.mjs';
 import {createSubcontractorApplications} from './subcontractor-applications.mjs';
 import {createAdminOperations} from './admin-operations.mjs';
 import {createSalesFunnel} from './sales-funnel.mjs';
+import {createContractorMaterials} from './contractor-materials.mjs';
 import {contractorWorkspace} from './contractor-workspace.mjs';
 import {createTimeClock} from './time-clock.mjs';
 import {completeContractorTask,startContractorTask} from './contractor-task-completion.mjs';
@@ -112,6 +113,8 @@ export function createApi({
   contractorOnboarding = false,
   contractorPublicProfiles = false,
   contractorShowcase = false,
+  contractorMaterials = false,
+  contractorProjectYoutube = false,
   contractorProfileReviews = false,
   contractorProjectTags = false,
   contractorProjectPhotoTitles = false,
@@ -158,8 +161,10 @@ export function createApi({
   });
   const showcase=createContractorShowcase({
     db,enabled:contractorShowcase,reviewsEnabled:contractorProfileReviews,
-    projectTagsEnabled:contractorProjectTags,projectPhotoTitlesEnabled:contractorProjectPhotoTitles
+    projectTagsEnabled:contractorProjectTags,projectPhotoTitlesEnabled:contractorProjectPhotoTitles,
+    projectYoutubeEnabled:contractorProjectYoutube
   });
+  const materials=createContractorMaterials(db);
   const websiteProjects=createWebsiteProjects({db,enabled:websiteProjectsEnabled});
   const timeClock=createTimeClock(db,{enabled:timeTracking});
   const userById = id => first('SELECT * FROM users WHERE id = ?', id);
@@ -190,9 +195,12 @@ export function createApi({
       const phone = field(body, 'phone', 35);
       if (phone.replace(/\D/g, '').length < 7) fail(400, 'Enter a valid phone number.');
       const catalog = role === 'contractor' && pricing ? await run('SELECT id, title FROM services WHERE active = 1 ORDER BY title') : null;
-      const { area, service } = role === 'contractor' ? contractorDetails(workPin?{...body,area:typeof body.area==='string'&&body.area.trim()?body.area:'Pinned work location'}:body, catalog?.map(row => row.title) ?? services) : { area: '', service: '' };
+      const supplierOnly=adminCreated&&role==='contractor'&&body.supplierOnly===true;
+      const { area, service } = supplierOnly ? {area:'',service:''} : role === 'contractor'
+        ? contractorDetails(workPin?{...body,area:typeof body.area==='string'&&body.area.trim()?body.area:'Pinned work location'}:body, catalog?.map(row => row.title) ?? services) : { area: '', service: '' };
       const serviceIds = body.serviceIds ?? [];
       if (!Array.isArray(serviceIds) || serviceIds.length > 50 || serviceIds.some(id => typeof id !== 'string' || !id.length || id.length > 20) || new Set(serviceIds).size !== serviceIds.length) fail(400, 'Choose valid additional services.');
+      if(supplierOnly&&serviceIds.length)fail(400,'A materials-only profile does not need assigned services.');
       if (serviceIds.length && role !== 'contractor') fail(400, 'Additional services are for contractor accounts.');
       if (serviceIds.length && !pricing) fail(503, 'Additional services are awaiting the services database update.');
       if (serviceIds.some(id => !catalog?.some(row => row.id === id))) fail(400, 'A selected service is unavailable.');
@@ -368,6 +376,19 @@ export function createApi({
     const publicProfile=/^\/api\/public-contractors\/([a-z0-9-]{1,160})(?:\/media\/([a-f0-9-]{36}))?$/.exec(path);
 
     if(path==='/api/website-projects'&&method==='GET')return websiteProjects.publicCatalog();
+    const material=/^\/api\/materials\/([a-f0-9-]{36})(\/order)?$/.exec(path);
+    if(path==='/api/materials'&&method==='GET'){
+      if(!contractorMaterials||!contractorShowcase)return {materials:[]};
+      const slug=new URL(req.url,'http://localhost').searchParams.get('supplier');
+      return materials.catalog(slug);
+    }
+    if(material&&contractorMaterials&&contractorShowcase){
+      if(method==='GET'&&!material[2])return materials.get(material[1]);
+      if(method==='POST'&&material[2]){
+        limitAuth(req,'material-order');
+        return materials.order(material[1],await readJson(req));
+      }
+    }
     if(path==='/api/public-contractors'&&method==='GET')return showcase.publicDirectory();
     if(path==='/api/public-contractors/location'&&method==='POST'){
       limitAuth(req,'pros-location');
@@ -394,6 +415,14 @@ export function createApi({
     if (path.startsWith('/api/admin/')) {
       if (!adminKey || !timingSafeEqual(Buffer.from(digest(authorization)), Buffer.from(digest('Bearer ' + adminKey)))) {
         fail(401, 'Admin authentication required.');
+      }
+      const materialAdmin=/^\/api\/admin\/contractor-materials\/([a-f0-9]{64})(?:\/(items|orders)\/([a-f0-9-]{36})|\/(items))?$/.exec(path);
+      if(materialAdmin){
+        if(!contractorMaterials)fail(503,'Materials require migration 023.');
+        const [,owner,kind,id,create]=materialAdmin;
+        if(method==='GET'&&!kind&&!create)return materials.admin(owner);
+        if(method==='POST'&&(kind==='items'||create))return materials.save(owner,id,await readJson(req));
+        if(method==='POST'&&kind==='orders')return materials.updateOrder(owner,id,(await readJson(req))?.status);
       }
       if(path==='/api/admin/sales-funnel'){
         if(method==='GET')return {config:await salesFunnel.settings(),leads:await salesFunnel.leads()};

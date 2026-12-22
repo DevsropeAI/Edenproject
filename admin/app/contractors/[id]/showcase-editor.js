@@ -29,7 +29,8 @@ const entityConfigs={
   projects:{
     singular:'project',
     intro:'Each project has a name, a cover image, a photo gallery and optional videos.',
-    fields:[['name','Project name','text',180,true],['tags','Tags','tags',500,false]],
+    fields:[['name','Project name','text',180,true],['tags','Tags','tags',500,false],
+      ['youtubeUrls','YouTube links','textarea',2400,false]],
     media:[
       ['project_cover','Project cover image','image',true],
       ['project_image','Project images','image',false],
@@ -139,6 +140,7 @@ function EntitySection({kind,title,data,contractorId,request,refresh,run,busy,se
     for(const [key,,type] of config.fields){
       values[key]=type==='tags'?(item?.tags??[]).join(', '):item?.[key]??'';
     }
+    if(kind==='projects')values.youtubeUrls=(item?.youtubeIds??[]).map(id=>'https://www.youtube.com/watch?v='+id).join('\n');
     setEditing({id:item?.id??null,values:item?values:{...values,...config.blank?.()},media});
     setError('');setMessage('');
   }
@@ -154,7 +156,8 @@ function EntitySection({kind,title,data,contractorId,request,refresh,run,busy,se
     await run(async()=>{
       try{
         const values=kind==='projects'
-          ? {...draft.values,tags:draft.values.tags.split(',').map(tag=>tag.trim()).filter(Boolean)}
+          ? {...draft.values,tags:draft.values.tags.split(',').map(tag=>tag.trim()).filter(Boolean),
+            youtubeUrls:draft.values.youtubeUrls.split(/\r?\n/).map(url=>url.trim()).filter(Boolean)}
           : draft.values;
         const result=await request('save:'+kind,draft.id,values);
         draft.id=draft.id??result.id;
@@ -219,6 +222,7 @@ function EntitySection({kind,title,data,contractorId,request,refresh,run,busy,se
     if(type==='textarea'){
       return <label key={key} className={ui.full}>{label}{!required&&' (optional)'}
         <textarea rows={4} {...props}/>
+        {key==='youtubeUrls'&&<small className={ui.hint}>Paste one YouTube link per line. Use public or unlisted videos with embedding enabled.</small>}
         {max>0&&<small className={ui.hint}>{String(value??'').length} / {max}</small>}</label>;
     }
     return <label key={key}>{label}{!required&&type!=='date'&&' (optional)'}
@@ -415,8 +419,8 @@ export default function ShowcaseEditor({contractorId,initialData,section='all',o
     await run(async()=>{
       // Main services are edited only in Profile information.
       const {mainServiceIds,...details}=profile;
-      if(withMedia&&!mainServiceIds.length)throw Error('Choose at least one main service.');
-      await request('profile',null,withMedia?{...details,mainServiceIds}:details);
+      if(withMedia&&!mainServiceIds.length&&data.mainServices?.selected?.length)throw Error('Choose at least one main service.');
+      await request('profile',null,withMedia&&mainServiceIds.length?{...details,mainServiceIds}:details);
       if(withMedia){
         const newLogo=logo.find(item=>item.file);
         if(newLogo){

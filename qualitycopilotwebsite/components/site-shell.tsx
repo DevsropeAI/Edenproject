@@ -10,7 +10,7 @@ import { ProjectsMenu } from './projects-menu';
 
 const SiteContext = createContext({ saved: [] as string[], toggleSaved: (_id: string) => {}, notify: (_message: string) => {}, categories: [] as CategoryOption[] });
 export const useSite = () => useContext(SiteContext);
-const navigation = [['/services', 'Services'], ['/ideas', 'Ideas'], ['/professionals', 'Find a Pro'], ['/projects', 'Projects'], ['/training', 'Training'], ['/franchise', 'Franchise']];
+const navigation = [['/services', 'Services'], ['/ideas', 'Ideas'], ['/professionals', 'Find a Pro'], ['/shop', 'Shop'], ['/projects', 'Projects'], ['/training', 'Training'], ['/franchise', 'Franchise']];
 
 function Brand({ linked = true }: { linked?: boolean }) {
   const logo = <img src="/brand/qualitycopilot-logo.png" alt="QualityCopilot" width={680} height={130} />;

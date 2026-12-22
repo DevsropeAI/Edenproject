@@ -23,7 +23,7 @@ export default function ContractorForm({services,publicSiteUrl=''}){
   const [message,setMessage]=useState('');
   const [show,setShow]=useState(false);
   const [form,setForm]=useState({
-    email:'',password:'',phone:'',businessName:'',about:'',mainServiceIds:[]
+    email:'',password:'',phone:'',businessName:'',about:'',mainServiceIds:[],setup:'projects'
   });
   const [logo,setLogo]=useState([]);
   const [covers,setCovers]=useState([]);
@@ -40,7 +40,8 @@ export default function ContractorForm({services,publicSiteUrl=''}){
     event.preventDefault();
     if(inFlight.current)return;
     setError('');setMessage('');
-    if(!form.mainServiceIds.length){setError('Choose at least one main service.');return;}
+    const supplierOnly=form.setup==='materials';
+    if(!supplierOnly&&!form.mainServiceIds.length){setError('Choose at least one main service.');return;}
     if(!logo.length){setError('Add the business logo.');return;}
     if(!/^\+?[0-9][0-9 ()-]*$/.test(form.phone.trim())||!/^\d{7,15}$/.test(form.phone.replace(/\D/g,''))){
       setError('Enter a valid mobile number with 7 to 15 digits.');return;
@@ -58,7 +59,8 @@ export default function ContractorForm({services,publicSiteUrl=''}){
           name:form.businessName.trim().slice(0,100),
           email:form.email,password:form.password,phone:form.phone,
           service:services.find(item=>item.id===primary)?.title,
-          serviceIds:additional,
+          serviceIds:supplierOnly?[]:additional,
+          supplierOnly,
           area:'Service areas not set yet'
         });
         if(!result.ok)throw Error(result.message);
@@ -77,7 +79,7 @@ export default function ContractorForm({services,publicSiteUrl=''}){
       await request('profile',null,{
         ...data.profile,
         businessName:form.businessName,about:form.about,phone:form.phone,
-        mainServiceIds:form.mainServiceIds
+        ...(supplierOnly?{businessCategory:'Materials supplier'}:{mainServiceIds:form.mainServiceIds})
       });
       const newLogo=logo.find(item=>item.file);
       if(newLogo){
@@ -97,8 +99,8 @@ export default function ContractorForm({services,publicSiteUrl=''}){
         throw Error('Could not verify the saved cover photos. Save again to retry.');
       }
       setProfileSaved(true);
-      go(1);
-      setMessage('Contractor created. Continue with the projects.');
+      go(supplierOnly?showcaseSections.findIndex(([key])=>key==='business'):1);
+      setMessage(supplierOnly?'Supplier created. Add materials or finish editing the business profile.':'Contractor created. Continue with the projects.');
     }catch(failure){
       setMessage('');
       setError((id?'The account was created. The profile save needs attention. ':'')+
@@ -107,10 +109,6 @@ export default function ContractorForm({services,publicSiteUrl=''}){
       inFlight.current=false;
       setBusy(false);
     }
-  }
-
-  if(!services.length){
-    return <p role="status">Add a service in the Services section first. Contractors choose their main services from that list.</p>;
   }
 
   const locked=busy||childBusy;
@@ -146,8 +144,16 @@ export default function ContractorForm({services,publicSiteUrl=''}){
             <label>Business / contractor name
               <input required maxLength={160} value={form.businessName} onChange={event=>set('businessName',event.target.value)}/>
             </label>
-            <ServicePicker options={services} value={form.mainServiceIds} disabled={busy}
-              onChange={ids=>set('mainServiceIds',ids)}/>
+            <label>Initial setup
+              <select value={form.setup} disabled={Boolean(created)} onChange={event=>set('setup',event.target.value)}>
+                <option value="projects">Projects only</option>
+                <option value="materials">Materials only</option>
+                <option value="both">Projects and materials</option>
+              </select>
+            </label>
+            {form.setup!=='materials'&&(services.length
+              ? <ServicePicker options={services} value={form.mainServiceIds} disabled={busy} onChange={ids=>set('mainServiceIds',ids)}/>
+              : <p>Add a service in the Services section before creating a project portfolio.</p>)}
             <div className={ui.full}>
               <MediaField label="Business logo" single removable={false} items={logo}
                 onChange={setLogo} disabled={busy} onError={setError}/>
@@ -192,6 +198,7 @@ export default function ContractorForm({services,publicSiteUrl=''}){
       )}
 
       {profileSaved&&<>
+        {form.setup!=='projects'&&<p><a className="button-secondary" href={'/contractors/'+created+'/materials'}>Add materials</a></p>}
         <ShowcaseEditor key={step} contractorId={created} section={showcaseSections[step][0]} onBusyChange={setChildBusy} publicSiteUrl={publicSiteUrl}/>
         <p className={ui.hint}>Save each section before moving on — unsaved changes are not kept.</p>
         <div className={ui.footer}>

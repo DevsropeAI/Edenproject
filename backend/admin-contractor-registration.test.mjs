@@ -12,6 +12,11 @@ function setup({failService=false}={}) {
     if(sql.includes('FROM services'))return [catalog];
     if(sql.includes('SELECT * FROM users WHERE email'))return [account&&account.email===args[0]?[account]:[]];
     if(sql.includes('SELECT id FROM users WHERE id=? AND email=?'))return [account?.id===args[0]&&account.email===args[1]?[account]:[]];
+    if(sql.includes('INSERT INTO users')){
+      const [id,email,password,name,phone,role,customer,contractor,area,service]=args;
+      account={id,email,password,name,phone,role,customer,contractor,area,service,blocked:0};
+      return [{affectedRows:1}];
+    }
     if(sql.startsWith('DELETE FROM sessions')||sql.startsWith('INSERT INTO sessions'))return [{affectedRows:1}];
     if(sql==='SELECT * FROM users ORDER BY name'||sql.includes('SELECT users.*'))return [account?[account]:[]];
     return [[]];
@@ -54,6 +59,14 @@ test('admin creation enforces authorization and input validation',async()=>{
   for(const change of [{name:''},{email:'invalid'},{password:'short'},{phone:'invalid'},{workPin:{latitude:91,longitude:0}},{service:'Not available'},{serviceIds:['missing']},{role:'customer'}]){
     const f=setup();assert.equal((await f.request('/api/admin/contractors',{...body,...change})).status,400);assert.equal(f.account,null);
   }
+});
+test('an admin can register a materials-only supplier without a service assignment',async()=>{
+  const f=setup();
+  const {service,serviceIds,workPin,...account}=body;
+  assert.equal((await f.request('/api/admin/contractors',{...account,supplierOnly:true})).status,200);
+  assert.equal(f.account.service,'');
+  assert.deepEqual(f.additional,[]);
+  assert.equal((await setup().request('/api/auth/register',{...account,role:'contractor',supplierOnly:true},'')).status,400);
 });
 test('retrying the same contractor registration returns the original account',async()=>{
   const f=setup();

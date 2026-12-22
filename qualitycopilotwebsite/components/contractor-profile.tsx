@@ -7,7 +7,7 @@ import Link from 'next/link';
 
 export type MediaItem =
   | { src: string; kind: 'image' | 'video'; title?: string }
-  | { src: string; kind: 'youtube'; title?: string; playbackUrl: string };
+  | { src: string; kind: 'youtube'; title?: string; playbackUrl: string; thumbnail?: string };
 
 export function CameraIcon() {
   return <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z" /><circle cx="12" cy="13" r="3.5" /></svg>;
@@ -184,9 +184,11 @@ export function ProjectMediaGrid({ title, items }: { title: string; items: Media
     <div className="cp-project-gallery">
       {items.map((item, index) => <figure key={item.src}>
         <button type="button" onClick={() => setActive(index)}
-          aria-label={item.title ? `View ${item.title}` : item.kind === 'video' ? `Play project video ${index + 1}` : `View project photo ${index + 1}`}>
+          aria-label={item.kind !== 'image' ? `Play ${item.title || `project video ${index + 1}`}` : item.title ? `View ${item.title}` : `View project photo ${index + 1}`}>
           {item.kind === 'video'
             ? <><video src={item.src} preload="none" muted playsInline/><span className="cp-play"><PlayIcon /></span></>
+            : item.kind === 'youtube'
+              ? <><img src={item.thumbnail} alt="" loading="lazy" /><span className="cp-play"><PlayIcon /></span></>
             : <img src={item.src} alt={item.title || `${title} · photo ${index + 1}`} loading="lazy"/>}
         </button>
         {item.title && <figcaption>{item.title}</figcaption>}

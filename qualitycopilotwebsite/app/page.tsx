@@ -23,7 +23,7 @@ export default async function Home() {
         <nav aria-label="Explore QualityCopilot">
           <Link href="/ideas"><Icon name="photo" />Ideas</Link>
           <Link href="/pros"><Icon name="brief" />Pros</Link>
-          <Link href="/services"><Icon name="shop" />Shop</Link>
+          <Link href="/shop"><Icon name="shop" />Shop</Link>
         </nav>
         <section className="mobile-home-services">
           <div className="discovery-heading"><h1>Find services</h1><Link href="/services">See all <span aria-hidden="true">›</span></Link></div>

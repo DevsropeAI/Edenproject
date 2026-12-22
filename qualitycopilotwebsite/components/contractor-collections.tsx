@@ -3,7 +3,7 @@ import {
   contractorIdeabookUrl, contractorProjectUrl, mediaUrl, projectPhotoIds,
   type ContractorProfile,
 } from '@/lib/contractor-source';
-import { ShareButton, type GalleryCard } from './contractor-profile';
+import { ShareButton, type GalleryCard, type MediaItem } from './contractor-profile';
 
 function youtubeVideoId(value: string) {
   if (!URL.canParse(value)) return null;
@@ -19,6 +19,21 @@ function youtubeVideoId(value: string) {
   return id && /^[a-zA-Z0-9_-]{11}$/.test(id) ? id : null;
 }
 
+function youtubeItem(id: string, title?: string): Extract<MediaItem, {kind:'youtube'}> {
+  return {
+    src: `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&playsinline=1`,
+    kind: 'youtube',
+    title,
+    playbackUrl: `https://www.youtube.com/watch?v=${id}`,
+    thumbnail: `https://i.ytimg.com/vi/${id}/hqdefault.jpg`,
+  };
+}
+
+export function projectYoutubeItems(project: ContractorProfile['projects'][number]) {
+  return project.youtubeIds.map((id, index) => youtubeItem(id,
+    `${project.name}${project.youtubeIds.length > 1 ? ` · Video ${index + 1}` : ' · Video'}`));
+}
+
 export function contractorProjectCards(contractor: ContractorProfile): GalleryCard[] {
   const { slug, projects } = contractor;
   return projects.map(project => {
@@ -26,8 +41,10 @@ export function contractorProjectCards(contractor: ContractorProfile): GalleryCa
     return {
       key: project.id,
       title: project.name,
-      cover: photos[0] ? mediaUrl(slug, photos[0]) : null,
+      cover: photos[0] ? mediaUrl(slug, photos[0]) : projectYoutubeItems(project)[0]?.thumbnail ?? null,
       items: photos.map(id => ({ src: mediaUrl(slug, id), kind: 'image' })),
+      ...(project.youtubeIds.length || project.videos.length
+        ? {caption: `${photos.length} ${photos.length === 1 ? 'photo' : 'photos'} · ${project.youtubeIds.length + project.videos.length} ${project.youtubeIds.length + project.videos.length === 1 ? 'video' : 'videos'}`} : {}),
       pageHref: contractorProjectUrl(slug, project.id),
       tags: project.tags,
     };
@@ -42,11 +59,7 @@ export function contractorVideoCards({ slug, projects, videos }: ContractorProfi
       return {
         key: video.id, title: video.title, video: true,
         cover: video.thumbnail ? url(video.thumbnail) : youtube ? `https://i.ytimg.com/vi/${youtube}/hqdefault.jpg` : null,
-        items: youtube ? [{
-          src: `https://www.youtube-nocookie.com/embed/${youtube}?autoplay=1&playsinline=1`,
-          kind: 'youtube' as const,
-          playbackUrl: `https://www.youtube.com/watch?v=${youtube}`,
-        }] : video.file ? [{ src: url(video.file), kind: 'video' as const }] : [],
+        items: youtube ? [youtubeItem(youtube, video.title)] : video.file ? [{ src: url(video.file), kind: 'video' as const }] : [],
         href: video.url || undefined,
       };
     }),
@@ -54,6 +67,10 @@ export function contractorVideoCards({ slug, projects, videos }: ContractorProfi
       key: id, title: project.videos.length > 1 ? `${project.name} · video ${index + 1}` : project.name, video: true,
       cover: project.cover ? url(project.cover) : null,
       items: [{ src: url(id), kind: 'video' as const }],
+    }))),
+    ...projects.flatMap(project => projectYoutubeItems(project).map(item => ({
+      key: `${project.id}:${item.src}`, title: item.title ?? project.name, video: true,
+      cover: project.cover ? url(project.cover) : item.thumbnail ?? null, items: [item],
     }))),
   ];
 }

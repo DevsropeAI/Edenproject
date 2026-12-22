@@ -82,7 +82,7 @@ test('mobile navigation and responsive page width', async ({ page }) => {
       await expect(header.getByRole('link', { name: 'Sign in', exact: true })).toBeVisible();
       expect((await header.boundingBox())!.height).toBeLessThan(50);
       await expect(shortcuts.getByRole('link', { name: 'Ideas' })).toHaveAttribute('href', '/ideas');
-      await expect(shortcuts.getByRole('link', { name: 'Shop' })).toHaveAttribute('href', '/services');
+      await expect(shortcuts.getByRole('link', { name: 'Shop' })).toHaveAttribute('href', '/shop');
       await expect(shortcuts.getByRole('link', { name: 'Pros' })).toBeVisible();
       await expect(shortcuts.getByRole('link')).toHaveText(['Ideas', 'Pros', 'Shop']);
       await expect(page.getByRole('heading', { name: 'Find services' })).toBeVisible();

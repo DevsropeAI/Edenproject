@@ -5,6 +5,8 @@ import { getContractor, mediaUrl } from '@/lib/contractor-source';
 import { getServices, serviceUrl } from '@/lib/discovery';
 import { Cards, CoverCarousel, Ideabooks, ProjectsAndVideos, ReadMore, ShareButton } from '@/components/contractor-profile';
 import { ContractorMobileContact, contractorIdeabookCards, contractorProjectCards, contractorVideoCards } from '@/components/contractor-collections';
+import { MaterialCards } from '@/components/material-cards';
+import { getMaterials } from '@/lib/materials';
 
 type Props = { params: Promise<{ slug: string }> };
 
@@ -32,7 +34,9 @@ export default async function ContractorProfilePage({ params }: Props) {
   const { slug } = await params;
   const c = await getContractor(slug);
   if (!c) notFound();
-  const services = c.serviceIds.length ? (await getServices())?.filter(service => c.serviceIds.includes(service.id)) ?? [] : [];
+  const [catalogue, supplierMaterials] = await Promise.all([c.serviceIds.length ? getServices() : null, getMaterials(slug)]);
+  const services = catalogue?.filter(service => c.serviceIds.includes(service.id)) ?? [];
+  const materials = supplierMaterials ?? [];
 
   const url = (id: string) => mediaUrl(slug, id);
   const projects = contractorProjectCards(c);
@@ -43,7 +47,8 @@ export default async function ContractorProfilePage({ params }: Props) {
 
   const sections = [
     ['about', 'About Us', Boolean(c.about)],
-    ['projects', 'Projects', true],
+    ['projects', 'Projects', projects.length > 0 || videos.length > 0],
+    ['materials', 'Materials', materials.length > 0],
     ['business', 'Business', true],
     ['services', 'Services', c.services.length > 0 || services.length > 0],
     ['areas', 'Areas', c.areas.length > 0],
@@ -66,7 +71,11 @@ export default async function ContractorProfilePage({ params }: Props) {
           {c.reviews.length > 0 && <a className="cp-meta" href="#reviews">
             {averageRating && <>{averageRating} / 5 · </>}{plural(c.reviews.length, 'Review')}
           </a>}
-          <p className="cp-meta">{plural(c.stats.totalProjects, 'Project')} · {plural(c.stats.totalFollowers, 'Follower')}</p>
+          <p className="cp-meta">{[
+            projects.length ? plural(projects.length, 'Project') : '',
+            materials.length ? plural(materials.length, 'Material') : '',
+            plural(c.stats.totalFollowers, 'Follower'),
+          ].filter(Boolean).join(' · ')}</p>
           {c.mainServices.length > 0 && <p className="cp-services-line">{c.mainServices.join(' · ')}</p>}
         </div>
       </div>
@@ -83,20 +92,27 @@ export default async function ContractorProfilePage({ params }: Props) {
 
       {c.about && <section id="about" className="cp-section"><h2 className="cp-mobile-only">About us</h2><ReadMore text={c.about} /></section>}
 
-      <section id="projects" className="cp-section">
+      {(projects.length > 0 || videos.length > 0) && <section id="projects" className="cp-section">
         <div className="cp-desktop-only">
           {!!projects.length && <div className="cp-section-heading"><h2>Portfolio</h2><Link href={`/${slug}/projects`}>View all projects ↗</Link></div>}
           <ProjectsAndVideos projects={projects} videos={videos} />
         </div>
         <div className="cp-mobile-only">
-          <div className="cp-section-heading"><h2>{plural(projects.length, 'Project')}</h2>
-            {!!(projects.length || videos.length) && <Link href={`/${slug}/projects`}>View all ›</Link>}
-          </div>
-          {projects.length > 0
-            ? <Cards cards={projects} columns={2} pageSize={6} emptyLabel="No projects yet." noun="Projects" rail />
-            : <p className="cp-muted">{videos.length ? plural(videos.length, 'Video') : 'No projects yet.'}</p>}
+          {!!projects.length && <>
+            <div className="cp-section-heading"><h2>{plural(projects.length, 'Project')}</h2><Link href={`/${slug}/projects`}>View all ›</Link></div>
+            <Cards cards={projects} columns={2} pageSize={6} emptyLabel="No projects yet." noun="Projects" rail />
+          </>}
+          {!!videos.length && <>
+            <div className="cp-section-heading"><h2>{plural(videos.length, 'Video')}</h2></div>
+            <Cards cards={videos} columns={2} pageSize={6} emptyLabel="No videos yet." noun="Videos" rail />
+          </>}
         </div>
-      </section>
+      </section>}
+
+      {!!materials.length && <section id="materials" className="cp-section">
+        <div className="cp-section-heading"><h2>Materials</h2><Link href={`/shop?supplier=${encodeURIComponent(slug)}`}>Shop all ›</Link></div>
+        <MaterialCards materials={materials.slice(0, 8)} />
+      </section>}
 
       <section id="business" className="cp-section">
         <h2>Business Details</h2>

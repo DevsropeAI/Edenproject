@@ -50,6 +50,7 @@ export default async function Page({params}){
           {showcase.publicProfile&&<PublicProfileLink slug={showcase.publicProfile.slug} published={showcase.publicProfile.published} baseUrl={publicSiteUrl()}/>}
         </div>
       </div>
+      <p><a className="button-secondary" href={'/contractors/'+id+'/materials'}>Materials &amp; orders</a></p>
       <ShowcaseEditor contractorId={id} initialData={showcase} publicSiteUrl={publicSiteUrl()}/>
       {/* Agreements exist only for contractors registered through the previous form. */}
       {(account.profile||account.agreements.length>0)&&<>

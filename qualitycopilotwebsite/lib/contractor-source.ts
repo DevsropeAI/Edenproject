@@ -5,7 +5,7 @@ import { cache } from 'react';
 
 export type ContractorProject = {
   id: string; name: string; tags: string[]; cover: string | null;
-  images: string[]; videos: string[]; photoTitles: Record<string, string>;
+  images: string[]; videos: string[]; youtubeIds: string[]; photoTitles: Record<string, string>;
 };
 export type ContractorVideo = { id: string; title: string; url: string; file: string | null; thumbnail: string | null };
 export type ContractorIdeabook = { id: string; name: string; cover: string | null; images: string[]; imageCount: number };
@@ -79,6 +79,7 @@ export async function getContractor(slug: string): Promise<ContractorProfile | n
     projects: list(raw.projects).map(item => ({
       id: text(item?.id), name: text(item?.name), tags: strings(item?.tags), cover: id(item?.cover), images: ids(item?.images), videos: ids(item?.videos),
       photoTitles: titles(item?.photoTitles),
+      youtubeIds: strings(item?.youtubeIds).filter(id => /^[A-Za-z0-9_-]{11}$/.test(id)),
     })),
     videos: list(raw.videos).map(item => ({
       id: text(item?.id), title: text(item?.title), url: text(item?.url), file: id(item?.file), thumbnail: id(item?.thumbnail),
