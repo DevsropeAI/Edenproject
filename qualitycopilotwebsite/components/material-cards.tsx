@@ -8,17 +8,16 @@ export function MaterialCards({ materials }: { materials: Material[] }) {
       const image = materialImage(material);
       const url = `/shop/${material.id}`;
       return <article className="material-card" key={material.id}>
-        <Link href={url} className="material-card-image" aria-label={material.name}>
-          {image ? <img src={image} alt="" loading="lazy" /> : <Icon name="shop" />}
+        <Link href={url} className="material-card-tile" aria-label={`View ${material.name}`}>
+          <div className="material-card-image">
+            {image ? <img src={image} alt="" loading="lazy" decoding="async" /> : <Icon name="shop" />}
+          </div>
+          <span className="material-card-cta">{material.priceCents > 0 ? 'Shop now' : 'View material'} <span aria-hidden="true">↗</span></span>
         </Link>
         <div className="material-card-body">
-          <p className="material-brand">{material.brand}</p>
+          <Link className="material-card-brand" href={`/${encodeURIComponent(material.slug)}`} aria-label={`Visit ${material.supplier} profile`}>{material.brand}</Link>
           <h3><Link href={url}>{material.name}</Link></h3>
           <p>{material.priceCents>0 ? <><strong>{materialPrice(material.priceCents)}</strong> <span className="material-brand">CAD / {material.unit}</span></> : <strong>Price pending</strong>}</p>
-          <div className="material-card-actions">
-            <Link href={url} className="btn dark">Order</Link>
-            <Link href={`/${encodeURIComponent(material.slug)}`}>Visit profile</Link>
-          </div>
         </div>
       </article>;
     })}

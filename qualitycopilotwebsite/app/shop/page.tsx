@@ -28,9 +28,6 @@ export default async function Shop({ searchParams }: { searchParams: Promise<Rec
       <button className="btn dark">Search</button>
     </form>
     {!results.length && <p className="discovery-empty">{!materials ? 'The materials catalogue could not load.' : materials.length ? 'No materials match your filters.' : 'No materials are published here yet.'}</p>}
-    {categories.map(value => {
-      const group = results.filter(item => item.category === value);
-      return group.length ? <section key={value} className="materials-section"><h2>{value}</h2><MaterialCards materials={group}/></section> : null;
-    })}
+    {!!results.length && <MaterialCards materials={results}/>}
   </div>;
 }
