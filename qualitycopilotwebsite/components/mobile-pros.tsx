@@ -127,7 +127,7 @@ function Results({ services, professionals, initialService }: { services: Servic
       <Icon name="search" />
       <input type="search" aria-label="Search professionals" placeholder="Search professionals" value={query} onChange={event => setQuery(event.target.value)} />
     </div>
-    <div className="mobile-pro-filters" aria-label="Professional filters">
+    <div className="mobile-pro-filters mobile-pro-filter-options" aria-label="Professional filters">
       <button onClick={() => open('all')}><Icon name="sliders" />All filters</button>
       <button onClick={() => open('area')}>Location</button>
       <button onClick={() => open('service')}>Pro category</button>

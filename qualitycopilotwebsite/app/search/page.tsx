@@ -13,7 +13,7 @@ export default async function Search({ searchParams }: { searchParams: Promise<{
   const relevantPros = directory?.professionals.filter(pro => matches(query, pro.name, pro.category, ...pro.areas, ...pro.serviceIds.map(id => titles.get(id) ?? ''))) ?? [];
   const relevantIdeas = ideas.filter(idea => matches(query, idea.title, idea.professional?.name ?? '', ...idea.topics));
   const suffix = query ? `?q=${encodeURIComponent(query)}` : '';
-  return <div className="discovery">
+  return <div className="discovery compact-discovery">
     <PageHead title={query ? `Results for “${query}”` : 'Search QualityCopilot'} description="Find services, project ideas and professionals." />
     <SearchBox query={query} />
     {relevantServices.length > 0 && <DiscoverySection title="Services" href={`/services${suffix}`} linkText="View services"><ServiceCards services={relevantServices.slice(0, 8)} /></DiscoverySection>}

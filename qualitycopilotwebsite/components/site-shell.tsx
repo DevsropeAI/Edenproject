@@ -48,7 +48,9 @@ export function SiteShell({ children, projects, categories = [] }: { children: R
     <div className="shell">
       <header className={`topbar${menuOpen ? ' open' : ''}`}>
         <Brand />
-        <button className="mobile-toggle icon-button" aria-label="Toggle menu" aria-expanded={menuOpen} aria-controls="main-navigation" onClick={() => setMenuOpen(!menuOpen)}>☰</button>
+        <button className="mobile-toggle icon-button" aria-label="Toggle menu" aria-expanded={menuOpen} aria-controls="main-navigation" onClick={() => setMenuOpen(!menuOpen)}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
+        </button>
         <nav id="main-navigation" aria-label="Main navigation">{navigation.map(([href, label]) => {
           const active = pathname === href || pathname.startsWith(href + '/');
           if (href === '/projects') return <ProjectsMenu key={href} projects={projects} active={active} onNavigate={() => setMenuOpen(false)} />;
@@ -56,7 +58,7 @@ export function SiteShell({ children, projects, categories = [] }: { children: R
         })}</nav>
         <div className="nav-actions">
           <Link className="icon-button" href="/search" aria-label="Search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 5 5" /></svg></Link>
-          <Link className="btn outline" href="/saved">Saved</Link><Link className="btn dark" href="/signin">Sign in</Link>
+          <Link className="btn outline nav-saved" href="/saved">Saved</Link><Link className="btn dark nav-sign-in" href="/signin">Sign in</Link>
         </div>
       </header>
       <main id="app" key={pathname} onClick={() => setMenuOpen(false)}>{children}</main>

@@ -76,7 +76,11 @@ test('mobile navigation and responsive page width', async ({ page }) => {
     await page.goto('/');
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     const shortcuts = page.getByRole('navigation', { name: 'Explore QualityCopilot' });
+    const header = page.getByRole('banner');
     if (width < 1000) {
+      await expect(header.getByRole('link', { name: 'Saved', exact: true })).toBeHidden();
+      await expect(header.getByRole('link', { name: 'Sign in', exact: true })).toBeVisible();
+      expect((await header.boundingBox())!.height).toBeLessThan(50);
       await expect(shortcuts.getByRole('link', { name: 'Ideas' })).toHaveAttribute('href', '/ideas');
       await expect(shortcuts.getByRole('link', { name: 'Shop' })).toHaveAttribute('href', '/services');
       await expect(shortcuts.getByRole('link', { name: 'Pros' })).toBeVisible();
@@ -87,6 +91,7 @@ test('mobile navigation and responsive page width', async ({ page }) => {
       const portfolios = await page.getByRole('heading', { name: 'Explore ideas' }).boundingBox();
       expect(services!.y).toBeLessThan(portfolios!.y);
     } else {
+      await expect(header.getByRole('link', { name: 'Saved', exact: true })).toBeVisible();
       await expect(shortcuts).toBeHidden();
       await expect(page.locator('.discovery-hero').getByRole('searchbox')).toBeVisible();
     }

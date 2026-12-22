@@ -7,7 +7,7 @@ export default async function Services({ searchParams }: { searchParams: Promise
   const [params, services] = await Promise.all([searchParams, getServices()]);
   const query = param(params.q);
   const results = services?.filter(service => matches(query, service.title, service.categoryName ?? '', service.description ?? ''));
-  return <div className="discovery">
+  return <div className="discovery compact-discovery compact-shop">
     <PageHead title="Find a service" description="Choose the work you need and discover professionals who offer it." />
     <SearchBox action="/services" label="Search services" query={query} />
     <div className="discovery-section">
