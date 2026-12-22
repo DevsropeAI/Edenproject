@@ -75,6 +75,18 @@ export function serviceImage(service: Service) {
   return null;
 }
 
+export function servicePreviewImage(service: Service) {
+  const image = serviceImage(service);
+  if (image) return image;
+  const subject = `${service.title} ${service.categoryName ?? ''}`.toLowerCase();
+  if (/\b(kitchen|cabinet|appliance)/.test(subject)) return '/images/kitchen.webp';
+  if (/\b(bath|plumb)/.test(subject)) return '/images/bathroom.webp';
+  if (/\b(landscap|garden|lawn|patio|deck)/.test(subject)) return '/images/garden.webp';
+  if (/\b(interior|paint|floor|architect)/.test(subject)) return '/images/living.webp';
+  if (/\b(roof|exterior|siding|renovat|build|construct)/.test(subject)) return '/images/modern-home.webp';
+  return null;
+}
+
 export const customerApp = (process.env.CUSTOMER_APP_URL || 'https://customer.qualitycopilot.ca').replace(/\/$/, '');
 export const requestUrl = (id: string) => `${customerApp}/request-service/${encodeURIComponent(id)}`;
 export const serviceUrl = (id: string) => `/services/${encodeURIComponent(id)}`;

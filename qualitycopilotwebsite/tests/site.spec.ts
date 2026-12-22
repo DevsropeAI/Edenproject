@@ -80,6 +80,12 @@ test('mobile navigation and responsive page width', async ({ page }) => {
       await expect(shortcuts.getByRole('link', { name: 'Ideas' })).toHaveAttribute('href', '/ideas');
       await expect(shortcuts.getByRole('link', { name: 'Shop' })).toHaveAttribute('href', '/services');
       await expect(shortcuts.getByRole('link', { name: 'Pros' })).toBeVisible();
+      await expect(shortcuts.getByRole('link')).toHaveText(['Ideas', 'Pros', 'Shop']);
+      await expect(page.getByRole('heading', { name: 'Find services' })).toBeVisible();
+      await expect(page.locator('.discovery-hero')).toBeHidden();
+      const services = await page.getByRole('heading', { name: 'Find services' }).boundingBox();
+      const portfolios = await page.getByRole('heading', { name: 'Explore ideas' }).boundingBox();
+      expect(services!.y).toBeLessThan(portfolios!.y);
     } else {
       await expect(shortcuts).toBeHidden();
       await expect(page.locator('.discovery-hero').getByRole('searchbox')).toBeVisible();

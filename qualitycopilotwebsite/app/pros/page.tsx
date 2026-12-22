@@ -1,5 +1,5 @@
 import { MobilePros } from '@/components/mobile-pros';
-import { getDirectory, getServices, param, serviceImage } from '@/lib/discovery';
+import { getDirectory, getServices, param, servicePreviewImage } from '@/lib/discovery';
 import { mediaUrl } from '@/lib/contractor-source';
 
 export const metadata = { title: 'Find local pros' };
@@ -20,6 +20,6 @@ export default async function Pros({ searchParams }: { searchParams: Promise<Rec
     cover: pro.cover ? mediaUrl(pro.slug, pro.cover) : undefined,
     projects: projects.get(pro.slug) ?? [],
   })) ?? null;
-  const services = catalogue?.map(item => ({ ...item, imageUrl: serviceImage(item) ?? undefined })) ?? null;
+  const services = catalogue?.map(item => ({ ...item, imageUrl: servicePreviewImage(item) ?? undefined })) ?? null;
   return <MobilePros key={`${results}:${service}`} services={services} professionals={professionals} results={results} initialService={service} />;
 }

@@ -4,21 +4,31 @@ import { getProjects } from '@/lib/project-source';
 import { CategoryCards, FranchisePanel, SectionHead, Steps, TrainingPanel } from '@/components/shared';
 import { DiscoverySection, ProfessionalCards, SearchBox, ServiceCards } from '@/components/discovery';
 import { IdeaGrid } from '@/components/idea-grid';
-import { getDirectory, getIdeas, getServices } from '@/lib/discovery';
+import { getDirectory, getIdeas, getServices, servicePreviewImage } from '@/lib/discovery';
 import { Icon } from '@/components/icons';
 
 export default async function Home() {
   const [projects, services, directory, ideas] = await Promise.all([getProjects(), getServices(), getDirectory(), getIdeas()]);
   const heroIdea = ideas[0];
+  const mobileServices = [...(services ?? [])]
+    .sort((a, b) => Number(Boolean(servicePreviewImage(b))) - Number(Boolean(servicePreviewImage(a))))
+    .slice(0, 8);
   return <>
-    <div className="discovery">
+    <div className="discovery home-discovery">
       <div className="mobile-home-discovery">
-        <SearchBox label="Search ideas, services and pros" />
+        <form className="mobile-home-search" action="/search" role="search">
+          <button type="submit" aria-label="Search"><Icon name="search" /></button>
+          <input type="search" name="q" aria-label="Search QualityCopilot" placeholder="Search QualityCopilot" maxLength={150} />
+        </form>
         <nav aria-label="Explore QualityCopilot">
-          <Link href="/ideas"><Icon name="grid" />Ideas</Link>
-          <Link href="/services"><Icon name="shop" />Shop</Link>
+          <Link href="/ideas"><Icon name="photo" />Ideas</Link>
           <Link href="/pros"><Icon name="brief" />Pros</Link>
+          <Link href="/services"><Icon name="shop" />Shop</Link>
         </nav>
+        <section className="mobile-home-services">
+          <div className="discovery-heading"><h1>Find services</h1><Link href="/services">See all <span aria-hidden="true">›</span></Link></div>
+          {mobileServices.length ? <ServiceCards services={mobileServices} compact preview /> : <p className="discovery-empty">{services ? 'No services are available yet.' : 'Services could not load. Please try again shortly.'}</p>}
+        </section>
       </div>
       <section className="discovery-hero">
         <div className="discovery-hero-copy">
@@ -32,9 +42,11 @@ export default async function Home() {
           {heroIdea && <Link href={heroIdea.href}>{heroIdea.title} <span aria-hidden="true">↗</span></Link>}
         </div>
       </section>
-      <DiscoverySection title="Browse services" href="/services" linkText="View all services">
-        {services?.length ? <ServiceCards services={services.slice(0, 8)} compact /> : <p className="discovery-empty">{services ? 'No services are available yet.' : 'Services could not load. Please try again shortly.'}</p>}
-      </DiscoverySection>
+      <div className="home-desktop-services">
+        <DiscoverySection title="Browse services" href="/services" linkText="View all services">
+          {services?.length ? <ServiceCards services={services.slice(0, 8)} compact /> : <p className="discovery-empty">{services ? 'No services are available yet.' : 'Services could not load. Please try again shortly.'}</p>}
+        </DiscoverySection>
+      </div>
       <div id="featured"><DiscoverySection title="Explore ideas" href="/ideas" linkText="View all ideas"><IdeaGrid ideas={ideas.slice(0, 12)} /></DiscoverySection></div>
       <DiscoverySection title="Find a professional" href="/professionals" linkText="View all professionals">
         {directory?.professionals.length ? <ProfessionalCards professionals={directory.professionals.slice(0, 4)} ideas={ideas} services={services ?? []} /> : <p className="discovery-empty">{directory ? 'No professional profiles are published yet.' : 'Professionals could not load. Please try again shortly.'}</p>}

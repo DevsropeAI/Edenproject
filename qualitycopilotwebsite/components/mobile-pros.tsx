@@ -25,10 +25,14 @@ function Catalogue({ services }: { services: Service[] | null }) {
   }
   return <>
     <section className="mobile-pro-intro">
-      <h1>Find local pros for your project</h1>
-      <p>Choose a service to see the professionals who offer it.</p>
-      <input type="search" aria-label="Search services" placeholder="Search services" value={query} onChange={event => setQuery(event.target.value)} />
-      <Link href="/pros?view=results">Browse all pros ↗</Link>
+      <div className="mobile-pro-heading">
+        <h1>Find a pro</h1>
+        <Link href="/pros?view=results">All pros <span aria-hidden="true">›</span></Link>
+      </div>
+      <div className="mobile-pro-search-field">
+        <Icon name="search" />
+        <input type="search" aria-label="Search services" placeholder="What service do you need?" value={query} onChange={event => setQuery(event.target.value)} />
+      </div>
     </section>
     {!groups.size && <p className="discovery-empty">{services ? 'No matching services found.' : 'Services could not load. Please try again shortly.'}</p>}
     {[...groups].map(([name, rows]) => <section key={name} className="mobile-pro-category">
@@ -115,11 +119,16 @@ function Results({ services, professionals, initialService }: { services: Servic
   }
 
   return <>
-    <Link className="discovery-back" href="/pros">← Browse services</Link>
-    <h1>Professionals</h1>
-    <input className="mobile-pro-search" type="search" aria-label="Search professionals" placeholder="Search pros, services or projects" value={query} onChange={event => setQuery(event.target.value)} />
+    <div className="mobile-pro-heading">
+      <h1>Professionals</h1>
+      <Link href="/pros">‹ Services</Link>
+    </div>
+    <div className="mobile-pro-search-field">
+      <Icon name="search" />
+      <input type="search" aria-label="Search professionals" placeholder="Search professionals" value={query} onChange={event => setQuery(event.target.value)} />
+    </div>
     <div className="mobile-pro-filters" aria-label="Professional filters">
-      <button onClick={() => open('all')}>All filters</button>
+      <button onClick={() => open('all')}><Icon name="sliders" />All filters</button>
       <button onClick={() => open('area')}>Location</button>
       <button onClick={() => open('service')}>Pro category</button>
       <button onClick={() => open('project')}>Project type</button>

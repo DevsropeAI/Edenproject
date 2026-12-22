@@ -12,6 +12,9 @@ const paths: Record<string, React.ReactNode> = {
   check: <><circle cx="12" cy="12" r="9" /><path d="m8 12 3 3 5-6" /></>,
   brief: <><rect x="3" y="7" width="18" height="14" rx="2" /><path d="M8 7V4h8v3M3 13h18" /></>,
   shop: <><path d="M4 8h16l-1 13H5L4 8Z" /><path d="M9 9V6a3 3 0 0 1 6 0v3" /></>,
+  photo: <><rect x="3" y="4" width="18" height="16" rx="2" /><circle cx="8.5" cy="9" r="1.5" /><path d="m4 17 5-4 3 2 4-5 4 4" /></>,
+  search: <><circle cx="10.5" cy="10.5" r="6" /><path d="m15 15 5 5" /></>,
+  sliders: <><path d="M3 6h5m4 0h9M3 12h9m4 0h5M3 18h2m4 0h12" /><circle cx="10" cy="6" r="2" /><circle cx="14" cy="12" r="2" /><circle cx="7" cy="18" r="2" /></>,
 };
 
 export function Icon({ name }: { name: string }) {

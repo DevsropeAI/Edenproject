@@ -1,5 +1,6 @@
 import Link from 'next/link';
-import { type Idea, type Professional, type Service, serviceImage, serviceUrl } from '@/lib/discovery';
+import { type Idea, type Professional, type Service, serviceImage, servicePreviewImage, serviceUrl } from '@/lib/discovery';
+import { Icon } from './icons';
 
 export function SearchBox({ action = '/search', query = '', label = 'Search services, ideas or professionals' }: { action?: string; query?: string; label?: string }) {
   return <form className="discovery-search" action={action} role="search">
@@ -15,12 +16,12 @@ export function DiscoverySection({ title, href, linkText, children }: { title: s
   </section>;
 }
 
-export function ServiceCards({ services, compact = false }: { services: Service[]; compact?: boolean }) {
+export function ServiceCards({ services, compact = false, preview = false }: { services: Service[]; compact?: boolean; preview?: boolean }) {
   return <div className={compact ? 'discovery-services discovery-services-rail' : 'discovery-services'}>
     {services.map(service => {
-      const image = serviceImage(service);
+      const image = preview ? servicePreviewImage(service) : serviceImage(service);
       return <Link className="discovery-service" key={service.id} href={serviceUrl(service.id)}>
-        {image && <img src={image} alt="" loading="lazy" />}
+        {image ? <img src={image} alt="" loading="lazy" /> : preview ? <span className="service-preview-placeholder"><Icon name="tools" /></span> : null}
         <div>{service.categoryName && <small>{service.categoryName}</small>}<h3>{service.title}</h3></div>
         <span aria-hidden="true">↗</span>
       </Link>;
