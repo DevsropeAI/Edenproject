@@ -244,7 +244,60 @@ export function projectDriveUrls(links){
   return [...urls.values()];
 }
 
-export function createContractorShowcase({db,enabled=false,reviewsEnabled=false,projectTagsEnabled=false,projectPhotoTitlesEnabled=false,projectYoutubeEnabled=false,projectDriveEnabled=false}){
+export function createContractorShowcase({db,enabled=false,reviewsEnabled=false,projectTagsEnabled=false,projectPhotoTitlesEnabled=false,projectYoutubeEnabled=false,projectDriveEnabled=false,listCategoriesEnabled=false}){
+  async function listCategories(run,contractorId){
+    if(!listCategoriesEnabled)return [];
+    const rows=await run(`SELECT id,name,project_ids AS projectIds,featured_keys AS featuredKeys
+      FROM contractor_list_categories WHERE contractor_id=? ORDER BY created_at,id`,contractorId);
+    return rows.map(row=>({...row,projectIds:parseJson(row.projectIds),featuredKeys:parseJson(row.featuredKeys)}));
+  }
+
+  async function saveListCategory(contractorId,body,id=null){
+    if(!listCategoriesEnabled)fail(503,'List categories require migration 026.');
+    const name=text(body?.name,'list category name',120);
+    const {projectIds,featuredKeys=[]}=body;
+    if(!Array.isArray(projectIds)||!projectIds.length||projectIds.length>entities.projects.max||
+      new Set(projectIds).size!==projectIds.length)fail(400,'Choose the projects for this list.');
+    projectIds.forEach(projectId=>uuid(projectId,'project'));
+    if(!Array.isArray(featuredKeys)||featuredKeys.length>4||new Set(featuredKeys).size!==featuredKeys.length||
+      featuredKeys.some(key=>typeof key!=='string'||key.length>260)){
+      fail(400,'Choose up to four distinct featured photos or videos.');
+    }
+    return transaction(contractorId,async ctx=>{
+      const categories=await listCategories(ctx.run,contractorId);
+      if(id&&!categories.some(category=>category.id===id))fail(404,'List category unavailable.');
+      const {projects}=await loadEntities(ctx.run,contractorId);
+      if(projectIds.some(projectId=>!projects.some(project=>project.id===projectId)))fail(400,'Choose projects from this contractor.');
+      if(featuredKeys.length){
+        const selected=new Set(projectIds);
+        const media=await ctx.run(`SELECT id,owner_id AS projectId FROM contractor_showcase_media
+          WHERE contractor_id=? AND owner_type IN ('project_cover','project_image','project_video')`,contractorId);
+        const keys=new Set(media.filter(item=>selected.has(item.projectId)).map(item=>item.projectId+':media:'+item.id));
+        for(const project of projects.filter(project=>selected.has(project.id))){
+          for(const video of project.youtubeIds??[])keys.add(project.id+':youtube:'+video);
+          for(const url of project.driveVideoUrls??[])keys.add(project.id+':drive:'+new URL(url).pathname.split('/')[3]);
+        }
+        if(featuredKeys.some(key=>!keys.has(key)))fail(400,'Choose featured photos or videos from the selected projects.');
+      }
+      if(id){
+        await ctx.run('UPDATE contractor_list_categories SET name=?,project_ids=?,featured_keys=? WHERE contractor_id=? AND id=?',
+          name,JSON.stringify(projectIds),JSON.stringify(featuredKeys),contractorId,id);
+      }else{
+        id=randomUUID();
+        await ctx.run('INSERT INTO contractor_list_categories (id,contractor_id,name,project_ids,featured_keys) VALUES (?,?,?,?,?)',
+          id,contractorId,name,JSON.stringify(projectIds),JSON.stringify(featuredKeys));
+      }
+      return {id};
+    });
+  }
+
+  async function deleteListCategory(contractorId,id){
+    if(!listCategoriesEnabled)fail(503,'List categories require migration 026.');
+    return transaction(contractorId,async ctx=>{
+      await ctx.run('DELETE FROM contractor_list_categories WHERE contractor_id=? AND id=?',contractorId,uuid(id));
+      return {deleted:true};
+    });
+  }
   async function loadEntities(run, contractorId) {
     const lists = {};
     for (const [kind, config] of Object.entries(entities)) {
@@ -577,6 +630,8 @@ export function createContractorShowcase({db,enabled=false,reviewsEnabled=false,
         saved:Boolean(row),
         hasRegistration:Object.keys(ctx.registration).length>0,
         supportsZipImport:true,
+        supportsListCategories:listCategoriesEnabled,
+        listCategories:await listCategories(ctx.run,id),
         profile,
         hasLogo:Boolean(logo),
         mainServices:await mainServices(ctx),
@@ -1050,6 +1105,7 @@ export function createContractorShowcase({db,enabled=false,reviewsEnabled=false,
       ].map(([label,url])=>({label,url:safe(url)})).filter(item=>item.url),
       logo:logo?.data??null,
       coverImages:files('cover_photo'),
+      listCategories:await listCategories(query,id),
       projects:lists.projects.map(project=>({
         id:project.id,name:project.name,
         tags:project.tags,
@@ -1101,7 +1157,7 @@ export function createContractorShowcase({db,enabled=false,reviewsEnabled=false,
   }
 
   return {
-    get,saveProfile,savePublication,publicProfile,publicMedia,publicDirectory,
+    get,saveProfile,savePublication,publicProfile,publicMedia,publicDirectory,saveListCategory,deleteListCategory,
     saveServices:saveNames('contractor_showcase_services','services'),
     saveAreas:saveNames('contractor_showcase_areas','areas'),
     saveEntity,deleteEntity,saveReview,deleteReview,

@@ -27,6 +27,12 @@ export async function contractorShowcaseRoute({showcase,path,method,read}){
     if(suffix==='/logo')return showcase.saveLogo(contractorId,await read());
   }
   if(suffix==='/logo'&&method==='GET')return showcase.readLogo(contractorId);
+  const listCategory=/^\/list-categories(?:\/([a-f0-9-]{36}))?$/.exec(suffix);
+  if(listCategory){
+    if(method==='POST')return showcase.saveListCategory(contractorId,await read(),listCategory[1]??null);
+    if(method==='DELETE'&&listCategory[1])return showcase.deleteListCategory(contractorId,listCategory[1]);
+    fail(405,'Method not allowed.');
+  }
   const review=/^\/reviews\/([a-f0-9-]{36})$/.exec(suffix);
   if(review){
     if(method==='POST')return showcase.saveReview(contractorId,review[1],await read());

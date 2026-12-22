@@ -9,6 +9,7 @@ export type ContractorProject = {
 };
 export type ContractorVideo = { id: string; title: string; url: string; file: string | null; thumbnail: string | null };
 export type ContractorIdeabook = { id: string; name: string; cover: string | null; images: string[]; imageCount: number };
+export type ContractorListCategory = { id: string; name: string; projectIds: string[]; featuredKeys: string[] };
 export type ContractorProfile = {
   slug: string;
   businessName: string;
@@ -22,6 +23,7 @@ export type ContractorProfile = {
   hasLogo: boolean;
   coverImages: string[];
   projects: ContractorProject[];
+  listCategories: ContractorListCategory[];
   videos: ContractorVideo[];
   services: string[];
   areas: string[];
@@ -76,6 +78,9 @@ export async function getContractor(slug: string): Promise<ContractorProfile | n
     socialLinks: list(raw.socialLinks).map(item => ({ label: text(item?.label), url: text(item?.url) })).filter(item => item.url),
     hasLogo: typeof raw.logo === 'string' && raw.logo.length > 0,
     coverImages: ids(raw.coverImages),
+    listCategories: list(raw.listCategories).map(item => ({
+      id: text(item?.id), name: text(item?.name), projectIds: ids(item?.projectIds), featuredKeys: strings(item?.featuredKeys),
+    })).filter(item => mediaIdPattern.test(item.id) && item.name),
     projects: list(raw.projects).map(item => ({
       id: text(item?.id), name: text(item?.name), tags: strings(item?.tags), cover: id(item?.cover), images: ids(item?.images), videos: ids(item?.videos),
       photoTitles: titles(item?.photoTitles),

@@ -121,6 +121,31 @@ test('profile validation keeps safe links and drops empty other links',()=>{
   assert.throws(()=>validateProfile({businessName:'A',phone:'12'}),/phone/);
 });
 
+test('list categories store their selected projects and only feature media from those projects',async()=>{
+  const other='12345678-1234-1234-1234-123456789abd';
+  const photo='12345678-1234-1234-1234-123456789abe';
+  const youtube='dQw4w9WgXcQ';
+  const projects=[{id:uuid,name:'Patio',youtubeIds:[youtube]},{id:other,name:'Driveway',youtubeIds:[]}];
+  let saved;
+  const execute=async(sql,args)=>{
+    if(sql.includes('FROM users WHERE id=?'))return [[{id}]];
+    if(sql.includes('FROM contractor_showcase_projects'))return [projects];
+    if(sql.startsWith('SELECT id,owner_id AS projectId'))return [[{id:photo,projectId:other}]];
+    if(sql.startsWith('INSERT INTO contractor_list_categories')){
+      assert.equal(args[1],id);
+      saved={name:args[2],projects:JSON.parse(args[3]),featured:JSON.parse(args[4])};
+      return [{affectedRows:1}];
+    }
+    return [[]];
+  };
+  const db={getConnection:async()=>({execute,beginTransaction:async()=>{},commit:async()=>{},rollback:async()=>{},release(){}})};
+  const showcase=createContractorShowcase({db,enabled:true,projectYoutubeEnabled:true,listCategoriesEnabled:true});
+  const videoKey=uuid+':youtube:'+youtube,photoKey=other+':media:'+photo;
+  await assert.rejects(showcase.saveListCategory(id,{name:'Summer',projectIds:[uuid],featuredKeys:[photoKey]}),{status:400});
+  await showcase.saveListCategory(id,{name:'Summer',projectIds:[uuid,other],featuredKeys:[videoKey,photoKey]});
+  assert.deepEqual(saved,{name:'Summer',projects:[uuid,other],featured:[videoKey,photoKey]});
+});
+
 test('service and area lists are trimmed and de-duplicated',()=>{
   assert.deepEqual(validateNames({names:['Decks',' decks ','','Patios']},'services'),['Decks','Patios']);
   assert.throws(()=>validateNames({names:'Decks'},'services'));

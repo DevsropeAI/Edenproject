@@ -117,6 +117,7 @@ export function createApi({
   serviceIcons = false,
   contractorProjectYoutube = false,
   contractorProjectDrive = false,
+  contractorListCategories = false,
   contractorProfileReviews = false,
   contractorProjectTags = false,
   contractorProjectPhotoTitles = false,
@@ -164,7 +165,8 @@ export function createApi({
   const showcase=createContractorShowcase({
     db,enabled:contractorShowcase,reviewsEnabled:contractorProfileReviews,
     projectTagsEnabled:contractorProjectTags,projectPhotoTitlesEnabled:contractorProjectPhotoTitles,
-    projectYoutubeEnabled:contractorProjectYoutube,projectDriveEnabled:contractorProjectDrive
+    projectYoutubeEnabled:contractorProjectYoutube,projectDriveEnabled:contractorProjectDrive,
+    listCategoriesEnabled:contractorListCategories
   });
   const materials=createContractorMaterials(db);
   const websiteProjects=createWebsiteProjects({db,enabled:websiteProjectsEnabled});

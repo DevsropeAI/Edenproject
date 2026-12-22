@@ -6,6 +6,10 @@ import Link from 'next/link';
 // Interactive pieces of the public contractor profile (/<slug>).
 
 export type LinkedVideo = { src: string; kind: 'youtube' | 'drive'; title?: string; playbackUrl: string; thumbnail?: string };
+
+export function MediaThumbnail({ src, alt = '' }: { src: string; alt?: string }) {
+  return <img key={src} src={src} alt={alt} loading="lazy" onError={event => { event.currentTarget.style.visibility = 'hidden'; }} />;
+}
 export type MediaItem = { src: string; kind: 'image' | 'video'; title?: string } | LinkedVideo;
 
 export function CameraIcon() {
@@ -103,7 +107,10 @@ function Viewer({ title, items, start, onClose }: { title: string; items: MediaI
       </div>}
       {items.length > 1 && <div className="cp-viewer-thumbs">{items.map((thumb, i) => (
         <button key={thumb.src + i} type="button" aria-current={i === index} aria-label={`Show item ${i + 1}`} onClick={() => setIndex(i)}>
-          {thumb.kind !== 'image' ? <span className="cp-thumb-video"><PlayIcon /></span> : <img src={thumb.src} alt="" loading="lazy" />}
+          {thumb.kind !== 'image' ? <>
+            {'playbackUrl' in thumb && thumb.thumbnail && <MediaThumbnail src={thumb.thumbnail} />}
+            <span className="cp-thumb-video"><PlayIcon /></span>
+          </> : <img src={thumb.src} alt="" loading="lazy" />}
         </button>
       ))}</div>}
     </dialog>
@@ -128,7 +135,7 @@ export function Cards({ cards, columns, pageSize, emptyLabel, noun, rail = false
         const photos = card.items.filter(item => item.kind === 'image').length;
         const body = <>
           <span className="cp-card-media">
-            {card.cover ? <img src={card.cover} alt={card.title} loading="lazy" /> : <span className="cp-card-empty" aria-hidden="true">{card.title.slice(0, 1)}</span>}
+            {card.cover ? <MediaThumbnail src={card.cover} alt={card.title} /> : <span className="cp-card-empty" aria-hidden="true">{card.title.slice(0, 1)}</span>}
             {card.video && <span className="cp-play"><PlayIcon /></span>}
             {!card.video && !card.caption && photos > 0 && <span className="cp-count"><CameraIcon />{photos}</span>}
           </span>
@@ -176,18 +183,18 @@ export function ProjectsAndVideos({ projects, videos, projectPageSize = 6 }: { p
   </>;
 }
 
-export function ProjectMediaGrid({ title, items }: { title: string; items: MediaItem[] }) {
-  const [active, setActive] = useState<number | null>(null);
+export function ProjectMediaGrid({ title, items, initialIndex = null }: { title: string; items: MediaItem[]; initialIndex?: number | null }) {
+  const [active, setActive] = useState<number | null>(initialIndex);
   if (!items.length) return <p className="cp-muted">No photos or videos for this project yet.</p>;
   return <>
     <div className="cp-project-gallery">
-      {items.map((item, index) => <figure key={item.src}>
+      {items.map((item, index) => <figure key={item.src + ':' + index}>
         <button type="button" onClick={() => setActive(index)}
           aria-label={item.kind !== 'image' ? `Play ${item.title || `project video ${index + 1}`}` : item.title ? `View ${item.title}` : `View project photo ${index + 1}`}>
           {item.kind === 'video'
             ? <><video src={item.src} preload="none" muted playsInline/><span className="cp-play"><PlayIcon /></span></>
             : 'playbackUrl' in item
-              ? <>{item.thumbnail && <img src={item.thumbnail} alt="" loading="lazy" />}<span className="cp-play"><PlayIcon /></span></>
+              ? <>{item.thumbnail && <MediaThumbnail src={item.thumbnail} />}<span className="cp-play"><PlayIcon /></span></>
             : <img src={item.src} alt={item.title || `${title} · photo ${index + 1}`} loading="lazy"/>}
         </button>
         {item.title && <figcaption>{item.title}</figcaption>}

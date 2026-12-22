@@ -1,9 +1,9 @@
 import Link from 'next/link';
 import {
   contractorIdeabookUrl, contractorProjectUrl, mediaUrl, projectPhotoIds,
-  type ContractorProfile,
+  type ContractorListCategory, type ContractorProfile, type ContractorProject,
 } from '@/lib/contractor-source';
-import { ShareButton, type GalleryCard, type LinkedVideo } from './contractor-profile';
+import { MediaThumbnail, ShareButton, type GalleryCard, type LinkedVideo, type MediaItem } from './contractor-profile';
 
 function youtubeVideoId(value: string) {
   if (!URL.canParse(value)) return null;
@@ -29,7 +29,7 @@ function youtubeItem(id: string, title?: string): LinkedVideo {
   };
 }
 
-function driveItem(value: string, title?: string, thumbnail?: string): LinkedVideo | null {
+function driveItem(value: string, title?: string): LinkedVideo | null {
   if (!URL.canParse(value)) return null;
   const url = new URL(value);
   if (url.origin !== 'https://drive.google.com' || url.username || url.password) return null;
@@ -39,17 +39,78 @@ function driveItem(value: string, title?: string, thumbnail?: string): LinkedVid
   if (!id || !/^[A-Za-z0-9_-]{10,200}$/.test(id) || (key !== null && !/^[A-Za-z0-9_-]{1,200}$/.test(key))) return null;
   const file = `https://drive.google.com/file/d/${id}`;
   const query = key ? `?resourcekey=${key}` : '';
-  return { kind: 'drive', src: file + '/preview' + query, playbackUrl: file + '/view' + query, title, thumbnail };
+  const thumbnail = new URL('https://drive.google.com/thumbnail');
+  thumbnail.searchParams.set('id', id);
+  thumbnail.searchParams.set('sz', 'w800');
+  if (key) thumbnail.searchParams.set('resourcekey', key);
+  return { kind: 'drive', src: file + '/preview' + query, playbackUrl: file + '/view' + query, title, thumbnail: thumbnail.href };
 }
 
-export function projectLinkedVideoItems(project: ContractorProfile['projects'][number], cover?: string) {
+export function projectLinkedVideoItems(project: ContractorProfile['projects'][number]) {
   const items = [
     ...project.youtubeIds.map(id => youtubeItem(id)),
-    ...project.driveVideoUrls.map(url => driveItem(url, undefined, cover)).filter((item): item is LinkedVideo => item !== null),
+    ...project.driveVideoUrls.map(url => driveItem(url)).filter((item): item is LinkedVideo => item !== null),
   ];
   return items.map((item, index) => ({
     ...item, title: `${project.name} · Video${items.length > 1 ? ` ${index + 1}` : ''}`,
   }));
+}
+
+type ProjectGalleryItem = MediaItem & { key: string; preview?: string; projectName: string };
+
+export function contractorProjectMedia(slug: string, project: ContractorProject): ProjectGalleryItem[] {
+  const photos = projectPhotoIds(project);
+  const cover = photos[0] ? mediaUrl(slug, photos[0]) : undefined;
+  const projectName = project.name;
+  return [
+    ...photos.map(id => ({ key: `${project.id}:media:${id}`, kind: 'image' as const, src: mediaUrl(slug, id), title: project.photoTitles[id], projectName })),
+    ...project.videos.map(id => ({ key: `${project.id}:media:${id}`, kind: 'video' as const, src: mediaUrl(slug, id), preview: cover, projectName })),
+    ...projectLinkedVideoItems(project).map(item => {
+      const parts = new URL(item.src).pathname.split('/');
+      const id = parts[item.kind === 'drive' ? 3 : 2];
+      return { ...item, key: `${project.id}:${item.kind}:${id}`, preview: item.thumbnail, projectName };
+    }),
+  ];
+}
+
+export function contractorListMedia(contractor: ContractorProfile, category: ContractorListCategory) {
+  const projects = category.projectIds.flatMap(id => {
+    const project = contractor.projects.find(candidate => candidate.id === id);
+    return project ? [project] : [];
+  });
+  const groups = projects.map(project => contractorProjectMedia(contractor.slug, project));
+  const ordered = [];
+  for (let index = 0; index < Math.max(0, ...groups.map(group => group.length)); index++) {
+    for (const group of groups) if (group[index]) ordered.push(group[index]);
+  }
+  const byKey = new Map(ordered.map(item => [item.key, item]));
+  const keys = [...new Set([...category.featuredKeys, ...byKey.keys()])];
+  return { projects, items: keys.flatMap(key => { const item = byKey.get(key); return item ? [item] : []; }) };
+}
+
+export const contractorListUrl = (slug: string, id: string) => `/${slug}/lists/${id}`;
+
+export function ContractorListPreviews({ contractor }: { contractor: ContractorProfile }) {
+  return contractor.listCategories.map(category => {
+    const { items } = contractorListMedia(contractor, category);
+    if (!items.length) return null;
+    const href = contractorListUrl(contractor.slug, category.id);
+    return <section className="cp-list-preview" key={category.id} aria-labelledby={`list-${category.id}`}>
+      <div className="cp-section-heading">
+        <h3 id={`list-${category.id}`}>{category.name}</h3>
+        <Link href={href}>View all <span aria-hidden="true">›</span><span className="cp-list-sr-only"> {category.name}</span></Link>
+      </div>
+      <div className="cp-list-preview-tiles" style={{ '--tiles': Math.min(items.length, 4) } as React.CSSProperties}>
+        {items.slice(0, 4).map((item, index) => {
+          const image = item.kind === 'image' ? item.src : item.preview;
+          return <Link key={item.key} href={`${href}?media=${index + 1}`} aria-label={item.title || `${item.projectName} ${item.kind === 'image' ? 'photo' : 'video'}`}>
+            {image && <MediaThumbnail key={image} src={image} />}
+            {item.kind !== 'image' && <span aria-hidden="true">▶</span>}
+          </Link>;
+        })}
+      </div>
+    </section>;
+  });
 }
 
 export function contractorProjectCards(contractor: ContractorProfile): GalleryCard[] {
@@ -78,7 +139,7 @@ export function contractorVideoCards({ slug, projects, videos }: ContractorProfi
       const linked = youtube ? youtubeItem(youtube, video.title) : driveItem(video.url, video.title);
       return {
         key: video.id, title: video.title, video: true,
-        cover: video.thumbnail ? url(video.thumbnail) : linked?.thumbnail ?? null,
+        cover: linked?.thumbnail ?? (video.thumbnail ? url(video.thumbnail) : null),
         items: linked ? [linked] : video.file ? [{ src: url(video.file), kind: 'video' as const }] : [],
         href: video.url || undefined,
       };
@@ -90,7 +151,7 @@ export function contractorVideoCards({ slug, projects, videos }: ContractorProfi
     }))),
     ...projects.flatMap(project => projectLinkedVideoItems(project).map(item => ({
       key: `${project.id}:${item.src}`, title: item.title ?? project.name, video: true,
-      cover: projectPhotoIds(project)[0] ? url(projectPhotoIds(project)[0]) : item.thumbnail ?? null, items: [item],
+      cover: item.thumbnail ?? null, items: [item],
     }))),
   ];
 }

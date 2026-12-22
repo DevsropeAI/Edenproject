@@ -12,6 +12,7 @@ import {runContractorProjectPhotoTitlesMigration,version as contractorProjectPho
 import {runContractorMaterialsMigration,version as contractorMaterialsVersion} from './contractor-materials.mjs';
 import {runServiceIconsMigration,version as serviceIconsVersion} from './service-icons.mjs';
 import {runContractorProjectDriveMigration,version as contractorProjectDriveVersion} from './contractor-project-drive.mjs';
+import {runContractorListCategoriesMigration,version as contractorListCategoriesVersion} from './contractor-list-categories.mjs';
 import {
   ensureMigrationAudit,
   runAuditedMigration
@@ -32,6 +33,7 @@ export const startupMigrations=[
   {version:contractorMaterialsVersion,run:runContractorMaterialsMigration},
   {version:serviceIconsVersion,run:runServiceIconsMigration},
   {version:contractorProjectDriveVersion,run:runContractorProjectDriveMigration},
+  {version:contractorListCategoriesVersion,run:runContractorListCategoriesMigration},
 ];
 export async function runStartupMigrations(db,backups,{migrations=startupMigrations,log=console.log}={}){
   const c=await acquireMaintenanceLock(db,120);

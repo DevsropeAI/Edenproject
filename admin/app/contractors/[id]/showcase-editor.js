@@ -9,10 +9,12 @@ import ui from './showcase.module.css';
 import PublicProfileLink from '../public-profile-link';
 import ReviewsSection from './reviews-section';
 import ShowcaseImport from './showcase-import';
+import ListCategories from './list-categories';
 
 export const showcaseSections=[
   ['profile','Profile information'],
   ['projects','Projects'],
+  ['list-categories','List categories'],
   ['videos','Videos'],
   ['business','Business details'],
   ['services','Services provided'],
@@ -580,6 +582,9 @@ export default function ShowcaseEditor({contractorId,initialData,section='all',o
       )}
       {data&&['projects','ideabooks'].includes(active)&&<ShowcaseImport key={'import-'+active} {...shared} refreshImportedMedia={refreshImportedMedia}/>}
       {data&&active==='reviews'&&<ReviewsSection reviews={data.reviews??[]} error={error} message={message} {...shared}/>}
+      {data&&active==='list-categories'&&(data.supportsListCategories
+        ? <ListCategories {...shared}/>
+        : <p>List categories require the latest backend update.</p>)}
 
       {data&&active==='summary'&&<>
         <section className={ui.panel}>

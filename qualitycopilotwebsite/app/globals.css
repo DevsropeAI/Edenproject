@@ -188,10 +188,10 @@ body:has(.gallery-lightbox[open]){overflow:hidden}
 .cp-desktop-only .cp-section-heading{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:8px 16px;margin-bottom:12px}
 .cp-desktop-only .cp-section-heading a{color:var(--forest);font-weight:700;text-decoration:underline;text-underline-offset:3px}
 .cp-viewer-thumbs{display:flex;gap:6px;overflow:auto;padding:10px 12px}
-.cp-viewer-thumbs button{flex-shrink:0;width:72px;height:54px;padding:0;border:2px solid transparent;border-radius:8px;overflow:hidden;background:#222}
+.cp-viewer-thumbs button{position:relative;flex-shrink:0;width:72px;height:54px;padding:0;border:2px solid transparent;border-radius:8px;overflow:hidden;background:#222}
 .cp-viewer-thumbs button[aria-current=true]{border-color:var(--lime)}
 .cp-viewer-thumbs img{height:100%}
-.cp-thumb-video{display:grid;place-items:center;height:100%}
+.cp-thumb-video{position:absolute;inset:0;display:grid;place-items:center;background:#0005}
 .cp-mobile-only,.cp-mobile-contact,.cp-mobile-photo-count{display:none}
 .cp-collection{max-width:1000px;margin:24px auto 0}
 .cp-collection-header{margin-bottom:22px;padding-bottom:16px;border-bottom:1px solid var(--line)}

@@ -163,3 +163,27 @@
 .form label { align-content: start; }
 .deleteDialog{width:min(460px,calc(100% - 32px));border:1px solid #d4dfd2;border-radius:16px;padding:24px}
 .deleteDialog::backdrop{background:#15201988}
+.listCategoryForm { display:grid; gap:14px; }
+.listCategoryForm > label { display:grid; gap:5px; }
+.listCategoryRow { display:flex; align-items:center; gap:10px; flex-wrap:wrap; padding-block:8px; }
+.listCategoryRow strong { margin-right:auto; overflow-wrap:anywhere; }
+.listCategoryProjects { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:10px; padding:10px; max-height:280px; overflow:auto; }
+.listCategoryProjects label { display:flex; align-items:center; gap:8px; }
+.listCategoryMedia { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,145px),1fr)); gap:10px; padding:0; list-style:none; }
+.listCategoryMedia li { display:grid; align-content:start; gap:6px; min-width:0; padding:8px; border:1px solid var(--line); border-radius:9px; }
+.listCategoryMedia li[draggable=true] { cursor:grab; }
+.listCategoryMedia img { width:100%; aspect-ratio:1.5; object-fit:cover; border-radius:6px; }
+.listCategoryMedia span { overflow-wrap:anywhere; font-size:13px; }
+.listCategoryMedia button { padding:5px 8px; margin-right:4px; }
+.listCategoryForm { display:grid; gap:14px; }
+.listCategoryForm > label { display:grid; gap:5px; }
+.listCategoryRow { display:flex; align-items:center; gap:10px; flex-wrap:wrap; padding-block:8px; }
+.listCategoryRow strong { margin-right:auto; overflow-wrap:anywhere; }
+.listCategoryProjects { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:10px; padding:10px; max-height:280px; overflow:auto; }
+.listCategoryProjects label { display:flex; align-items:center; gap:8px; }
+.listCategoryMedia { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,145px),1fr)); gap:10px; padding:0; list-style:none; }
+.listCategoryMedia li { display:grid; align-content:start; gap:6px; min-width:0; padding:8px; border:1px solid var(--line); border-radius:9px; }
+.listCategoryMedia li[draggable=true] { cursor:grab; }
+.listCategoryMedia img { width:100%; aspect-ratio:1.5; object-fit:cover; border-radius:6px; }
+.listCategoryMedia span { overflow-wrap:anywhere; font-size:13px; }
+.listCategoryMedia button { padding:5px 8px; margin-right:4px; }

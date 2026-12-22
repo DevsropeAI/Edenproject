@@ -5,7 +5,7 @@ import {revalidatePath} from 'next/cache';
 import {sessionCookie,validSession} from '../admin-auth';
 import {adminRequest} from './admin-api';
 
-const entityKinds=['projects','videos','credentials','ideabooks'];
+const entityKinds=['projects','videos','credentials','ideabooks','list-categories'];
 
 // Admin bridge to /api/admin/contractor-showcase/<contractorId>.
 export async function showcaseAction(contractorId,action,id=null,body={}){

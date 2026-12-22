@@ -4,7 +4,7 @@ import { notFound } from 'next/navigation';
 import { getContractor, mediaUrl } from '@/lib/contractor-source';
 import { getServices, serviceUrl } from '@/lib/discovery';
 import { Cards, CoverCarousel, Ideabooks, ProjectsAndVideos, ReadMore, ShareButton } from '@/components/contractor-profile';
-import { ContractorMobileContact, contractorIdeabookCards, contractorProjectCards, contractorVideoCards } from '@/components/contractor-collections';
+import { ContractorListPreviews, ContractorMobileContact, contractorIdeabookCards, contractorProjectCards, contractorVideoCards } from '@/components/contractor-collections';
 import { MaterialCards } from '@/components/material-cards';
 import { getMaterials } from '@/lib/materials';
 
@@ -108,6 +108,8 @@ export default async function ContractorProfilePage({ params }: Props) {
           </>}
         </div>
       </section>}
+
+      <ContractorListPreviews contractor={c}/>
 
       {!!materials.length && <section id="materials" className="cp-section">
         <div className="cp-section-heading"><h2>Materials</h2><Link href={`/shop?supplier=${encodeURIComponent(slug)}`}>Shop all ›</Link></div>
