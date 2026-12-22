@@ -46,8 +46,8 @@ export function createContractorMaterials(db){
     await owner(ownerId);
     if(!body||typeof body!=='object')fail(400,'Enter the material details.');
     const {priceCents,published}=body;
-    if(!Number.isSafeInteger(priceCents)||priceCents<0||published&&priceCents<1||priceCents>100_000_000||typeof published!=='boolean'){
-      fail(400,'Enter a positive CAD price and choose the publication status.');
+    if(!Number.isSafeInteger(priceCents)||priceCents<0||priceCents>100_000_000||typeof published!=='boolean'){
+      fail(400,'Enter a valid CAD price and publication status.');
     }
     const image=text(body.imageUrl,'image',160,false);
     if(image&&!imagePattern.test(image))fail(400,'Upload a valid material image.');
@@ -60,12 +60,12 @@ export function createContractorMaterials(db){
       if(!result.affectedRows)fail(404,'Material unavailable.');
     }else{
       if(body.imageImport===true){
-        if(!image||published||priceCents!==0)fail(400,'Import material photos as unpriced drafts.');
+        if(!image||priceCents!==0)fail(400,'Import each material with a photo and set its price after importing.');
         const hash=createHash('sha256').update(JSON.stringify([ownerId,values[0],image])).digest('hex').slice(0,32);
         id=[hash.slice(0,8),hash.slice(8,12),hash.slice(12,16),hash.slice(16,20),hash.slice(20)].join('-');
         await query(`INSERT INTO contractor_materials
           (id,contractor_id,name,brand,category,description,unit,price_cents,image_url,published)
-          VALUES (?,?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE id=id`,id,ownerId,...values);
+          VALUES (?,?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE published=IF(?,1,published)`,id,ownerId,...values,Number(published));
         return {id};
       }
       id=randomUUID();
@@ -74,6 +74,11 @@ export function createContractorMaterials(db){
         VALUES (?,?,?,?,?,?,?,?,?,?)`,id,ownerId,...values);
     }
     return {id};
+  }
+  async function publishAll(ownerId){
+    await owner(ownerId);
+    const result=await query('UPDATE contractor_materials SET published=1 WHERE contractor_id=? AND published=0',ownerId);
+    return {published:result.affectedRows};
   }
   async function order(id,body){
     if(!body||typeof body!=='object')fail(400,'Enter the order details.');
@@ -120,5 +125,5 @@ export function createContractorMaterials(db){
     if(!result.affectedRows)fail(404,'Order unavailable.');
     return {saved:true};
   }
-  return {catalog,get,admin,save,order,updateOrder};
+  return {catalog,get,admin,save,publishAll,order,updateOrder};
 }

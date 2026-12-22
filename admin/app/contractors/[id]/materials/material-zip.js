@@ -26,7 +26,7 @@ export default function MaterialZip({owner,brand}){
         if(!result.ok)throw Error(item.path+': '+result.message);
         completed++;
       }
-      setMessage('Processed '+completed+' photos as material drafts.');
+      setMessage('Processed '+completed+' material photos for Shop.');
     }catch(error){setMessage(completed+' processed. '+error.message);}
     finally{
       setItems(items.slice(completed));setBusy(false);working.current=false;
@@ -34,11 +34,11 @@ export default function MaterialZip({owner,brand}){
     }
   }
   return <details className="record"><summary>Import material photos ZIP</summary>
-    <p>One photo per material. The filename becomes the draft name. Add prices and publish after importing.</p>
+    <p>One photo per material. The filename becomes the product name. Materials are published automatically, and you can set prices later.</p>
     <label>Material ZIP <input type="file" accept=".zip,application/zip" disabled={busy} onChange={select}/></label>
     {items.length>0&&<>
       <p>{items.length} photos ready · {items.slice(0,4).map(item=>item.title).join(', ')}</p>
-      <button type="button" disabled={busy} onClick={upload}>Import drafts</button>
+      <button type="button" disabled={busy} onClick={upload}>Import to Shop</button>
     </>}
     <p role="status">{message}</p>
   </details>;

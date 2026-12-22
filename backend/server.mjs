@@ -421,12 +421,13 @@ export function createApi({
       if (!adminKey || !timingSafeEqual(Buffer.from(digest(authorization)), Buffer.from(digest('Bearer ' + adminKey)))) {
         fail(401, 'Admin authentication required.');
       }
-      const materialAdmin=/^\/api\/admin\/contractor-materials\/([a-f0-9]{64})(?:\/(items|orders)\/([a-f0-9-]{36})|\/(items))?$/.exec(path);
+      const materialAdmin=/^\/api\/admin\/contractor-materials\/([a-f0-9]{64})(?:\/(items|orders)\/([a-f0-9-]{36})|\/(items|publish-all))?$/.exec(path);
       if(materialAdmin){
         if(!contractorMaterials)fail(503,'Materials require migration 023.');
         const [,owner,kind,id,create]=materialAdmin;
         if(method==='GET'&&!kind&&!create)return materials.admin(owner);
-        if(method==='POST'&&(kind==='items'||create))return materials.save(owner,id,await readJson(req));
+        if(method==='POST'&&create==='publish-all')return materials.publishAll(owner);
+        if(method==='POST'&&(kind==='items'||create==='items'))return materials.save(owner,id,await readJson(req));
         if(method==='POST'&&kind==='orders')return materials.updateOrder(owner,id,(await readJson(req))?.status);
       }
       if(path==='/api/admin/sales-funnel'){

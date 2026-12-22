@@ -30,6 +30,16 @@ test('material order uses the listed price and is visible only in its supplier i
   const material={id:item,priceCents:1250,name:'Paver',slug:'supplier-a'};
   const orders=new Map();
   const db={execute:async(sql,args)=>{
+    if(sql.startsWith('INSERT INTO contractor_materials')){
+      assert.equal(args[1],owner);
+      assert.deepEqual(args.slice(7),[0,'/api/service-images/'+'a'.repeat(64)+'.webp',1,1]);
+      return [{affectedRows:1}];
+    }
+    if(sql.startsWith('UPDATE contractor_materials SET published=1')){
+      assert.match(sql,/WHERE contractor_id=\? AND published=0/);
+      assert.deepEqual(args,[owner]);
+      return [{affectedRows:2}];
+    }
     if(sql.startsWith('SELECT material_id')){
       const row=orders.get(args[0]);
       return [row?[row]:[]];
@@ -66,6 +76,11 @@ test('material order uses the listed price and is visible only in its supplier i
     phone:'4165550100',destination:'Pickup'};
   const checkout='/materials/'+item+'/order', inbox='/admin/contractor-materials/';
   assert.equal((await request(inbox+owner)).status,401);
+  assert.equal((await request(inbox+owner+'/publish-all',{})).status,401);
+  assert.deepEqual(await (await request(inbox+owner+'/publish-all',{},true)).json(),{published:2});
+  assert.equal((await request(inbox+owner+'/items',{name:'Paver',brand:'Supplier A',category:'Pavers',unit:'item',
+    priceCents:0,imageUrl:'/api/service-images/'+'a'.repeat(64)+'.webp',published:true,imageImport:true},true)).status,200);
+  assert.equal((await request(checkout,{...details,priceCents:0})).status,400);
   assert.equal((await request(checkout,{...details,priceCents:1})).status,409);
   assert.equal((await request(checkout,details)).status,200);
   assert.deepEqual(await (await request(checkout,details)).json(),{id:order});

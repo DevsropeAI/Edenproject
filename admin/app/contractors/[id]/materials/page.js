@@ -2,7 +2,7 @@ import {cookies} from 'next/headers';
 import {redirect,notFound} from 'next/navigation';
 import {sessionCookie,validSession} from '../../../../admin-auth';
 import {adminRequest} from '../../../admin-api';
-import {saveMaterial,saveMaterialOrder} from './actions';
+import {publishAllMaterials,saveMaterial,saveMaterialOrder} from './actions';
 import ui from '../showcase.module.css';
 import MaterialZip from './material-zip';
 
@@ -23,7 +23,6 @@ function MaterialForm({owner,material={}}){
         <img width="112" alt="" src={material.imageUrl.replace(/^\/api/,'')}/>
         <label><input name="removeImage" type="checkbox"/> Remove current photo</label>
       </div>}
-      <label><input name="published" type="checkbox" defaultChecked={Boolean(material.published)}/> Show in Shop</label>
     </div>
     <button className="button-primary">Save material</button>
   </form>;
@@ -64,7 +63,10 @@ export default async function MaterialAdmin({params,searchParams}){
     </section>
     <section className="records">
       <h2>Materials</h2>
-      <p>Published items appear in Shop and on this supplier’s public profile.</p>
+      <p>Materials appear in Shop when the supplier profile is published. Customers can order after you set a price.</p>
+      {data.materials.some(material=>!material.published)&&<form action={publishAllMaterials.bind(null,id)}>
+        <button type="submit" className="button-primary">Publish all materials to Shop</button>
+      </form>}
       <MaterialZip owner={id} brand={name}/>
       <details open={!data.materials.length}><summary>Add material</summary><MaterialForm owner={id}/></details>
       {data.materials.map(material=><details key={material.id} className="record">

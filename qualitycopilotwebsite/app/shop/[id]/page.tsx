@@ -16,11 +16,11 @@ export default async function MaterialPage({ params }: { params: Promise<{ id: s
         {image && <img className="material-detail-photo" src={image} alt={material.name}/>}
         <p className="material-brand">{material.brand} · {material.category}</p>
         <h1>{material.name}</h1>
-        <p><strong>{materialPrice(material.priceCents)} CAD</strong> per {material.unit}</p>
+        <p>{material.priceCents>0 ? <><strong>{materialPrice(material.priceCents)} CAD</strong> per {material.unit}</> : <strong>Price pending</strong>}</p>
         {material.description && <p>{material.description}</p>}
         <Link className="btn outline" href={`/${encodeURIComponent(material.slug)}`}>Visit profile · {material.supplier}</Link>
       </section>
-      <MaterialOrder material={id} orderId={randomUUID()} priceCents={material.priceCents} supplier={material.supplier} />
+      {material.priceCents>0 && <MaterialOrder material={id} orderId={randomUUID()} priceCents={material.priceCents} supplier={material.supplier} />}
     </div>
   </div>;
 }

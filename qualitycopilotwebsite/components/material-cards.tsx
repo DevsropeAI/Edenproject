@@ -14,7 +14,7 @@ export function MaterialCards({ materials }: { materials: Material[] }) {
         <div className="material-card-body">
           <p className="material-brand">{material.brand}</p>
           <h3><Link href={url}>{material.name}</Link></h3>
-          <p><strong>{materialPrice(material.priceCents)}</strong> <span className="material-brand">CAD / {material.unit}</span></p>
+          <p>{material.priceCents>0 ? <><strong>{materialPrice(material.priceCents)}</strong> <span className="material-brand">CAD / {material.unit}</span></> : <strong>Price pending</strong>}</p>
           <div className="material-card-actions">
             <Link href={url} className="btn dark">Order</Link>
             <Link href={`/${encodeURIComponent(material.slug)}`}>Visit profile</Link>
