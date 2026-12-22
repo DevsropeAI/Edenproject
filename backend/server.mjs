@@ -369,6 +369,18 @@ export function createApi({
 
     if(path==='/api/website-projects'&&method==='GET')return websiteProjects.publicCatalog();
     if(path==='/api/public-contractors'&&method==='GET')return showcase.publicDirectory();
+    if(path==='/api/public-contractors/location'&&method==='POST'){
+      limitAuth(req,'pros-location');
+      const body=await readJson(req);
+      const lat=body?.lat,lng=body?.lng;
+      if(typeof lat!=='number'||typeof lng!=='number'||!Number.isFinite(lat)||
+        !Number.isFinite(lng)||Math.abs(lat)>90||Math.abs(lng)>180) fail(400,'Choose valid coordinates.');
+      const params=new URLSearchParams({lat:lat.toFixed(2),lng:lng.toFixed(2)});
+      const place=await geocoding.lookup(
+        'reverse',params,'pros:'+digest(req.socket.remoteAddress??'unknown')
+      );
+      return {city:place?.city??''};
+    }
     if(publicProfile&&method==='GET'&&contractorShowcase&&!publicProfile[2]){
       return showcase.publicProfile(publicProfile[1]);
     }

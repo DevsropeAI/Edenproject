@@ -910,6 +910,12 @@ export function createContractorShowcase({db,enabled=false,reviewsEnabled=false,
     const visible='p.published=1 AND u.contractor=1 AND u.blocked=0';
     const [profiles,services,areas,projects]=await Promise.all([
       query(`SELECT p.slug,s.business_name AS name,s.business_category AS category,
+        (SELECT m.id FROM contractor_showcase_media m WHERE m.contractor_id=u.id AND m.owner_type='cover_photo'
+          ORDER BY m.sort_order,m.created_at,m.id LIMIT 1) AS cover
+        ${reviewsEnabled?`, (SELECT AVG(r.rating) FROM contractor_profile_reviews r
+          WHERE r.contractor_id=u.id AND r.published=1) AS rating,
+          (SELECT COUNT(*) FROM contractor_profile_reviews r
+          WHERE r.contractor_id=u.id AND r.published=1) AS reviewCount`:''},
         EXISTS(SELECT 1 FROM account_images i WHERE i.user_id=u.id AND i.kind='profile') AS hasLogo
         ${published} WHERE ${visible} ORDER BY s.business_name,p.slug`),
       query(`SELECT p.slug,service.id FROM services service
@@ -929,8 +935,10 @@ export function createContractorShowcase({db,enabled=false,reviewsEnabled=false,
         ${published} JOIN contractor_showcase_projects j ON j.contractor_id=u.id
         WHERE ${visible} ORDER BY j.sort_order,j.created_at DESC,j.id`)
     ]);
-    const professionals=new Map(profiles.map(({slug,name,category,hasLogo})=>[
-      slug,{slug,name,category,hasLogo:Boolean(hasLogo),serviceIds:[],areas:[]}
+    const professionals=new Map(profiles.map(({slug,name,category,hasLogo,cover,rating,reviewCount})=>[
+      slug,{slug,name,category,hasLogo:Boolean(hasLogo),serviceIds:[],areas:[],
+        ...(cover?{cover}:{}),...(rating!=null?{rating:Number(rating)}:{}),
+        ...(reviewCount!=null?{reviewCount:Number(reviewCount)}:{})}
     ]));
     for(const {slug,id} of services)professionals.get(slug)?.serviceIds.push(id);
     for(const {slug,name} of areas)professionals.get(slug)?.areas.push(name);

@@ -19,6 +19,45 @@ final contractorPublicProfileProvider =
       return profile is Map ? Map<String, dynamic>.from(profile) : null;
     });
 
+final publishedContractorProfileProvider = FutureProvider.autoDispose
+    .family<Map<String, dynamic>, String>((ref, slug) async {
+      final response = await ref
+          .watch(apiClientProvider)
+          .get('/public-contractors/${Uri.encodeComponent(slug)}');
+      return Map<String, dynamic>.from(response.data as Map);
+    });
+
+class PublishedContractorProfile extends ConsumerWidget {
+  const PublishedContractorProfile({super.key, required this.slug});
+  final String slug;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final provider = publishedContractorProfileProvider(slug);
+    return Scaffold(
+      backgroundColor: Colors.white,
+      appBar: AppBar(title: const Text('Professional profile')),
+      body: ref
+          .watch(provider)
+          .when(
+            loading: () => const Center(child: CircularProgressIndicator()),
+            error: (_, _) => Center(
+              child: TextButton(
+                onPressed: () => ref.invalidate(provider),
+                child: const Text('Profile unavailable. Try again'),
+              ),
+            ),
+            data: (profile) => Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 1000),
+                child: _ProfilePage(profile: profile),
+              ),
+            ),
+          ),
+    );
+  }
+}
+
 class ContractorPublicProfile extends ConsumerWidget {
   const ContractorPublicProfile({super.key});
   @override

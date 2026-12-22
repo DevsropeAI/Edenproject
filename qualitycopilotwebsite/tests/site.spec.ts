@@ -75,6 +75,15 @@ test('mobile navigation and responsive page width', async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await page.goto('/');
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    const shortcuts = page.getByRole('navigation', { name: 'Explore QualityCopilot' });
+    if (width < 1000) {
+      await expect(shortcuts.getByRole('link', { name: 'Ideas' })).toHaveAttribute('href', '/ideas');
+      await expect(shortcuts.getByRole('link', { name: 'Shop' })).toHaveAttribute('href', '/services');
+      await expect(shortcuts.getByRole('link', { name: 'Pros' })).toBeVisible();
+    } else {
+      await expect(shortcuts).toBeHidden();
+      await expect(page.locator('.discovery-hero').getByRole('searchbox')).toBeVisible();
+    }
   }
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole('button', { name: 'Toggle menu' }).click();

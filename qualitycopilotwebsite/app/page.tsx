@@ -5,12 +5,21 @@ import { CategoryCards, FranchisePanel, SectionHead, Steps, TrainingPanel } from
 import { DiscoverySection, ProfessionalCards, SearchBox, ServiceCards } from '@/components/discovery';
 import { IdeaGrid } from '@/components/idea-grid';
 import { getDirectory, getIdeas, getServices } from '@/lib/discovery';
+import { Icon } from '@/components/icons';
 
 export default async function Home() {
   const [projects, services, directory, ideas] = await Promise.all([getProjects(), getServices(), getDirectory(), getIdeas()]);
   const heroIdea = ideas[0];
   return <>
     <div className="discovery">
+      <div className="mobile-home-discovery">
+        <SearchBox label="Search ideas, services and pros" />
+        <nav aria-label="Explore QualityCopilot">
+          <Link href="/ideas"><Icon name="grid" />Ideas</Link>
+          <Link href="/services"><Icon name="shop" />Shop</Link>
+          <Link href="/pros"><Icon name="brief" />Pros</Link>
+        </nav>
+      </div>
       <section className="discovery-hero">
         <div className="discovery-hero-copy">
           <h1>Ideas for your home.<br /><em>Pros for your project.</em></h1>

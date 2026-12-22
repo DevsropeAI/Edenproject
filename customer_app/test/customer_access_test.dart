@@ -6,6 +6,7 @@ import 'package:eden_frontend/features/auth/data/models/user.dart';
 import 'package:eden_frontend/features/auth/providers/auth_provider.dart';
 import 'package:eden_frontend/features/home/marketplace.dart';
 import 'package:eden_frontend/features/home/presentation/screens/customer_inspiration_home.dart';
+import 'package:eden_frontend/features/home/presentation/screens/customer_pros.dart';
 import 'package:eden_frontend/features/home/presentation/screens/published_projects.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -42,6 +43,30 @@ class PublicApi extends ApiClient {
             ]
           : path == '/website-projects'
           ? {'projects': []}
+          : path == '/public-contractors'
+          ? {
+              'professionals': [
+                {
+                  'slug': 'winter-pro',
+                  'name': 'Winter Pros',
+                  'serviceIds': ['snow'],
+                  'areas': ['Toronto'],
+                },
+                {
+                  'slug': 'paint-pro',
+                  'name': 'Paint Pros',
+                  'serviceIds': ['painting'],
+                  'areas': ['Toronto'],
+                },
+              ],
+              'projects': [],
+            }
+          : path == '/public-contractors/winter-pro'
+          ? {
+              'slug': 'winter-pro',
+              'businessName': 'Winter Pros',
+              'about': 'Published snow removal profile.',
+            }
           : [],
     );
   }
@@ -125,13 +150,52 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Find Professionals'), findsNothing);
       expect(find.text('Find services'), findsOneWidget);
-      expect(find.text('Pros'), findsNothing);
+      expect(find.text('Pros'), findsOneWidget);
+      await tester.tap(find.text('Pros'));
+      await tester.pumpAndSettle();
+      expect(find.byType(ProsServicesScreen), findsOneWidget);
+      await tester.enterText(find.byType(TextField), 'unknown service');
+      await tester.pumpAndSettle();
+      expect(
+        find.text('No matching services. Try a different search.'),
+        findsOneWidget,
+      );
+      await tester.enterText(find.byType(TextField), 'snow');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Snow Removal'));
+      await tester.pumpAndSettle();
+      expect(find.text('See local pros'), findsOneWidget);
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'City or service area'),
+        'Toronto',
+      );
+      await tester.tap(find.text('Apply'));
+      await tester.pumpAndSettle();
+      expect(find.text('Winter Pros'), findsOneWidget);
+      expect(find.text('Paint Pros'), findsNothing);
+      await tester.enterText(find.byType(TextField), 'no such professional');
+      await tester.pumpAndSettle();
+      expect(find.text('Winter Pros'), findsNothing);
+      await tester.enterText(find.byType(TextField), 'winter');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('View profile'));
+      await tester.pumpAndSettle();
+      expect(find.text('Professional profile'), findsOneWidget);
+      expect(find.text('Published snow removal profile.'), findsOneWidget);
+      expect(api.calls, contains('/public-contractors/winter-pro'));
+      router.pop();
+      router.pop();
+      router.pop();
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Snow Removal').last);
       await tester.pumpAndSettle();
       expect(find.text('Welcome to Quality Copilot'), findsOneWidget);
       router.go('/customer-home');
       await tester.pumpAndSettle();
-      await tester.drag(find.byType(CustomScrollView).last, const Offset(0, -350));
+      await tester.drag(
+        find.byType(CustomScrollView).last,
+        const Offset(0, -350),
+      );
       await tester.pumpAndSettle();
       expect(find.byType(ProjectPost), findsOneWidget);
       expect(find.text('1/2'), findsOneWidget);

@@ -16,6 +16,9 @@ export type Professional = {
   hasLogo: boolean;
   serviceIds: string[];
   areas: string[];
+  cover?: string;
+  rating?: number;
+  reviewCount?: number;
 };
 type Directory = {
   professionals: Professional[];

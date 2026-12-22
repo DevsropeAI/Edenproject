@@ -1,4 +1,6 @@
 import '../../features/home/presentation/screens/customer_discovery.dart';
+import '../../features/home/presentation/screens/customer_pros.dart';
+import '../../features/home/presentation/screens/contractor_public_profile.dart';
 import '../../features/home/presentation/screens/published_projects.dart';
 import '../../features/home/presentation/screens/contractor_workspace.dart';
 import '../../features/home/presentation/screens/contractor_business_screen.dart';
@@ -56,11 +58,14 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             '/stories',
             '/projects',
             '/service-search',
+            '/pros',
+            '/pros/results',
             '/explore-services',
           ].contains(path) ||
           path.startsWith('/home-post/') ||
           path.startsWith('/ideas/') ||
-          path.startsWith('/projects/');
+          path.startsWith('/projects/') ||
+          path.startsWith('/pros/profile/');
       final role = ref
           .read(authProvider)
           .maybeWhen(authenticated: (user) => user.role, orElse: () => null);
@@ -174,6 +179,22 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/service-search',
         builder: (context, state) => const ServiceSearchScreen(),
+      ),
+      GoRoute(
+        path: '/pros',
+        builder: (context, state) => const ProsServicesScreen(),
+      ),
+      GoRoute(
+        path: '/pros/results',
+        builder: (context, state) => ProsResultsScreen(
+          key: ValueKey(state.uri),
+          initialService: state.uri.queryParameters['service'] ?? '',
+        ),
+      ),
+      GoRoute(
+        path: '/pros/profile/:slug',
+        builder: (context, state) =>
+            PublishedContractorProfile(slug: state.pathParameters['slug']!),
       ),
       GoRoute(
         path: '/saved-ideas',

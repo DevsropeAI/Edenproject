@@ -11,6 +11,7 @@ const paths: Record<string, React.ReactNode> = {
   learn: <path d="m2 9 10-5 10 5-10 5zM6 11v6l6 3 6-3v-6m4-2v8" />,
   check: <><circle cx="12" cy="12" r="9" /><path d="m8 12 3 3 5-6" /></>,
   brief: <><rect x="3" y="7" width="18" height="14" rx="2" /><path d="M8 7V4h8v3M3 13h18" /></>,
+  shop: <><path d="M4 8h16l-1 13H5L4 8Z" /><path d="M9 9V6a3 3 0 0 1 6 0v3" /></>,
 };
 
 export function Icon({ name }: { name: string }) {

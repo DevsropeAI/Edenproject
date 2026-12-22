@@ -91,6 +91,21 @@ test('place details require login except for the city-only registration route', 
   assert.equal((await request({ id: 'other', role: 'other' }, '/api/geo/place?placeId=ChIJTest', 'GET', {}, { geocoding })).status, 403);
 });
 
+test('public professional location lookup returns only the city at reduced precision', async () => {
+  const geocoding = {
+    lookup: async (kind, params) => {
+      assert.equal(kind, 'reverse');
+      assert.equal(params.get('lat'), '43.65');
+      assert.equal(params.get('lng'), '-79.38');
+      return { city: 'Toronto', address: 'A street address', country: 'Canada' };
+    },
+  };
+  const path = '/api/public-contractors/location';
+  assert.equal((await request(null, path, 'POST', {lat:91,lng:0}, {geocoding})).status, 400);
+  const response = await request(null, path, 'POST', {lat:43.6532,lng:-79.3832}, {geocoding});
+  assert.deepEqual(response, {status:200,body:{city:'Toronto'}});
+});
+
 test('work city writes enforce contractor role and migration readiness', async () => {
   assert.equal((await request({ id: 'owner', role: 'customer' }, '/api/contractor/work-location', 'POST')).status, 403);
   assert.equal((await request({ id: 'worker', role: 'contractor' }, '/api/contractor/work-location', 'POST')).status, 503);

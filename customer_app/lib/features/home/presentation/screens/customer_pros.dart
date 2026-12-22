@@ -1,0 +1,680 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:geolocator/geolocator.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../../../core/config/app_config.dart';
+import '../../../../core/network/api_client.dart';
+import '../../marketplace.dart';
+import 'customer_inspiration_home.dart' show HomePicture;
+import 'marketplace_screens.dart' show CustomerNavigation;
+
+typedef _Record = Map<String, dynamic>;
+const _green = Color(0xFF254529);
+String _text(Object? value) => value?.toString().trim() ?? '';
+List<String> _values(Object? value) =>
+    value is List ? value.map(_text).where((v) => v.isNotEmpty).toList() : [];
+List<_Record> _records(Object? value) => value is List
+    ? value
+          .whereType<Map>()
+          .map((row) => Map<String, dynamic>.from(row))
+          .toList()
+    : [];
+
+bool _matches(String query, Iterable<String> fields) {
+  final haystack = fields.join(' ').toLowerCase();
+  return query
+      .trim()
+      .toLowerCase()
+      .split(RegExp(r'\s+'))
+      .every(haystack.contains);
+}
+
+final _locationPromptSeen = NotifierProvider<_LocationPrompt, bool>(
+  _LocationPrompt.new,
+);
+
+class _LocationPrompt extends Notifier<bool> {
+  @override
+  bool build() => false;
+  void markSeen() => state = true;
+}
+
+final _directoryProvider = FutureProvider.autoDispose<_Record>((ref) async {
+  final response = await ref
+      .watch(apiClientProvider)
+      .get('/public-contractors');
+  return Map<String, dynamic>.from(response.data as Map);
+});
+
+class _ProsPage extends StatelessWidget {
+  const _ProsPage({required this.title, required this.body});
+  final String title;
+  final Widget body;
+
+  @override
+  Widget build(BuildContext context) => Theme(
+    data: ThemeData(
+      useMaterial3: true,
+      fontFamily: 'NunitoSans',
+      colorScheme: ColorScheme.fromSeed(seedColor: _green),
+      scaffoldBackgroundColor: Colors.white,
+    ),
+    child: Scaffold(
+      appBar: AppBar(title: Text(title), backgroundColor: Colors.white),
+      bottomNavigationBar: const CustomerNavigation(index: 0),
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 760),
+            child: body,
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+class ProsServicesScreen extends ConsumerStatefulWidget {
+  const ProsServicesScreen({super.key});
+  @override
+  ConsumerState<ProsServicesScreen> createState() => _ProsServicesScreenState();
+}
+
+class _ProsServicesScreenState extends ConsumerState<ProsServicesScreen> {
+  String _query = '';
+
+  void _open([String service = '']) => context.push(
+    Uri(
+      path: '/pros/results',
+      queryParameters: {if (service.isNotEmpty) 'service': service},
+    ).toString(),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final catalogue = ref.watch(serviceDetailsProvider);
+    final groups = <String, List<_Record>>{};
+    for (final row in catalogue.value ?? <_Record>[]) {
+      final title = _text(row['title']);
+      if (title.isEmpty || _text(row['id']).isEmpty) continue;
+      final category = _text(row['categoryName']);
+      if (_matches(_query, [title, category, _text(row['description'])])) {
+        groups
+            .putIfAbsent(category.isEmpty ? 'Services' : category, () => [])
+            .add(row);
+      }
+    }
+    return _ProsPage(
+      title: 'Find a professional',
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+        children: [
+          Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              color: const Color(0xFFEAF3E6),
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Find local pros for your project',
+                  style: Theme.of(context).textTheme.headlineSmall,
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'Choose a service to see professionals who offer it.',
+                ),
+                const SizedBox(height: 16),
+                TextField(
+                  onChanged: (value) => setState(() => _query = value),
+                  textInputAction: TextInputAction.search,
+                  onSubmitted: (_) {
+                    final matches = groups.values.expand((group) => group);
+                    if (matches.length == 1) _open(_text(matches.single['id']));
+                  },
+                  decoration: const InputDecoration(
+                    filled: true,
+                    fillColor: Colors.white,
+                    border: OutlineInputBorder(),
+                    prefixIcon: Icon(Icons.search),
+                    hintText: 'Search services',
+                  ),
+                ),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton(
+                    onPressed: () => _open(),
+                    child: const Text('Browse all pros'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (catalogue.isLoading && !catalogue.hasValue)
+            const LinearProgressIndicator()
+          else if (catalogue.hasError && !catalogue.hasValue)
+            TextButton(
+              onPressed: () => ref.invalidate(serviceDetailsProvider),
+              child: const Text('Retry services'),
+            )
+          else if (groups.isEmpty)
+            const Padding(
+              padding: EdgeInsets.only(top: 24),
+              child: Text('No matching services. Try a different search.'),
+            ),
+          for (final group in groups.entries) ...[
+            Padding(
+              padding: const EdgeInsets.only(top: 24, bottom: 12),
+              child: Text(
+                group.key,
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+            ),
+            GridView.extent(
+              maxCrossAxisExtent: 245,
+              mainAxisExtent: 165,
+              crossAxisSpacing: 12,
+              mainAxisSpacing: 12,
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              children: [
+                for (final service in group.value)
+                  Card(
+                    margin: EdgeInsets.zero,
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      onTap: () => _open(_text(service['id'])),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Expanded(
+                            child: HomePicture(
+                              url: _text(service['imageUrl']),
+                              label: 'Service photo',
+                            ),
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.all(10),
+                            child: Text(
+                              _text(service['title']),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class ProsResultsScreen extends ConsumerStatefulWidget {
+  const ProsResultsScreen({super.key, required this.initialService});
+  final String initialService;
+
+  @override
+  ConsumerState<ProsResultsScreen> createState() => _ProsResultsScreenState();
+}
+
+class _ProsResultsScreenState extends ConsumerState<ProsResultsScreen> {
+  late String _service = widget.initialService;
+  String _location = '', _project = '', _query = '', _sort = 'name';
+  String _minimumRating = '';
+  bool _locating = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted ||
+          widget.initialService.isEmpty ||
+          ref.read(_locationPromptSeen))
+        return;
+      ref.read(_locationPromptSeen.notifier).markSeen();
+      _chooseLocation();
+    });
+  }
+
+  Future<void> _chooseLocation() async {
+    String location = _location;
+    final result = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('See local pros'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text('Find professionals by the areas they serve.'),
+            const SizedBox(height: 14),
+            TextFormField(
+              initialValue: location,
+              maxLength: 100,
+              onChanged: (value) => location = value,
+              decoration: const InputDecoration(
+                labelText: 'City or service area',
+              ),
+              onFieldSubmitted: (value) =>
+                  Navigator.pop(context, 'area:$value'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Not now'),
+          ),
+          TextButton.icon(
+            onPressed: () => Navigator.pop(context, 'gps'),
+            icon: const Icon(Icons.my_location),
+            label: const Text('Use my location'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, 'area:$location'),
+            child: const Text('Apply'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || result == null) return;
+    if (result == 'gps') {
+      await _useLocation();
+    } else {
+      setState(() => _location = result.substring(5).trim());
+    }
+  }
+
+  Future<void> _useLocation() async {
+    if (_locating) return;
+    setState(() => _locating = true);
+    try {
+      if (!kIsWeb) {
+        var permission = await Geolocator.checkPermission();
+        if (permission == LocationPermission.denied) {
+          permission = await Geolocator.requestPermission();
+        }
+        if (permission != LocationPermission.whileInUse &&
+            permission != LocationPermission.always)
+          throw StateError('Location denied');
+      }
+      final position = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.low,
+          timeLimit: Duration(seconds: 12),
+        ),
+      );
+      if (!mounted) return;
+      final response = await ref
+          .read(apiClientProvider)
+          .post(
+            '/public-contractors/location',
+            data: {
+              'lat': double.parse(position.latitude.toStringAsFixed(2)),
+              'lng': double.parse(position.longitude.toStringAsFixed(2)),
+            },
+          );
+      final city = _text(response.data['city']);
+      if (city.isEmpty) throw StateError('City unavailable');
+      if (mounted) setState(() => _location = city);
+    } catch (_) {
+      if (mounted)
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Location is unavailable. Enter your city to filter pros.',
+            ),
+          ),
+        );
+    } finally {
+      if (mounted) setState(() => _locating = false);
+    }
+  }
+
+  Future<void> _filters(
+    Map<String, String> services,
+    List<String> projects, {
+    String? heading,
+  }) async {
+    String category = _service,
+        project = _project,
+        location = _location,
+        sort = _sort,
+        minimumRating = _minimumRating;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (context, refresh) {
+          Widget select(
+            String label,
+            String value,
+            Map<String, String> items,
+            ValueChanged<String> change,
+          ) => DropdownButtonFormField<String>(
+            initialValue: items.containsKey(value) ? value : '',
+            isExpanded: true,
+            decoration: InputDecoration(labelText: label),
+            items: [
+              for (final item in items.entries)
+                DropdownMenuItem(
+                  value: item.key,
+                  child: Text(item.value, overflow: TextOverflow.ellipsis),
+                ),
+            ],
+            onChanged: (value) => refresh(() => change(value!)),
+          );
+          return SingleChildScrollView(
+            padding: EdgeInsets.fromLTRB(
+              24,
+              24,
+              24,
+              24 + MediaQuery.viewInsetsOf(context).bottom,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  heading ?? 'Filter professionals',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                const SizedBox(height: 12),
+                if (heading != 'Project type')
+                  select('Pro category', category, {
+                    '': 'All services',
+                    ...services,
+                  }, (value) => category = value),
+                if (heading != 'Pro category')
+                  select('Project type', project, {
+                    '': 'Any project type',
+                    for (final tag in projects) tag: tag,
+                  }, (value) => project = value),
+                if (heading == null) ...[
+                  TextFormField(
+                    initialValue: location,
+                    maxLength: 100,
+                    onChanged: (value) => location = value,
+                    decoration: const InputDecoration(
+                      labelText: 'City or service area',
+                    ),
+                  ),
+                  select('Minimum rating', minimumRating, const {
+                    '': 'Any rating',
+                    '4': '4 stars and up',
+                    '4.5': '4.5 stars and up',
+                    '5': '5 stars',
+                  }, (value) => minimumRating = value),
+                  select('Sort by', sort, const {
+                    'name': 'Name',
+                    'rating': 'Highest rated',
+                    'projects': 'Most pictured projects',
+                  }, (value) => sort = value),
+                ],
+                const SizedBox(height: 20),
+                FilledButton(
+                  onPressed: () {
+                    setState(() {
+                      _service = category;
+                      _project = project;
+                      _location = location.trim();
+                      _sort = sort;
+                      _minimumRating = minimumRating;
+                    });
+                    Navigator.pop(sheetContext);
+                  },
+                  child: const Text('Apply filters'),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final directory = ref.watch(_directoryProvider);
+    final services = ref.watch(serviceDetailsProvider);
+    final names = {
+      for (final row in services.value ?? <_Record>[])
+        _text(row['id']): _text(row['title']),
+    };
+    final projects = <String, List<_Record>>{};
+    final tags = <String>{};
+    for (final project in _records(directory.value?['projects'])) {
+      projects.putIfAbsent(_text(project['slug']), () => []).add(project);
+      tags.addAll(_values(project['tags']));
+    }
+    final projectTypes = tags.toList()..sort();
+    final minimumRating = num.tryParse(_minimumRating) ?? 0;
+    final pros = _records(directory.value?['professionals']).where((pro) {
+      final ids = _values(pro['serviceIds']);
+      final areas = _values(pro['areas']);
+      final work = projects[_text(pro['slug'])] ?? <_Record>[];
+      return (_service.isEmpty || ids.contains(_service)) &&
+          (num.tryParse(_text(pro['rating'])) ?? 0) >= minimumRating &&
+          (_location.isEmpty ||
+              areas.any((area) => _matches(_location, [area]))) &&
+          (_project.isEmpty ||
+              work.any((item) => _values(item['tags']).contains(_project))) &&
+          _matches(_query, [
+            _text(pro['name']),
+            _text(pro['category']),
+            ...areas,
+            ...ids.map((id) => names[id] ?? ''),
+            for (final item in work) ...[
+              _text(item['name']),
+              ..._values(item['tags']),
+            ],
+          ]);
+    }).toList();
+    num metric(_Record pro) => switch (_sort) {
+      'rating' => num.tryParse(_text(pro['rating'])) ?? 0,
+      'projects' => projects[_text(pro['slug'])]?.length ?? 0,
+      _ => 0,
+    };
+    pros.sort((a, b) {
+      final score = metric(b).compareTo(metric(a));
+      return score != 0
+          ? score
+          : _text(a['name'])
+                .toLowerCase()
+                .compareTo(_text(b['name']).toLowerCase());
+    });
+    return _ProsPage(
+      title: 'Professionals',
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+        children: [
+          TextField(
+            onChanged: (value) => setState(() => _query = value),
+            decoration: const InputDecoration(
+              prefixIcon: Icon(Icons.search),
+              border: OutlineInputBorder(),
+              hintText: 'Search pros, services or projects',
+            ),
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              ActionChip(
+                avatar: const Icon(Icons.tune, size: 18),
+                label: const Text('All filters'),
+                onPressed: () => _filters(names, projectTypes),
+              ),
+              ActionChip(
+                label: const Text('Location'),
+                onPressed: _locating ? null : _chooseLocation,
+              ),
+              ActionChip(
+                label: const Text('Pro category'),
+                onPressed: () =>
+                    _filters(names, projectTypes, heading: 'Pro category'),
+              ),
+              ActionChip(
+                label: const Text('Project type'),
+                onPressed: () =>
+                    _filters(names, projectTypes, heading: 'Project type'),
+              ),
+              if (_service.isNotEmpty)
+                InputChip(
+                  label: Text(names[_service] ?? _service),
+                  onDeleted: () => setState(() => _service = ''),
+                ),
+              if (_location.isNotEmpty)
+                InputChip(
+                  label: Text(_location),
+                  onDeleted: () => setState(() => _location = ''),
+                ),
+              if (_project.isNotEmpty)
+                InputChip(
+                  label: Text(_project),
+                  onDeleted: () => setState(() => _project = ''),
+                ),
+              if (_minimumRating.isNotEmpty)
+                InputChip(
+                  label: Text('$_minimumRating+ stars'),
+                  onDeleted: () => setState(() => _minimumRating = ''),
+                ),
+            ],
+          ),
+          if (_locating) const LinearProgressIndicator(),
+          const SizedBox(height: 16),
+          if (directory.isLoading && !directory.hasValue)
+            const Center(child: CircularProgressIndicator())
+          else if (directory.hasError && !directory.hasValue)
+            TextButton(
+              onPressed: () => ref.invalidate(_directoryProvider),
+              child: const Text('Retry loading professionals'),
+            )
+          else ...[
+            Text(
+              '${pros.length} ${pros.length == 1 ? 'professional' : 'professionals'}',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            if (pros.isEmpty) ...[
+              const SizedBox(height: 12),
+              const Text(
+                'No professionals match your search. Try changing the filters.',
+              ),
+            ],
+            for (final pro in pros)
+              _ProCard(
+                key: ValueKey(pro['slug']),
+                pro: pro,
+                projects: projects[_text(pro['slug'])] ?? const [],
+              ),
+          ],
+          if (names.containsKey(_service))
+            OutlinedButton(
+              onPressed: () => context.push(
+                '/request-service/${Uri.encodeComponent(_service)}',
+              ),
+              child: const Text('Request this service through Quality Copilot'),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ProCard extends StatelessWidget {
+  const _ProCard({super.key, required this.pro, required this.projects});
+  final _Record pro;
+  final List<_Record> projects;
+
+  @override
+  Widget build(BuildContext context) {
+    final slug = Uri.encodeComponent(_text(pro['slug']));
+    final name = _text(pro['name']);
+    final images = {
+      _text(pro['cover']),
+      for (final project in projects) _text(project['image']),
+    }.where((id) => id.isNotEmpty).take(6).toList();
+    final areas = _values(pro['areas']);
+    final rating = num.tryParse(_text(pro['rating']));
+    void open() => context.push('/pros/profile/$slug');
+
+    return Card(
+      margin: const EdgeInsets.symmetric(vertical: 10),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (images.isNotEmpty)
+            AspectRatio(
+              aspectRatio: 2.1,
+              child: PageView.builder(
+                itemCount: images.length,
+                itemBuilder: (context, index) => GestureDetector(
+                  onTap: open,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      HomePicture(
+                        url:
+                            '${AppConfig.apiBaseUrl.replaceFirst(RegExp(r'/+$'), '')}/public-contractors/$slug/media/${Uri.encodeComponent(images[index])}',
+                        label: name,
+                      ),
+                      if (images.length > 1)
+                        Positioned(
+                          right: 10,
+                          bottom: 10,
+                          child: Chip(
+                            label: Text('${index + 1} / ${images.length}'),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ListTile(
+            onTap: open,
+            title: Text(
+              name,
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            ),
+            subtitle: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (_text(pro['category']).isNotEmpty)
+                  Text(_text(pro['category'])),
+                if (rating != null)
+                  Text(
+                    '★ ${rating.toStringAsFixed(1)} · ${_text(pro['reviewCount'])} reviews',
+                  ),
+                if (areas.isNotEmpty)
+                  Text(
+                    areas.join(', '),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+              ],
+            ),
+            trailing: const Icon(Icons.chevron_right),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+            child: FilledButton.tonal(
+              onPressed: open,
+              child: const Text('View profile'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

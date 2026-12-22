@@ -19,8 +19,6 @@ class CustomerDiscovery extends ConsumerStatefulWidget {
 }
 
 class _CustomerDiscoveryState extends ConsumerState<CustomerDiscovery> {
-  // Retained for later: enable only when public professional discovery is wanted.
-  static const _showProfessionals = false;
   // Service ordering is separate from discovering individual subcontractors.
   static const _showServices = true;
   String query = '';
@@ -148,12 +146,11 @@ class _CustomerDiscoveryState extends ConsumerState<CustomerDiscovery> {
                                   Icons.photo_library,
                                   '/ideas',
                                 ),
-                                if (_showProfessionals)
-                                  _shortcut(
-                                    'Pros',
-                                    Icons.home_repair_service,
-                                    '/service-search',
-                                  ),
+                                _shortcut(
+                                  'Pros',
+                                  Icons.home_repair_service,
+                                  '/pros',
+                                ),
                                 _shortcut(
                                   'Stories',
                                   Icons.menu_book,
