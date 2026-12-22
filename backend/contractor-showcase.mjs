@@ -225,19 +225,40 @@ export function projectYoutubeIds(links){
   }))];
 }
 
-export function createContractorShowcase({db,enabled=false,reviewsEnabled=false,projectTagsEnabled=false,projectPhotoTitlesEnabled=false,projectYoutubeEnabled=false}){
+export function projectDriveUrls(links){
+  if(!Array.isArray(links)||links.length>12)fail(400,'Enter up to 12 Google Drive video links.');
+  const urls=new Map();
+  for(const link of links){
+    let url;
+    try{url=new URL(link);}catch{fail(400,'Enter a Google Drive video file link.');}
+    const id=url.pathname.match(/^\/file\/d\/([A-Za-z0-9_-]+)(?:\/(?:view|preview|edit))?\/?$/)?.[1]??
+      (url.pathname==='/open'||url.pathname==='/uc'?url.searchParams.get('id'):null);
+    const key=url.searchParams.get('resourcekey');
+    if(url.protocol!=='https:'||url.hostname!=='drive.google.com'||url.port||url.username||url.password||
+      !id||!/^[A-Za-z0-9_-]{10,200}$/.test(id)||(key!==null&&!/^[A-Za-z0-9_-]{1,200}$/.test(key))){
+      fail(400,'Enter a Google Drive video file link.');
+    }
+    const share='https://drive.google.com/file/d/'+id+'/view'+(key?'?resourcekey='+key:'');
+    if(!urls.has(id)||key)urls.set(id,share);
+  }
+  return [...urls.values()];
+}
+
+export function createContractorShowcase({db,enabled=false,reviewsEnabled=false,projectTagsEnabled=false,projectPhotoTitlesEnabled=false,projectYoutubeEnabled=false,projectDriveEnabled=false}){
   async function loadEntities(run, contractorId) {
     const lists = {};
     for (const [kind, config] of Object.entries(entities)) {
       const withTags = kind === 'projects' && projectTagsEnabled;
       const rows = await run(
         'SELECT ' + config.select + (withTags ? ',tags' : '') +
-        (kind==='projects'&&projectYoutubeEnabled?',youtube_ids AS youtubeIds':'')+' FROM ' + config.table +
+        (kind==='projects'&&projectYoutubeEnabled?',youtube_ids AS youtubeIds':'')+
+        (kind==='projects'&&projectDriveEnabled?',drive_video_urls AS driveVideoUrls':'')+' FROM ' + config.table +
         ' WHERE contractor_id=? ORDER BY sort_order,created_at,id', contractorId
       );
       lists[kind] = kind === 'projects'
         ? rows.map(row => ({...row, tags: parseJson(row.tags) ?? [],
           ...(projectYoutubeEnabled?{youtubeIds:parseJson(row.youtubeIds)??[]}:{}),
+          ...(projectDriveEnabled?{driveVideoUrls:parseJson(row.driveVideoUrls)??[]}:{}),
         }))
         : rows;
     }
@@ -628,6 +649,11 @@ export function createContractorShowcase({db,enabled=false,reviewsEnabled=false,
       const ids=projectYoutubeIds(body.youtubeUrls);
       if(projectYoutubeEnabled)value.youtube_ids=JSON.stringify(ids);
       else if(ids.length)fail(503,'Project YouTube links require migration 023.');
+    }
+    if(kind==='projects'&&body?.driveVideoUrls!==undefined){
+      const urls=projectDriveUrls(body.driveVideoUrls);
+      if(projectDriveEnabled)value.drive_video_urls=JSON.stringify(urls);
+      else if(urls.length)fail(503,'Google Drive links require migration 025.');
     }
     const columns=Object.keys(value);
 
@@ -1033,7 +1059,8 @@ export function createContractorShowcase({db,enabled=false,reviewsEnabled=false,
           ['project_cover','project_image'].includes(item.ownerType)&&item.photoTitle)
           .map(item=>[item.id,item.photoTitle])),
         videos:files('project_video',project.id),
-        ...(projectYoutubeEnabled?{youtubeIds:project.youtubeIds}:{})
+        ...(projectYoutubeEnabled?{youtubeIds:project.youtubeIds}:{}),
+        ...(projectDriveEnabled?{driveVideoUrls:project.driveVideoUrls}:{})
       })),
       videos:lists.videos.map(video=>({
         id:video.id,title:video.title,url:safe(video.videoUrl),

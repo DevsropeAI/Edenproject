@@ -30,7 +30,8 @@ const entityConfigs={
     singular:'project',
     intro:'Each project has a name, a cover image, a photo gallery and optional videos.',
     fields:[['name','Project name','text',180,true],['tags','Tags','tags',500,false],
-      ['youtubeUrls','YouTube links','textarea',2400,false]],
+      ['youtubeUrls','YouTube links','textarea',2400,false],
+      ['driveVideoUrls','Google Drive video links','textarea',6000,false]],
     media:[
       ['project_cover','Project cover image','image',true],
       ['project_image','Project images','image',false],
@@ -41,7 +42,7 @@ const entityConfigs={
   },
   videos:{
     singular:'video',
-    intro:'Upload a video file or paste a link (YouTube, Vimeo…), and add a thumbnail.',
+    intro:'Upload a video file or paste a YouTube or Google Drive link, and add a thumbnail.',
     fields:[['title','Video title','text',180,true],['videoUrl','Video URL','url',500,false]],
     media:[
       ['video_file','Video upload','video',true],
@@ -141,6 +142,7 @@ function EntitySection({kind,title,data,contractorId,request,refresh,run,busy,se
       values[key]=type==='tags'?(item?.tags??[]).join(', '):item?.[key]??'';
     }
     if(kind==='projects')values.youtubeUrls=(item?.youtubeIds??[]).map(id=>'https://www.youtube.com/watch?v='+id).join('\n');
+    if(kind==='projects')values.driveVideoUrls=(item?.driveVideoUrls??[]).join('\n');
     setEditing({id:item?.id??null,values:item?values:{...values,...config.blank?.()},media});
     setError('');setMessage('');
   }
@@ -157,7 +159,8 @@ function EntitySection({kind,title,data,contractorId,request,refresh,run,busy,se
       try{
         const values=kind==='projects'
           ? {...draft.values,tags:draft.values.tags.split(',').map(tag=>tag.trim()).filter(Boolean),
-            youtubeUrls:draft.values.youtubeUrls.split(/\r?\n/).map(url=>url.trim()).filter(Boolean)}
+            youtubeUrls:draft.values.youtubeUrls.split(/\r?\n/).map(url=>url.trim()).filter(Boolean),
+            driveVideoUrls:draft.values.driveVideoUrls.split(/\r?\n/).map(url=>url.trim()).filter(Boolean)}
           : draft.values;
         const result=await request('save:'+kind,draft.id,values);
         draft.id=draft.id??result.id;
@@ -223,6 +226,7 @@ function EntitySection({kind,title,data,contractorId,request,refresh,run,busy,se
       return <label key={key} className={ui.full}>{label}{!required&&' (optional)'}
         <textarea rows={4} {...props}/>
         {key==='youtubeUrls'&&<small className={ui.hint}>Add up to 12 YouTube videos per project, one link per line. Use public or unlisted videos with embedding enabled.</small>}
+        {key==='driveVideoUrls'&&<small className={ui.hint}>Add up to 12 Google Drive video files, one link per line. In Drive, set General access to Anyone with the link and Viewer.</small>}
         {max>0&&<small className={ui.hint}>{String(value??'').length} / {max}</small>}</label>;
     }
     return <label key={key}>{label}{!required&&type!=='date'&&' (optional)'}

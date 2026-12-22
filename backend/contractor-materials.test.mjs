@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {once} from 'node:events';
 import test from 'node:test';
 import {createApi} from './server.mjs';
-import {projectYoutubeIds} from './contractor-showcase.mjs';
+import {projectDriveUrls,projectYoutubeIds} from './contractor-showcase.mjs';
 
 test('project video links accept YouTube formats and reject other hosts',()=>{
   const id='dQw4w9WgXcQ';
@@ -12,6 +12,16 @@ test('project video links accept YouTube formats and reject other hosts',()=>{
   ]),[id]);
   assert.throws(()=>projectYoutubeIds(['https://example.com/watch?v='+id]),{status:400});
   assert.throws(()=>projectYoutubeIds(['https://youtube.com.example.com/watch?v='+id]),{status:400});
+});
+
+test('Drive file links retain resource keys and reject folders and unrelated hosts',()=>{
+  const id='1ExampleDriveVideoId_123';
+  assert.deepEqual(projectDriveUrls([
+    'https://drive.google.com/file/d/'+id+'/view?usp=sharing',
+    'https://drive.google.com/open?id='+id+'&resourcekey=0-example_key',
+  ]),['https://drive.google.com/file/d/'+id+'/view?resourcekey=0-example_key']);
+  assert.throws(()=>projectDriveUrls(['https://drive.google.com/drive/folders/'+id]),{status:400});
+  assert.throws(()=>projectDriveUrls(['https://drive.google.com.example.com/file/d/'+id+'/view']),{status:400});
 });
 
 test('material order uses the listed price and is visible only in its supplier inbox',async t=>{

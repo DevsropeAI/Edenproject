@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ProjectMediaGrid, ShareButton, type MediaItem } from '@/components/contractor-profile';
-import { ContractorMobileContact, projectYoutubeItems } from '@/components/contractor-collections';
+import { ContractorMobileContact, projectLinkedVideoItems } from '@/components/contractor-collections';
 import { contractorProjectUrl, getContractor, mediaIdPattern, mediaUrl, projectPhotoIds } from '@/lib/contractor-source';
 
 type Props = { params: Promise<{ slug: string; projectId: string }> };
@@ -28,7 +28,7 @@ export default async function ContractorProjectPage({ params }: Props) {
   const items: MediaItem[] = [
     ...photos.map(id => ({ src: mediaUrl(slug, id), kind: 'image' as const, title: project.photoTitles[id] })),
     ...project.videos.map(id => ({ src: mediaUrl(slug, id), kind: 'video' as const })),
-    ...projectYoutubeItems(project),
+    ...projectLinkedVideoItems(project, photos[0] ? mediaUrl(slug, photos[0]) : undefined),
   ];
 
   return <div className="cp cp-mobile-page cp-project-page">

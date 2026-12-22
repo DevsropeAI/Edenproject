@@ -5,9 +5,8 @@ import Link from 'next/link';
 
 // Interactive pieces of the public contractor profile (/<slug>).
 
-export type MediaItem =
-  | { src: string; kind: 'image' | 'video'; title?: string }
-  | { src: string; kind: 'youtube'; title?: string; playbackUrl: string; thumbnail?: string };
+export type LinkedVideo = { src: string; kind: 'youtube' | 'drive'; title?: string; playbackUrl: string; thumbnail?: string };
+export type MediaItem = { src: string; kind: 'image' | 'video'; title?: string } | LinkedVideo;
 
 export function CameraIcon() {
   return <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z" /><circle cx="12" cy="13" r="3.5" /></svg>;
@@ -87,7 +86,7 @@ function Viewer({ title, items, start, onClose }: { title: string; items: MediaI
           const distance = point.clientX - origin.x;
           if (Math.abs(distance) >= 45 && Math.abs(distance) > Math.abs(point.clientY - origin.y) * 1.4) go(distance < 0 ? 1 : -1);
         }}>
-        {item.kind === 'youtube'
+        {'playbackUrl' in item
           ? <iframe key={item.src} className="cp-youtube-frame" src={item.src} title={item.title || title}
               allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen
               referrerPolicy="strict-origin-when-cross-origin" />
@@ -99,8 +98,8 @@ function Viewer({ title, items, start, onClose }: { title: string; items: MediaI
           <button type="button" className="cp-arrow next" aria-label="Next" onClick={() => go(1)}>›</button>
         </>}
       </div>
-      {item.kind === 'youtube' && <div className="cp-youtube-actions">
-        <a href={item.playbackUrl} target="_blank" rel="noopener noreferrer">Watch on YouTube ↗</a>
+      {'playbackUrl' in item && <div className="cp-youtube-actions">
+        <a href={item.playbackUrl} target="_blank" rel="noopener noreferrer">{item.kind === 'drive' ? 'Open in Google Drive' : 'Watch on YouTube'} ↗</a>
       </div>}
       {items.length > 1 && <div className="cp-viewer-thumbs">{items.map((thumb, i) => (
         <button key={thumb.src + i} type="button" aria-current={i === index} aria-label={`Show item ${i + 1}`} onClick={() => setIndex(i)}>
@@ -187,8 +186,8 @@ export function ProjectMediaGrid({ title, items }: { title: string; items: Media
           aria-label={item.kind !== 'image' ? `Play ${item.title || `project video ${index + 1}`}` : item.title ? `View ${item.title}` : `View project photo ${index + 1}`}>
           {item.kind === 'video'
             ? <><video src={item.src} preload="none" muted playsInline/><span className="cp-play"><PlayIcon /></span></>
-            : item.kind === 'youtube'
-              ? <><img src={item.thumbnail} alt="" loading="lazy" /><span className="cp-play"><PlayIcon /></span></>
+            : 'playbackUrl' in item
+              ? <>{item.thumbnail && <img src={item.thumbnail} alt="" loading="lazy" />}<span className="cp-play"><PlayIcon /></span></>
             : <img src={item.src} alt={item.title || `${title} · photo ${index + 1}`} loading="lazy"/>}
         </button>
         {item.title && <figcaption>{item.title}</figcaption>}

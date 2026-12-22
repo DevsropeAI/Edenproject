@@ -91,6 +91,7 @@ const server = createApi({
   contractorProjectPhotoTitles: true,
   contractorMaterials: true,
   serviceIcons: true,
+  contractorProjectDrive: true,
   contractorProjectYoutube:(await db.execute("SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='contractor_showcase_projects' AND COLUMN_NAME='youtube_ids'"))[0].length===1,
   adminNotifications: notificationVersions.length === 1,
   contractorOnboarding:migrationTables.length===1&&(await db.execute("SELECT version FROM schema_migrations WHERE version='009_contractor_onboarding'"))[0].length===1,

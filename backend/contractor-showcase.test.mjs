@@ -73,8 +73,8 @@ test('project photo titles follow the ordered photo IDs and are scoped to the pr
   assert.deepEqual((await showcase.publicProfile('sample')).projects[0].photoTitles,{[secondId]:'Front entry'});
 });
 
-test('project tags round-trip to the published project and survive edits from older callers',async()=>{
-  const project={id:uuid,name:'Driveway',tags:null};
+test('project tags and Drive videos round-trip and survive edits from older callers',async()=>{
+  const project={id:uuid,name:'Driveway',tags:null,driveVideoUrls:null};
   const execute=async(sql,args)=>{
     if(sql.includes('FROM contractor_public_profiles p'))return [[{contractor_id:id,slug:'example'}]];
     if(sql.includes('FROM users WHERE id=?'))return [[{id}]];
@@ -83,6 +83,7 @@ test('project tags round-trip to the published project and survive edits from ol
       assert.deepEqual(args.slice(-2),[id,uuid]);
       project.name=args[0];
       if(sql.includes('tags=?'))project.tags=args[1];
+      if(sql.includes('drive_video_urls=?'))project.driveVideoUrls=args[1];
       return [{affectedRows:1}];
     }
     if(sql.includes('FROM contractor_showcase_projects')&&sql.startsWith('SELECT id'))return [[project]];
@@ -92,13 +93,18 @@ test('project tags round-trip to the published project and survive edits from ol
   const db={execute,getConnection:async()=>({
     execute,beginTransaction:async()=>{},commit:async()=>{},rollback:async()=>{},release(){}
   })};
-  const showcase=createContractorShowcase({db,enabled:true,projectTagsEnabled:true});
+  const showcase=createContractorShowcase({db,enabled:true,projectTagsEnabled:true,projectDriveEnabled:true});
   await showcase.saveEntity(id,'projects',{name:'Driveway',tags:[' Driveway ','driveway','Front   Entry']},uuid);
+  const drive='https://drive.google.com/file/d/1ExampleDriveVideoId_123/view?resourcekey=0-example_key';
+  await showcase.saveEntity(id,'projects',{name:'Driveway',driveVideoUrls:[drive]},uuid);
   await showcase.saveEntity(id,'projects',{name:'Driveway & walkway'},uuid);
   assert.deepEqual((await showcase.publicProfile('example')).projects[0].tags,['Driveway','Front Entry']);
+  assert.deepEqual((await showcase.publicProfile('example')).projects[0].driveVideoUrls,[drive]);
   await assert.rejects(showcase.saveEntity(id,'projects',{name:'Driveway',tags:['x'.repeat(41)]},uuid),{status:400});
   await showcase.saveEntity(id,'projects',{name:'Driveway & walkway',tags:[]},uuid);
   assert.deepEqual((await showcase.publicProfile('example')).projects[0].tags,[]);
+  await showcase.saveEntity(id,'projects',{name:'Driveway & walkway',driveVideoUrls:[]},uuid);
+  assert.deepEqual((await showcase.publicProfile('example')).projects[0].driveVideoUrls,[]);
 });
 
 test('profile validation keeps safe links and drops empty other links',()=>{
