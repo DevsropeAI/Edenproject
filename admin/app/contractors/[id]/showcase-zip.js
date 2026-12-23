@@ -16,6 +16,11 @@ function location(name){
   const parts=name.split('/');
   if(parts.some(part=>!part||part==='.'||part==='..'||part.startsWith('.')||/[\\\x00-\x1f]/.test(part)))return null;
   const extension=parts.at(-1).split('.').at(-1).toLowerCase();
+  if(parts.length===3&&parts[0].toLowerCase()==='projects'&&parts[2].toLowerCase()==='tags.txt'){
+    const name=parts[1].trim();
+    if(!name||name.length>180)throw Error('Invalid project folder name.');
+    return {type:'project_tags',filename:parts[2],name};
+  }
   if(!Object.hasOwn(imageTypes,extension))return null;
   const filename=parts.at(-1);
   if(parts.length===1&&/^logo\./i.test(filename))return {type:'logo',extension,filename};
@@ -38,7 +43,8 @@ export async function readShowcaseZip(file){
       const details=location(entry.name);
       if(!details)return false;
       if(entries.has(entry.name))throw Error('Duplicate ZIP entry: '+entry.name);
-      if(entry.originalSize<1)throw Error(details.filename+' is empty.');
+      if(details.type==='project_tags'&&entry.originalSize>16384)throw Error('tags.txt must be 16 KB or smaller.');
+      if(details.type!=='project_tags'&&entry.originalSize<1)throw Error(details.filename+' is empty.');
       if(details.type!=='projects'&&entry.originalSize>maxImage)throw Error(details.filename+' must be 2 MB or smaller.');
       bytes+=entry.originalSize;
       if(bytes>maxPortfolioArchive)throw Error('The selected images exceed '+portfolioZipLimitMb+' MB after extraction.');
@@ -48,9 +54,28 @@ export async function readShowcaseZip(file){
   });
   const batch={logo:null,covers:[],projects:[],ideabooks:[],count:0};
   const galleries=new Map();
+  const projectTags=new Map();
   const ordered=[...entries].sort(([a],[b])=>a.localeCompare(b,undefined,{numeric:true}));
   for(const [filePath,{type,extension,filename,name}] of ordered){
     const contents=extracted[filePath];
+    if(type==='project_tags'){
+      const key='projects/'+name.toLowerCase();
+      if(projectTags.has(key))throw Error(name+' has multiple tags.txt files.');
+      const raw=new TextDecoder('utf-8',{fatal:true}).decode(contents);
+      const tags=[];
+      const seen=new Set();
+      for(const line of raw.split(/\r\n|\n|\r/)){
+        const tag=line.trim().replace(/\s+/gu,' ');
+        if(!tag||seen.has(tag.toLowerCase()))continue;
+        if(tag.length>40)throw Error(name+': each tag must be 40 characters or fewer.');
+        seen.add(tag.toLowerCase());
+        tags.push(tag);
+      }
+      if(tags.length>12)throw Error(name+': use up to 12 unique tags.');
+      projectTags.set(key,tags);
+      delete extracted[filePath];
+      continue;
+    }
     if(!contents?.length||(type!=='projects'&&contents.length>maxImage))throw Error(filename+' could not be read as a supported image.');
     const mime=imageTypes[extension];
     if(!signatures[mime].every(([offset,bytes])=>bytes.every((byte,index)=>contents[offset+index]===byte))){
@@ -75,6 +100,12 @@ export async function readShowcaseZip(file){
       gallery.files.push(file);
       if(gallery.files.length>maxGallery)throw Error(name+' has more than 50 images.');
     }
+  }
+  for(const gallery of batch.projects){
+    if(projectTags.has(gallery.key))gallery.tags=projectTags.get(gallery.key);
+  }
+  for(const key of projectTags.keys()){
+    if(!galleries.has(key))throw Error('Add at least one image to '+key.slice(9)+'.');
   }
   if(batch.covers.length>maxGallery)throw Error('Use up to 50 profile cover photos.');
   if(!batch.count)throw Error('Add images in the Projects, Ideabooks or Cover-photos folders, or include a logo file.');

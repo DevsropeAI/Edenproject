@@ -50,8 +50,7 @@ export default function ShowcaseImport({contractorId,data,request,refreshImporte
           const files=[];
           for(const file of gallery.files){
             files.push({
-              file,uploadId:await imageImportId(contractorId,ownerType,ownerId,file),
-              importTitle:ownerType==='project_image'?file.name.replace(/\.[^.]+$/,'').replace(/[_-]+/g,' ').slice(0,160):undefined
+              file,uploadId:await imageImportId(contractorId,ownerType,ownerId,file)
             });
           }
           const missing=[...new Map(files.filter(item=>!savedMedia.has(item.uploadId)).map(item=>[item.uploadId,item])).values()];
@@ -74,7 +73,10 @@ export default function ShowcaseImport({contractorId,data,request,refreshImporte
         for(const item of newCovers)await upload(item,'cover_photo');
         for(const {gallery,existing,ownerId,ownerType,missing} of planned){
           if(!existing){
-            const result=await request('save:'+gallery.type,null,{name:gallery.name,importId:ownerId});
+            const result=await request('save:'+gallery.type,null,{
+              name:gallery.name,importId:ownerId,
+              ...(gallery.type==='projects'&&gallery.tags!==undefined?{tags:gallery.tags}:{})
+            });
             if(result?.id!==ownerId)throw Error('This Admin installation needs the matching backend update for bulk imports.');
           }
           for(const item of missing)await upload(item,ownerType,ownerId);
@@ -103,12 +105,14 @@ export default function ShowcaseImport({contractorId,data,request,refreshImporte
       </label>
       <details className={ui.full}>
         <summary>ZIP folder structure</summary>
-        <p><code>logo.webp</code> · <code>Cover-photos/photo.webp</code> · <code>Projects/Project name/photo.webp</code> · <code>Ideabooks/Collection name/photo.webp</code></p>
+<p>Project images can have any filename. Add an optional UTF-8 tags.txt inside each project folder, with one tag per line (up to 12 tags, 40 characters each). Imported photos have no automatic titles.</p>
+        <p><code>logo.webp</code> · <code>Cover-photos/photo.webp</code> · <code>Projects/Project name/photo.webp</code> · <code>Projects/Project name/tags.txt</code> · <code>Ideabooks/Collection name/photo.webp</code></p>
       </details>
       {batch&&<>
         <p className={ui.full}>{batch.count} images across {batch.projects.length} projects and {batch.ideabooks.length} ideabooks. Existing galleries keep their current photos.</p>
         {[...batch.projects,...batch.ideabooks].map(gallery=><label key={gallery.key}>
           {gallery.name} · {gallery.files.length} photos
+          {gallery.tags?.length>0&&<small className={ui.hint}>Tags: {gallery.tags.join(', ')}</small>}
           <select value={targets[gallery.key]} onChange={event=>setTargets({...targets,[gallery.key]:event.target.value})}>
             <option value="">Create {gallery.type==='projects'?'project':'ideabook'}</option>
             {data[gallery.type].map(item=><option key={item.id} value={item.id}>Add to {item.name}</option>)}
