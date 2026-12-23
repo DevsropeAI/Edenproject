@@ -4,7 +4,7 @@ const parse=v=>typeof v==='string'?JSON.parse(v):v??{};
 const sections=['Orders','ServiceRequests','OneTimeJobs','LongTermJobs','Verification','Support','Payments','Map'];
 const requestSection=(row,d)=>row.contractor_id||row.assigned_contractor_id?'Orders':'ServiceRequests';
 
-export function createAdminNotifications(db) {
+export function createAdminNotifications(db,{profileEngagement=false}={}) {
   const run=async(sql,...args)=>(await db.execute(sql,args))[0];
   async function record(key,entity,target,section,title,message) {
     const digest=createHash('sha256').update(key).digest('hex');
@@ -33,6 +33,49 @@ export function createAdminNotifications(db) {
       for(const [id,values] of groups)await record('verification:'+id+':'+values.join(','),'verification',id,'Verification','Contractor verification submitted','Review the contractor’s verification documents.');
       for(const row of await run("SELECT id,status FROM support WHERE status<>'Resolved'"))await record('support:'+row.id+':'+row.status,'support',row.id,'Support',row.status==='Open'?'New support request':'Support request updated','Status: '+row.status);
       for(const row of await run('SELECT id,booking_id,status FROM payment_orders'))await record('payment:'+row.id+':'+row.status,'payment',row.id,'Payments','Payment update · Booking #'+row.booking_id,'Status: '+row.status.replaceAll('_',' '));
+      if(profileEngagement){
+        for(const row of await run(`
+          SELECT m.id,m.contractor_id,s.business_name AS businessName
+          FROM contractor_profile_messages m
+          LEFT JOIN contractor_showcase_profiles s ON s.contractor_id=m.contractor_id
+          WHERE m.is_read=0
+        `)){
+          await record(
+            'profile-message:'+row.contractor_id+':'+row.id,
+            'profile_message',row.id,'Messages',
+            ('New message · '+(row.businessName||'Contractor')).slice(0,180),
+            'A customer sent a message through this contractor profile.'
+          );
+        }
+
+        for(const row of await run(`
+          SELECT m.id,m.contractor_id,s.business_name AS businessName
+          FROM contractor_profile_review_submissions m
+          LEFT JOIN contractor_showcase_profiles s ON s.contractor_id=m.contractor_id
+          WHERE m.moderation_status='pending'
+        `)){
+          await record(
+            'profile-review:'+row.contractor_id+':'+row.id,
+            'profile_review',row.id,'Reviews',
+            ('New review · '+(row.businessName||'Contractor')).slice(0,180),
+            'A customer review is waiting for approval.'
+          );
+        }
+
+        await run(`
+          UPDATE admin_notifications n
+          JOIN contractor_profile_messages m ON n.target_id=m.id
+          SET n.read_at=COALESCE(n.read_at,NOW(6))
+          WHERE n.entity_type='profile_message' AND m.is_read=1 AND n.read_at IS NULL
+        `);
+
+        await run(`
+          UPDATE admin_notifications n
+          JOIN contractor_profile_review_submissions m ON n.target_id=m.id
+          SET n.read_at=COALESCE(n.read_at,NOW(6))
+          WHERE n.entity_type='profile_review' AND m.moderation_status<>'pending' AND n.read_at IS NULL
+        `);
+      }
     })().finally(()=>{syncing=null;});
     return syncing;
   }
@@ -54,7 +97,16 @@ export function createAdminNotifications(db) {
         WHERE n.id<=? ${categorySql} ${before!=null?'AND n.id<?':''} ORDER BY n.id DESC LIMIT 11`,snapshot.id,...(before!=null?[Number(before)]:[]));
       const counts=await run(`SELECT ${sectionSql} AS section,COUNT(DISTINCT CONCAT(n.entity_type,':',n.target_id)) AS count ${source} WHERE n.read_at IS NULL GROUP BY ${sectionSql}`);
       const [total]=await run('SELECT COUNT(*) AS n FROM admin_notifications WHERE read_at IS NULL');
-      return {enabled:true,items:items.slice(0,10),hasMore:items.length>10,snapshotId:snapshot.id,unread:Number(total.n),counts:Object.fromEntries(counts.map(row=>[row.section,Number(row.count)]))};
+      const menuCounts=Object.fromEntries(counts.map(row=>[row.section,Number(row.count)]));
+      if(profileEngagement){
+        const [[messages],[reviews]]=await Promise.all([
+          run('SELECT COUNT(*) AS n FROM contractor_profile_messages WHERE is_read=0'),
+          run("SELECT COUNT(*) AS n FROM contractor_profile_review_submissions WHERE moderation_status='pending'")
+        ]);
+        menuCounts.Messages=Number(messages.n);
+        menuCounts.Reviews=Number(reviews.n);
+      }
+      return {enabled:true,items:items.slice(0,10),hasMore:items.length>10,snapshotId:snapshot.id,unread:Number(total.n),counts:menuCounts};
     },
     async read(body) {
       if(Array.isArray(body.ids)&&body.ids.length>0&&body.ids.length<=100&&body.ids.every(id=>Number.isInteger(id)&&id>0)) {

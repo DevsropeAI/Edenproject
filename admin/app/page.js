@@ -12,6 +12,8 @@ export default async function Page({ searchParams }) {
     const {OneTimeJobs=[],LongTermJobs=[],...remaining}=catalogDashboard;
     const ServiceRequests=[...OneTimeJobs.map(record=>({...record.request,id:record.id,title:record.title,detail:record.detail,status:record.status,version:record.version,address:record.request?.property?.address,customerQuotation:record.customerQuotation})),...LongTermJobs].sort((a,b)=>Number(b.id)-Number(a.id));
     const data = { Map: [], ...remaining, ServiceRequests, Quotations:[...ServiceRequests,...remaining.Orders.filter(record=>record.customerQuotation).map(record=>({...record.request,id:record.id,title:record.title,detail:record.detail,status:record.status,version:record.version,customerQuotation:record.customerQuotation,assigned:record.assigned}))] };
+    data.Messages=[];
+    data.Reviews=[];
     const requestedSection=['OneTimeJobs','LongTermJobs'].includes(section)?'ServiceRequests':section;
     let serviceCategories = null;
     let mapData = null;

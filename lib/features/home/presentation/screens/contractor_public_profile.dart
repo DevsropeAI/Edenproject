@@ -83,6 +83,142 @@ class _ProfilePage extends StatefulWidget {
   State<_ProfilePage> createState() => _ProfilePageState();
 }
 
+class _ProfileCollectionTabs extends StatefulWidget {
+  const _ProfileCollectionTabs({required this.lists, required this.preview});
+
+  final List<Map> lists;
+  final Widget Function(Map) preview;
+
+  @override
+  State<_ProfileCollectionTabs> createState() => _ProfileCollectionTabsState();
+}
+
+class _ProfileCollectionTabsState extends State<_ProfileCollectionTabs> {
+  String? selectedId;
+  String query = '';
+  bool searching = false;
+  final controller = TextEditingController();
+
+  String name(Map item) => item['name']?.toString() ?? '';
+  String id(Map item) => item['id']?.toString() ?? '';
+
+  @override
+  void dispose() {
+    controller.dispose();
+    super.dispose();
+  }
+
+  void select(Map item) {
+    FocusScope.of(context).unfocus();
+    controller.clear();
+    setState(() {
+      selectedId = id(item);
+      query = '';
+      searching = false;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final lists = widget.lists;
+    if (lists.isEmpty) return const SizedBox.shrink();
+
+    final selected = lists.firstWhere(
+      (item) => id(item) == selectedId,
+      orElse: () => lists.first,
+    );
+
+    final matches = lists
+        .where(
+          (item) =>
+              name(item).toLowerCase().contains(query.trim().toLowerCase()),
+        )
+        .toList();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        TextField(
+          controller: controller,
+          onTap: () => setState(() => searching = true),
+          onChanged: (value) => setState(() {
+            query = value;
+            searching = true;
+          }),
+          decoration: InputDecoration(
+            hintText: 'Search collections',
+            prefixIcon: const Icon(Icons.search),
+            suffixIcon: searching
+                ? IconButton(
+                    icon: const Icon(Icons.close),
+                    onPressed: () {
+                      controller.clear();
+                      FocusScope.of(context).unfocus();
+                      setState(() {
+                        searching = false;
+                        query = '';
+                      });
+                    },
+                  )
+                : null,
+            filled: true,
+            fillColor: const Color(0xfff3f3f3),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(28),
+              borderSide: BorderSide.none,
+            ),
+          ),
+        ),
+        if (searching)
+          Container(
+            constraints: const BoxConstraints(maxHeight: 240),
+            margin: const EdgeInsets.only(top: 6),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              border: Border.all(color: const Color(0xffdddddd)),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: matches.isEmpty
+                ? const Padding(
+                    padding: EdgeInsets.all(16),
+                    child: Text('No matching collections'),
+                  )
+                : ListView.builder(
+                    shrinkWrap: true,
+                    itemCount: matches.length,
+                    itemBuilder: (context, index) => ListTile(
+                      leading: const Icon(Icons.collections_outlined),
+                      title: Text(name(matches[index])),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => select(matches[index]),
+                    ),
+                  ),
+          ),
+        const SizedBox(height: 14),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              for (final item in lists)
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: ChoiceChip(
+                    label: Text(name(item)),
+                    selected: id(item) == id(selected),
+                    showCheckmark: false,
+                    onSelected: (_) => select(item),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        widget.preview(selected),
+      ],
+    );
+  }
+}
+
 class _ProfilePageState extends State<_ProfilePage> {
   final _keys = <String, GlobalKey>{};
   bool _expanded = false;
@@ -220,6 +356,10 @@ class _ProfilePageState extends State<_ProfilePage> {
       ],
     ),
   );
+
+  Widget _collectionTabs(List<Map> lists) {
+    return _ProfileCollectionTabs(lists: lists, preview: _listPreview);
+  }
 
   Widget _listPreview(Map list) {
     final ids = _strings(list['projectIds']).toSet();
@@ -791,6 +931,63 @@ class _ProfilePageState extends State<_ProfilePage> {
                       child: Text(_expanded ? 'Read less' : 'Read more'),
                     ),
                   ]),
+                for (final video
+                    in _records(p['videos'])
+                        .where(
+                          (item) =>
+                              _text(p['mainVideoId']).isNotEmpty &&
+                              _text(item['id']) == _text(p['mainVideoId']) &&
+                              (_text(item['file']).isNotEmpty ||
+                                  _text(item['url']).isNotEmpty),
+                        )
+                        .take(1))
+                  _section('main-video', '', [
+                    AspectRatio(
+                      aspectRatio: 16 / 9,
+                      child: InkWell(
+                        onTap: () {
+                          final file = _text(video['file']);
+                          _open(
+                            file.isNotEmpty
+                                ? _videoUrl(file)
+                                : _text(video['url']),
+                          );
+                        },
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            const ColoredBox(color: Colors.black),
+                            if (_text(video['thumbnail']).isNotEmpty)
+                              Image.network(
+                                _media(_text(video['thumbnail'])),
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, _, _) =>
+                                    const SizedBox.shrink(),
+                              ),
+                            const Center(
+                              child: CircleAvatar(
+                                radius: 28,
+                                backgroundColor: Colors.black54,
+                                child: Icon(
+                                  Icons.play_arrow_rounded,
+                                  color: Colors.white,
+                                  size: 36,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      _text(video['title']),
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ]),
                 _section('projects', '', [
                   Row(
                     children: [
@@ -820,9 +1017,7 @@ class _ProfilePageState extends State<_ProfilePage> {
                     if (materials.isNotEmpty) _materialCards(materials),
                   ]),
                 if (lists.isNotEmpty)
-                  _section('lists', 'Lists', [
-                    for (final list in lists) _listPreview(list),
-                  ]),
+                  _section('lists', 'Lists', [_collectionTabs(lists)]),
                 _section('reviews', '${reviews.length} Reviews', [
                   _ratingStars(averageRating),
                   const SizedBox(height: 8),

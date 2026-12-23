@@ -183,19 +183,21 @@ class _ContractorShopScreenState extends ConsumerState<ContractorShopScreen> {
                             ),
                           ),
                         ],
-                        const SizedBox(height: 24),
-                        Text(
-                          'Explore brands (${brands.length})',
-                          style: const TextStyle(
-                            fontSize: 21,
-                            fontWeight: FontWeight.w800,
+                        if (_query.trim().isNotEmpty) ...[
+                          const SizedBox(height: 12),
+                          Text(
+                            '${brands.length} matching brands',
+                            style: const TextStyle(
+                              fontSize: 13,
+                              color: Colors.black54,
+                            ),
                           ),
-                        ),
+                        ],
                       ],
                     ),
                   ),
                 ),
-                if (brands.isEmpty)
+                if (_query.trim().isNotEmpty && brands.isEmpty)
                   const SliverToBoxAdapter(
                     child: Padding(
                       padding: EdgeInsets.all(24),
@@ -205,65 +207,34 @@ class _ContractorShopScreenState extends ConsumerState<ContractorShopScreen> {
                 SliverPadding(
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                   sliver: SliverList.builder(
-                    itemCount: brands.length,
+                    itemCount: _query.trim().isEmpty ? 0 : brands.length,
                     itemBuilder: (context, index) {
                       final items = brands[index];
-                      final images = items
-                          .where((item) => item.image.isNotEmpty)
-                          .take(4)
-                          .toList();
-                      return Padding(
-                        padding: const EdgeInsets.only(bottom: 24),
-                        child: InkWell(
-                          onTap: () => _openBrand(items.first.brand, items),
-                          borderRadius: BorderRadius.circular(16),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: Text(
-                                      items.first.brand,
-                                      style: const TextStyle(
-                                        fontSize: 19,
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                    ),
-                                  ),
-                                  const Icon(Icons.chevron_right),
-                                ],
-                              ),
-                              Text(
-                                '${items.length} materials',
-                                style: const TextStyle(color: Colors.black54),
-                              ),
-                              const SizedBox(height: 10),
-                              if (images.isNotEmpty)
-                                ClipRRect(
-                                  borderRadius: BorderRadius.circular(16),
-                                  child: SizedBox(
-                                    height: 125,
-                                    child: Row(
-                                      children: [
-                                        for (
-                                          var i = 0;
-                                          i < images.length;
-                                          i++
-                                        ) ...[
-                                          if (i > 0) const SizedBox(width: 2),
-                                          Expanded(
-                                            child: _ShopImage(
-                                              material: images[i],
-                                            ),
-                                          ),
-                                        ],
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                            ],
+                      return Container(
+                        decoration: const BoxDecoration(
+                          color: Colors.white,
+                          border: Border(
+                            bottom: BorderSide(color: Color(0xFFE8E8E8)),
                           ),
+                        ),
+                        child: ListTile(
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 4,
+                          ),
+                          title: Text(
+                            items.first.brand,
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          subtitle: Text(
+                            '${items.length} materials',
+                            style: const TextStyle(color: Colors.black54),
+                          ),
+                          trailing: const Icon(Icons.chevron_right),
+                          onTap: () => _openBrand(items.first.brand, items),
                         ),
                       );
                     },

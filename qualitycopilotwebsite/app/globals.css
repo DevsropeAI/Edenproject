@@ -224,12 +224,12 @@ body:has(.gallery-lightbox[open]){overflow:hidden}
   .cp-profile #projects,.cp-profile #list-categories{order:1}
   .cp-profile #about{order:2}
   .cp-profile-back{margin-bottom:12px;font-size:14px;color:var(--forest)}
-  .cp-profile .cp-cover{border-radius:14px;aspect-ratio:1.85}
+  .cp-profile .cp-cover{border-radius:0;aspect-ratio:3.8;width:100vw;margin-inline:calc(50% - 50vw)}
   .cp-profile .cp-cover-empty{aspect-ratio:3;background:linear-gradient(110deg,var(--soft),var(--surface))}
-  .cp-profile .cp-identity{flex-direction:column;align-items:flex-start;gap:10px;padding:0 14px;text-align:left}
-  .cp-profile .cp-logo{width:90px;height:90px;border-radius:2px;object-fit:contain}
+  .cp-profile .cp-identity{flex-direction:column;align-items:center;gap:14px;padding:0 14px;text-align:center;margin-top:-84px}
+  .cp-profile .cp-logo{width:124px;height:124px;border-radius:0;object-fit:contain;border:2px solid white;background:white;box-shadow:0 3px 8px #00000020}
   .cp-profile .cp-identity>div{padding:0}
-  .cp-profile .cp-actions{justify-content:flex-start;padding:0 14px 12px}
+  .cp-profile .cp-actions{justify-content:center;padding:0 0 16px}
   .cp-profile .cp-about{color:var(--ink)}
   .cp-section-heading,.cp-mobile-only.cp-ideabooks-link{display:flex;align-items:center;justify-content:space-between;gap:12px}
   .cp-section-heading{margin-bottom:10px}

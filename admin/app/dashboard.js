@@ -15,6 +15,7 @@ import RequestPanelRefresh from './request-panel-refresh';
 import AssignmentEmailStatus from './assignment-email-status';
 import {AdminNotificationRoot,AdminNotificationBell,MenuNoticeBadge} from './admin-notifications';
 import {setWalkingAccess} from './walking-actions';
+import ProfileInbox from './profile-inbox';
 
 const statuses = {
   Customers: ['Active', 'Blocked'],
@@ -113,7 +114,7 @@ export function Dashboard({ data, section, search, result, mapData, mapError, ma
             <h2>{section==='ServiceRequests'?'Service requests':section}</h2>
             {section==='Contractors'&&<a className="button-primary" style={{textDecoration:'none'}} href="/contractors/new">Add contractor</a>}
             {section==='ServiceRequests'&&<p>Review requests and assign a subcontractor at any time. Quotations stay attached to the request and do not block assignment.</p>}
-            {section!=='Map'&&<form action="/" method="get" className="record-actions">
+            {!['Map','Messages','Reviews'].includes(section)&&<form action="/" method="get" className="record-actions">
               <input type="hidden" name="section" value={section} />
               <label>Search <input key={section + ':' + search} type="search" name="search" defaultValue={search} /></label>
               <button type="submit">Search</button>
@@ -126,7 +127,8 @@ export function Dashboard({ data, section, search, result, mapData, mapError, ma
           {section==='Services'&&<ServiceCatalog records={records}/>}
           {section==='Map'&&mapData&&<MarketplaceMap data={mapData} search={search} contractors={data.Contractors} mapKey={mapKey} mapId={mapId}/>}
           {section==='Map'&&mapError&&<p role="alert">Could not load the map. Check that the backend is running, then <a href="/?section=Map">try again</a>.</p>}
-          {!['Map','Services'].includes(section)&&!records.length && <p>No matching records.</p>}
+          {['Messages','Reviews'].includes(section)&&<ProfileInbox key={section} kind={section.toLowerCase()} contractors={data.Contractors} initialSearch={search}/>}
+          {!['Map','Services','Messages','Reviews'].includes(section)&&!records.length && <p>No matching records.</p>}
           {section==='Services'?null:section==='Quotations'?<QuotationPanel records={records} services={data.Services}/>:['ServiceRequests','LongTermJobs','OneTimeJobs'].includes(section) ? records.map(record => <LongTermRequest key={record.id} record={section==='OneTimeJobs'?{...record.request,id:record.id,title:record.title,version:record.version,status:record.status,detail:record.detail,address:record.request?.property?.address,customerQuotation:record.customerQuotation}:record} contractors={data.Contractors} services={data.Services} section={section} search={search}/>) : records.map(record=><Record key={section+record.id} section={section} search={search} record={record} services={data.Services}/>)}
         </section>
       </main>

@@ -1,4 +1,6 @@
 import Link from 'next/link';
+import { ProfileEngagement } from './profile-engagement';
+import './profile-refinement.css';
 import {
   contractorIdeabookUrl, contractorProjectUrl, mediaUrl, projectPhotoIds,
   type ContractorListCategory, type ContractorProfile, type ContractorProject,
@@ -45,6 +47,60 @@ function driveItem(value: string, title?: string): LinkedVideo | null {
   thumbnail.searchParams.set('sz', 'w800');
   if (key) thumbnail.searchParams.set('resourcekey', key);
   return { kind: 'drive', src: file + '/preview' + query, playbackUrl: file + '/view' + query, title, thumbnail: thumbnail.href };
+}
+
+export function MainProfileVideo({contractor}:{contractor:ContractorProfile}){
+  const video=contractor.videos.find(item=>item.id===contractor.mainVideoId);
+
+  if(!video)return null;
+
+  const youtubeId=youtubeVideoId(video.url);
+  const drive=driveItem(video.url,video.title);
+
+  let player;
+
+  if(video.file){
+    player=<video
+      controls
+      playsInline
+      preload="metadata"
+      poster={video.thumbnail?mediaUrl(contractor.slug,video.thumbnail):undefined}
+      src={mediaUrl(contractor.slug,video.file)}
+    />;
+  }else if(youtubeId){
+    player=<iframe
+      title={video.title}
+      src={'https://www.youtube-nocookie.com/embed/'+youtubeId+'?playsinline=1'}
+      loading="lazy"
+      allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen"
+      allowFullScreen
+    />;
+  }else if(drive){
+    player=<iframe
+      title={video.title}
+      src={drive.src}
+      loading="lazy"
+      allowFullScreen
+    />;
+  }else if(URL.canParse(video.url)&&new URL(video.url).protocol==='https:'){
+    player=<a className="qc-main-video-link"
+      href={video.url}
+      target="_blank"
+      rel="noopener noreferrer">
+      {video.thumbnail&&<img
+        src={mediaUrl(contractor.slug,video.thumbnail)}
+        alt=""
+      />}
+      <span>▶ Play video</span>
+    </a>;
+  }else{
+    return null;
+  }
+
+  return <section className="qc-main-profile-video" aria-label="Main profile video">
+    <div className="qc-main-video-player">{player}</div>
+    <h3>{video.title}</h3>
+  </section>;
 }
 
 export function projectLinkedVideoItems(project: ContractorProfile['projects'][number]) {
@@ -111,7 +167,7 @@ export function ContractorListPreviews({ contractor }: { contractor: ContractorP
         })}
       </div>
     </section>;
-    return [{ id: category.id, searchText: [category.name, ...projects.map(project => project.name)].join(' ').toLowerCase(), content }];
+    return [{ id: category.id, name: category.name, searchText: [category.name, ...projects.map(project => project.name)].join(' ').toLowerCase(), content }];
   });
   return lists.length ? <ContractorListSearch lists={lists} /> : null;
 }
@@ -178,12 +234,8 @@ export function contractorIdeabookCards(contractor: ContractorProfile): GalleryC
 }
 
 export function ContractorMobileContact({ contractor }: { contractor: ContractorProfile }) {
-  const { phone, website, businessName } = contractor;
-  if (!phone && !website) return null;
-  return <div className="cp-mobile-contact">
-    {phone
-      ? <a className="btn dark" href={`tel:${phone}`}>Call {businessName}</a>
-      : <a className="btn dark" href={website} target="_blank" rel="noopener noreferrer">Visit website ↗</a>}
+  return <div className="cp-mobile-contact qc-message-contact">
+    <ProfileEngagement slug={contractor.slug} businessName={contractor.businessName} kind="messages"/>
   </div>;
 }
 

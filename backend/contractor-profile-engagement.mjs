@@ -178,6 +178,100 @@ export function createContractorProfileEngagement({
     `,contractorId);
   }
 
+  async function adminInbox(kind,options={}){
+    ready();
+
+    if(!['messages','reviews'].includes(kind)){
+      fail(400,'Invalid inbox type.');
+    }
+
+    const offset=Math.max(0,Math.min(1000000,Number.parseInt(options.offset,10)||0));
+    const limit=Math.max(1,Math.min(100,Number.parseInt(options.limit,10)||50));
+    const contractorId=String(options.contractorId??'').trim();
+    const search=String(options.search??'').trim().slice(0,150);
+    const status=String(options.status??'').trim();
+    const isMessage=kind==='messages';
+
+    const table=isMessage
+      ?'contractor_profile_messages'
+      :'contractor_profile_review_submissions';
+
+    const fields=isMessage
+      ?'m.sender_name AS name,m.sender_email AS email,m.sender_phone AS phone,m.is_read AS isRead'
+      :"m.reviewer_name AS name,m.reviewer_email AS email,m.rating,m.moderation_status AS status,DATE_FORMAT(m.completion_date,'%Y-%m-%d') AS completionDate,m.moderated_at AS moderatedAt";
+
+    const conditions=['1=1'];
+    const args=[];
+
+    if(contractorId){
+      if(!/^[a-f0-9]{64}$/.test(contractorId)){
+        fail(400,'Invalid contractor.');
+      }
+      conditions.push('m.contractor_id=?');
+      args.push(contractorId);
+    }
+
+    if(isMessage&&['read','unread'].includes(status)){
+      conditions.push('m.is_read=?');
+      args.push(status==='read'?1:0);
+    }
+
+    if(!isMessage&&['pending','approved','rejected'].includes(status)){
+      conditions.push('m.moderation_status=?');
+      args.push(status);
+    }
+
+    if(search){
+      const nameColumn=isMessage?'sender_name':'reviewer_name';
+      const emailColumn=isMessage?'sender_email':'reviewer_email';
+
+      conditions.push(
+        '(LOCATE(?,COALESCE(s.business_name,\'\'))>0 OR LOCATE(?,m.'+
+        nameColumn+')>0 OR LOCATE(?,m.'+emailColumn+
+        ')>0 OR LOCATE(?,m.message)>0)'
+      );
+
+      args.push(search,search,search,search);
+    }
+
+    const source=' FROM '+table+' m'+
+      ' LEFT JOIN contractor_showcase_profiles s ON s.contractor_id=m.contractor_id'+
+      ' LEFT JOIN contractor_public_profiles p ON p.contractor_id=m.contractor_id'+
+      ' WHERE '+conditions.join(' AND ');
+
+    const [total]=await run('SELECT COUNT(*) AS n'+source,...args);
+
+    const items=await run(
+      'SELECT m.id,m.contractor_id AS contractorId,'+
+      "COALESCE(s.business_name,'Contractor') AS contractorName,"+
+      'p.slug,m.message,m.created_at AS createdAt,'+fields+
+      source+' ORDER BY m.created_at DESC,m.id DESC LIMIT '+limit+' OFFSET '+offset,
+      ...args
+    );
+
+    return {
+      items,
+      total:Number(total.n),
+      offset,
+      limit,
+      hasMore:offset+items.length<Number(total.n)
+    };
+  }
+
+  async function adminCounts(){
+    ready();
+
+    const [[messages],[reviews]]=await Promise.all([
+      run('SELECT COUNT(*) AS n FROM contractor_profile_messages WHERE is_read=0'),
+      run("SELECT COUNT(*) AS n FROM contractor_profile_review_submissions WHERE moderation_status='pending'")
+    ]);
+
+    return {
+      Messages:Number(messages.n),
+      Reviews:Number(reviews.n)
+    };
+  }
+
   async function assertManualReview(contractorId,id){
     if(!enabled)return;
     const [submission]=await run(
@@ -224,6 +318,6 @@ export function createContractorProfileEngagement({
   }
 
   return {
-    submitMessage,submitReview,messages,markRead,reviews,moderateReview,assertManualReview
+    submitMessage,submitReview,messages,markRead,reviews,moderateReview,assertManualReview,adminInbox,adminCounts
   };
 }

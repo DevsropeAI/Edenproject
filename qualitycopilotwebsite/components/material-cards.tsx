@@ -12,11 +12,12 @@ export function MaterialCards({ materials }: { materials: Material[] }) {
           <div className="material-card-image">
             {image ? <img src={image} alt="" loading="lazy" decoding="async" /> : <Icon name="shop" />}
           </div>
-          <span className="material-card-cta">{material.priceCents > 0 ? 'Shop now' : 'View material'} <span aria-hidden="true">↗</span></span>
+          <span className="material-card-cta">View material <span aria-hidden="true">↗</span></span>
         </Link>
         <div className="material-card-body">
           <Link className="material-card-brand" href={`/${encodeURIComponent(material.slug)}`} aria-label={`Visit ${material.supplier} profile`}>{material.brand}</Link>
           <h3><Link href={url}>{material.name}</Link></h3>
+          <Link className="material-card-brand" href={`/${encodeURIComponent(material.slug)}`}>Visit site ↗</Link>
           <p>{material.priceCents>0 ? <><strong>{materialPrice(material.priceCents)}</strong> <span className="material-brand">CAD / {material.unit}</span></> : <strong>Price pending</strong>}</p>
         </div>
       </article>;

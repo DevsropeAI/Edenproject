@@ -6,7 +6,8 @@ export function AdminIcon({href='',name=''}){
   let paths=['M3 3h7v7H3z','M14 3h7v7h-7z','M3 14h7v7H3z','M14 14h7v7h-7z'];
   if(/customer|contractor|lead|verification|team/.test(key))paths=['M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2','M16 3a4 4 0 0 1 0 8','M22 21v-2a4 4 0 0 0-3-3.87','M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0'];
   else if(/\/security/.test(key))paths=['M6 10h12v11H6z','M8 10V7a4 4 0 0 1 8 0v3','M12 14v3'];
-  else if(/\/email/.test(key))paths=['M3 5h18v14H3Z','m3 5 9 8 9-8'];
+  else if(/\/email|section=messages/.test(key))paths=['M3 5h18v14H3Z','m3 5 9 8 9-8'];
+  else if(/section=reviews/.test(key))paths=['m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9Z'];
   else if(/\/backups/.test(key))paths=['M3 5c0-4 18-4 18 0s-18 4-18 0','M3 5v7c0 4 18 4 18 0V5','M3 12v7c0 4 18 4 18 0v-7'];
   else if(/time-clock/.test(key))paths=['M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18','M12 7v5l3 2'];
   else if(/schedule|calendar/.test(key))paths=['M8 2v4m8-4v4','M3 10h18','M5 4h14a2 2 0 0 1 2 2v14H3V6a2 2 0 0 1 2-2Z'];

@@ -31,8 +31,8 @@ export function AdminNotificationRoot({section,targets,children}){
       }catch(error){if(!disposed)setError(error.message||'Could not load notifications.');}
       finally{busy=false;if(!disposed)setLoading(false);}
     }
-    refresh();const timer=setInterval(refresh,15000);window.addEventListener('focus',refresh);
-    return()=>{disposed=true;clearInterval(timer);window.removeEventListener('focus',refresh);};
+    refresh();const timer=setInterval(refresh,15000);window.addEventListener('focus',refresh);window.addEventListener('profile-inbox-updated',refresh);
+    return()=>{disposed=true;clearInterval(timer);window.removeEventListener('focus',refresh);window.removeEventListener('profile-inbox-updated',refresh);};
   },[section,targetKey,category]);
   async function read(item){
     const result=await readAdminNotifications({ids:[item.id]});

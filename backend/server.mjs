@@ -156,7 +156,7 @@ export function createApi({
   const quotations=createCustomerQuotations(db,sendBookingQuotation);
   const assignmentEmails=createAssignmentEmails(db,sendContractorAssignment);
   const decisionEmails=createDecisionEmails(db,sendAdminDecision);
-  const notifications=adminNotifications?createAdminNotifications(db):null;
+  const notifications=adminNotifications?createAdminNotifications(db,{profileEngagement:contractorProfileEngagement&&contractorShowcase&&contractorProfileReviews}):null;
   const onboarding=createContractorOnboarding({db,run,first,image,enabled:contractorOnboarding,sendAgreement:sendContractorAgreement});
   const publicContractors=createPublicContractors({
     run,first,enabled:contractorPublicProfiles

@@ -7,6 +7,27 @@ import {adminRequest} from './admin-api';
 
 const entityKinds=['projects','videos','credentials','ideabooks','list-categories'];
 
+export async function loadProfileInbox(kind,options={}){
+  if(!validSession((await cookies()).get(sessionCookie)?.value)){
+    return {ok:false,message:'Admin sign-in required.'};
+  }
+
+  if(!['messages','reviews'].includes(kind)){
+    return {ok:false,message:'Invalid inbox.'};
+  }
+
+  try{
+    const data=await adminRequest('/contractor-showcase/inbox',{
+      method:'POST',
+      body:JSON.stringify({...options,kind}),
+      signal:AbortSignal.timeout(30000)
+    });
+    return {ok:true,data};
+  }catch(error){
+    return {ok:false,message:error.message||'Could not load inbox.'};
+  }
+}
+
 // Admin bridge to /api/admin/contractor-showcase/<contractorId>.
 export async function showcaseAction(contractorId,action,id=null,body={}){
   if(!validSession((await cookies()).get(sessionCookie)?.value)){

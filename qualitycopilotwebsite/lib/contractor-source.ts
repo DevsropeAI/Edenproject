@@ -26,6 +26,7 @@ export type ContractorProfile = {
   projects: ContractorProject[];
   listCategories: ContractorListCategory[];
   videos: ContractorVideo[];
+  mainVideoId: string | null;
   services: string[];
   areas: string[];
   credentials: { name: string; badge: string | null }[];
@@ -88,6 +89,7 @@ export async function getContractor(slug: string): Promise<ContractorProfile | n
       youtubeIds: strings(item?.youtubeIds).filter(id => /^[A-Za-z0-9_-]{11}$/.test(id)),
       driveVideoUrls: strings(item?.driveVideoUrls),
     })),
+    mainVideoId: id(raw.mainVideoId),
     videos: list(raw.videos).map(item => ({
       id: text(item?.id), title: text(item?.title), url: text(item?.url), file: id(item?.file), thumbnail: id(item?.thumbnail),
     })),

@@ -1,0 +1,51 @@
+.qc-material-browser{width:100%;min-width:0;margin:16px 0 24px}
+.qc-material-search{position:relative}
+.qc-material-search input{
+  width:100%;
+  box-sizing:border-box;
+  border:1px solid #e3e3e3;
+  background:#f5f5f5;
+  border-radius:30px;
+  padding:16px 20px;
+  font:inherit;
+  color:#222;
+}
+.qc-brand-dropdown{
+  border:1px solid #ddd;
+  border-radius:12px;
+  background:white;
+  box-shadow:0 8px 24px #00000012;
+  max-height:320px;
+  overflow-y:auto;
+  margin-top:6px;
+}
+.qc-brand-dropdown a,.qc-brand-dropdown button{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  width:100%;
+  box-sizing:border-box;
+  padding:14px 16px;
+  background:white;
+  border:0;
+  border-bottom:1px solid #eee;
+  color:#222;
+  text-decoration:none;
+  font:inherit;
+  cursor:pointer;
+}
+.qc-brand-dropdown button{justify-content:flex-end;font-size:13px}
+.qc-brand-dropdown a:hover{background:#f5f5f5}
+.qc-brand-dropdown small{display:block;color:#777;margin-top:4px}
+.qc-brand-dropdown p{padding:14px}
+.qc-material-eyebrow{font-size:14px;color:#666;margin:22px 0 5px}
+.qc-material-browser h3{font-size:24px;margin:0 0 14px}
+.qc-material-preview{
+  display:flex;
+  gap:2px;
+  overflow:hidden;
+  border-radius:20px;
+  height:clamp(160px,48vw,240px);
+}
+.qc-material-preview a{flex:1;min-width:0;overflow:hidden}
+.qc-material-preview img{width:100%;height:100%;object-fit:cover;display:block}

@@ -519,6 +519,28 @@ export default function ShowcaseEditor({contractorId,initialData,section='all',o
           </header>
           <Carousel items={covers} label="Cover photos"/>
           <form onSubmit={event=>{event.preventDefault();saveProfile(true);}}>
+            <section style={{padding:'18px',border:'1px solid #dce2e9',borderRadius:'10px',marginBottom:'20px'}}>
+              <h3 style={{marginTop:0}}>Main Profile Video</h3>
+              <p>Choose one video to display before the contractor's projects on the website and app.</p>
+              <label>
+                Featured video
+                <select
+                  value={profile.mainVideoId??''}
+                  onChange={event=>set('mainVideoId',event.target.value)}
+                  style={{display:'block',width:'100%',padding:'12px',marginTop:'8px'}}
+                >
+                  <option value="">No main profile video</option>
+                  {(data.videos??[]).map(video=>
+                    <option key={video.id} value={video.id}>{video.title}</option>
+                  )}
+                </select>
+              </label>
+              <p style={{fontSize:'13px',color:'#64748b'}}>
+                To upload a new video or add a YouTube or Google Drive link,
+                use the Videos section first, then select it here and save.
+                Removing this selection does not delete the original video.
+              </p>
+            </section>
             <fieldset className={ui.form} disabled={busy}>
               {text('businessName','Business / contractor name',{max:160,required:true})}
               <ServicePicker options={data.mainServices?.options??[]} value={profile.mainServiceIds}

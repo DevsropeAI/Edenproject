@@ -6,6 +6,17 @@ const fail=(status,message)=>{
 
 // Admin-only routes under /api/admin/contractor-showcase/<contractorId>.
 export async function contractorShowcaseRoute({showcase,engagement,path,method,read}){
+  if(path==='/api/admin/contractor-showcase/inbox'){
+    if(method!=='POST')fail(405,'Method not allowed.');
+    if(!engagement)fail(503,'Profile engagement unavailable.');
+    const body=await read();
+    return engagement.adminInbox(body?.kind,body??{});
+  }
+  if(path==='/api/admin/contractor-showcase/inbox-counts'){
+    if(method!=='GET')fail(405,'Method not allowed.');
+    if(!engagement)fail(503,'Profile engagement unavailable.');
+    return engagement.adminCounts();
+  }
   const match=/^\/api\/admin\/contractor-showcase\/([a-f0-9]{64})(\/.*)?$/.exec(path);
   if(!match)fail(404,'Showcase endpoint unavailable.');
 

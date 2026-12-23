@@ -1,11 +1,13 @@
 import type { Metadata } from 'next';
+import '@/components/profile-refinement.css';
+import { MainProfileVideo } from '@/components/contractor-collections';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { getContractor, mediaUrl, redirectContractorSlug, type ContractorQuery } from '@/lib/contractor-source';
 import { getServices, serviceUrl } from '@/lib/discovery';
 import { Cards, CoverCarousel, Ideabooks, ProjectsAndVideos, ReadMore, ShareButton } from '@/components/contractor-profile';
 import { ContractorListPreviews, ContractorMobileContact, contractorIdeabookCards, contractorProjectCards, contractorVideoCards } from '@/components/contractor-collections';
-import { MaterialCards } from '@/components/material-cards';
+import { MaterialBrowser } from '@/components/material-browser';
 import { ProfileEngagement } from '@/components/profile-engagement';
 import { getMaterials } from '@/lib/materials';
 
@@ -89,12 +91,13 @@ export default async function ContractorProfilePage({ params, searchParams }: Pr
         {c.phone && <a className="cp-action" href={`tel:${c.phone}`}>Call</a>}
       </div>
 
-      <nav className="cp-tabs cp-desktop-only" aria-label="Profile sections">
+      <nav className="cp-tabs cp-responsive-tabs" aria-label="Profile sections">
         {sections.map(([id, label]) => <a key={id} href={`#${id}`}>{label}</a>)}
       </nav>
 
       {c.about && <section id="about" className="cp-section"><h2 className="cp-mobile-only">About us</h2><ReadMore text={c.about} /></section>}
 
+      <MainProfileVideo contractor={c}/>
       {(projects.length > 0 || videos.length > 0) && <section id="projects" className="cp-section">
         <div className="cp-desktop-only">
           {!!projects.length && <div className="cp-section-heading"><h2>Portfolio</h2><Link href={`/${slug}/projects`}>View all projects ↗</Link></div>}
@@ -116,7 +119,7 @@ export default async function ContractorProfilePage({ params, searchParams }: Pr
 
       {!!materials.length && <section id="materials" className="cp-section">
         <div className="cp-section-heading"><h2>Materials</h2><Link href={`/shop?supplier=${encodeURIComponent(slug)}`}>Shop all ›</Link></div>
-        <MaterialCards materials={materials.slice(0, 8)} />
+        <MaterialBrowser materials={materials} supplier={slug}/>
       </section>}
 
       <section id="business" className="cp-section">

@@ -564,7 +564,7 @@ export function createContractorShowcase({db,enabled=false,reviewsEnabled=false,
 
   async function get(contractorId,section='all'){
     const all=section==='all';
-    const kinds=all?Object.keys(entities):section==='list-categories'?['projects']:Object.hasOwn(entities,section)?[section]:[];
+    const kinds=all?Object.keys(entities):section==='profile'?['videos']:section==='list-categories'?['projects']:Object.hasOwn(entities,section)?[section]:[];
     const types=Object.keys(ownerTypes).filter(type=>all||type==='cover_photo'||kinds.includes(ownerTypes[type].entity));
     return transaction(contractorId,async(ctx)=>{
       const id=contractorId;
@@ -573,6 +573,7 @@ export function createContractorShowcase({db,enabled=false,reviewsEnabled=false,
       );
       const initial=row?null:await defaults(ctx);
       const profile=row?{
+        mainVideoId:row.main_video_id??'',
         businessName:row.business_name,
         businessCategory:row.business_category,
         about:row.about,
@@ -647,6 +648,40 @@ export function createContractorShowcase({db,enabled=false,reviewsEnabled=false,
     const value=validateProfile(body);
     return transaction(contractorId,async(ctx)=>{
       await ensure(ctx,value.business_name);
+
+      if(body?.mainVideoId!==undefined){
+        const selected=body.mainVideoId;
+
+        if(selected!==null&&selected!==''&&(
+          typeof selected!=='string'||
+          !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(selected)
+        )){
+          fail(400,'Invalid main profile video.');
+        }
+
+        if(selected){
+          const video=await ctx.first(
+            'SELECT id,video_url FROM contractor_showcase_videos WHERE contractor_id=? AND id=?',
+            contractorId,selected
+          );
+
+          if(!video)fail(400,'Choose a video belonging to this contractor.');
+
+          const uploaded=await ctx.first(
+            "SELECT id FROM contractor_showcase_media WHERE contractor_id=? AND owner_id=? AND owner_type='video_file' LIMIT 1",
+            contractorId,selected
+          );
+
+          if(!uploaded&&!video.video_url){
+            fail(400,'Upload a video or add a video link first.');
+          }
+        }
+
+        await ctx.run(
+          'UPDATE contractor_showcase_profiles SET main_video_id=? WHERE contractor_id=?',
+          selected||null,contractorId
+        );
+      }
       if(value.mainServiceIds!==undefined){
         value.business_category=await saveMainServices(ctx,value.mainServiceIds);
       }else{
@@ -760,6 +795,12 @@ export function createContractorShowcase({db,enabled=false,reviewsEnabled=false,
     if(!config)fail(404,'Showcase endpoint unavailable.');
     return transaction(contractorId,async(ctx)=>{
       await owned(ctx,kind,id);
+      if(kind==='videos'){
+        await ctx.run(
+          'UPDATE contractor_showcase_profiles SET main_video_id=NULL WHERE contractor_id=? AND main_video_id=?',
+          contractorId,id
+        );
+      }
       if(config.media.length){
         const rows=await ctx.run(
           'SELECT id,storage_key FROM contractor_showcase_media WHERE contractor_id=? AND owner_id=? AND owner_type IN ('+
@@ -1095,11 +1136,11 @@ export function createContractorShowcase({db,enabled=false,reviewsEnabled=false,
       businessName:row.business_name,
       mainServices:selected.map(serviceId=>options.find(item=>item.id===serviceId)?.title).filter(Boolean),
       serviceIds:selected,
-      serviceIds:selected,
       about:row.about,
       phone:row.show_phone?row.phone:'',
       address:row.show_address?row.business_address:'',
       website:safe(row.website_url),
+      mainVideoId:row.main_video_id??null,
       socialLinks:[
         ['Facebook',row.facebook_url],['Instagram',row.instagram_url],['X',row.x_url],
         ...(parseJson(row.other_social_links)??[]).map(item=>[item.label||'Link',item.url])

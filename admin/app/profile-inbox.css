@@ -1,0 +1,30 @@
+.qc-inbox{display:grid;gap:16px;min-width:0}
+.qc-inbox-intro{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.qc-inbox-intro h3{margin:0 0 6px;font-size:20px}
+.qc-inbox-intro p{margin:0;color:#64748b}
+.qc-inbox-filters{display:grid;grid-template-columns:2fr 1fr 1fr;gap:10px}
+.qc-inbox-filters input,.qc-inbox-filters select{width:100%;min-width:0;padding:12px;border:1px solid #dce2e9;border-radius:8px;background:white;color:#172033;font:inherit}
+.qc-inbox-item{padding:20px;background:white;border:1px solid #e1e6ed;border-radius:12px;scroll-margin-top:90px}
+.qc-inbox-item.qc-inbox-unread,.qc-inbox-item.qc-inbox-pending{border-left:4px solid #65a83a}
+.qc-inbox-item header{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.qc-inbox-item h3{font-size:18px;margin:7px 0}
+.qc-inbox-contractor{font-weight:700;color:#365b22;text-decoration:none}
+.qc-inbox-status{font-size:12px;font-weight:700;padding:5px 10px;border-radius:20px;background:#edf0f5;color:#475569;text-transform:capitalize}
+.qc-inbox-status.unread,.qc-inbox-status.pending{background:#fff0cc;color:#885c00}
+.qc-inbox-status.approved{background:#e5f5e5;color:#24652c}
+.qc-inbox-status.rejected{background:#feeaea;color:#a12222}
+.qc-inbox-contact{display:flex;gap:8px 16px;flex-wrap:wrap;font-size:13px;color:#64748b;overflow-wrap:anywhere}
+.qc-inbox-contact a{color:#475569}
+.qc-inbox-message{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65;color:#263344}
+.qc-inbox-stars{color:#b8860b;font-size:22px;margin-top:14px}
+.qc-inbox-stars span{font-size:13px;color:#64748b;margin-left:8px}
+.qc-inbox-item footer{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding-top:12px;border-top:1px solid #edf0f3}
+.qc-inbox button,.qc-inbox-item footer a{padding:9px 14px;border:1px solid #dce2e9;border-radius:7px;background:white;color:#263344;font:inherit;text-decoration:none;cursor:pointer}
+.qc-inbox button.qc-inbox-approve{background:#28643b;color:white;border-color:#28643b}
+.qc-inbox button.qc-inbox-reject{color:#b42318;border-color:#efb4b4}
+.qc-inbox button:disabled{opacity:.45;cursor:not-allowed}
+.qc-inbox-total{font-size:13px;color:#64748b;margin:0}
+.qc-inbox-error{color:#b42318}
+.qc-inbox-notice{color:#28643b}
+.qc-inbox-pagination{display:flex;justify-content:center;align-items:center;gap:16px}
+@media(max-width:700px){.qc-inbox-filters{grid-template-columns:1fr}.qc-inbox-item{padding:14px}.qc-inbox-intro h3{font-size:17px}}

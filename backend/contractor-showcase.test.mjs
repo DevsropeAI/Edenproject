@@ -27,7 +27,7 @@ test('Admin profile and project tabs fetch scoped data without locking the contr
   assert.equal(profile.account.email,'pro@example.com');
   assert.equal(profile.projects,undefined);
   assert.ok(queries.every(({sql})=>!/FOR UPDATE|contractor_showcase_projects|contractor_profile_reviews|COUNT\(/.test(sql)));
-  assert.deepEqual(queries.find(({sql})=>sql.includes('FROM contractor_showcase_media')).args,[id,'cover_photo']);
+  assert.deepEqual(queries.find(({sql})=>sql.includes('FROM contractor_showcase_media')).args,[id,'cover_photo','video_file','video_thumbnail']);
   queries.length=0;
   const projects=await showcase.get(id,'projects');
   assert.equal(projects.projects[0].name,'Patio');
