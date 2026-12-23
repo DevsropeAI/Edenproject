@@ -207,10 +207,10 @@ body:has(.gallery-lightbox[open]){overflow:hidden}
   .shell:has(.cp-mobile-page){padding:0}
   .shell:has(.cp-mobile-page)>.topbar,.shell:has(.cp-mobile-page)>footer{display:none}
   .cp-mobile-page{
-    --ink:#f7fbf3;--muted:#b9c8b8;--forest:#c6ed91;
-    --surface:#203629;--soft:#152a1e;--line:#395141;
+    --ink:#16171f;--muted:#646b64;--forest:#203b16;
+    --surface:#f7f8f6;--soft:#eaf4d9;--line:#e6e9e3;
     margin:0;padding:16px;min-height:100dvh;
-    background:#102419;color:var(--ink);
+    background:#fff;color:var(--ink);
   }
   .cp-mobile-page:has(.cp-mobile-contact){padding-bottom:calc(88px + env(safe-area-inset-bottom))}
   .cp-mobile-page .cp-desktop-only{display:none}
@@ -225,7 +225,7 @@ body:has(.gallery-lightbox[open]){overflow:hidden}
   .cp-profile #about{order:2}
   .cp-profile-back{margin-bottom:12px;font-size:14px;color:var(--forest)}
   .cp-profile .cp-cover{border-radius:14px;aspect-ratio:1.85}
-  .cp-profile .cp-cover-empty{aspect-ratio:3;background:linear-gradient(110deg,#2e573d,#183625)}
+  .cp-profile .cp-cover-empty{aspect-ratio:3;background:linear-gradient(110deg,var(--soft),var(--surface))}
   .cp-profile .cp-identity{flex-direction:column;gap:8px;padding:0 10px;text-align:center}
   .cp-profile .cp-identity>div{padding:0}
   .cp-profile .cp-actions{justify-content:center;padding-bottom:12px}
@@ -245,13 +245,13 @@ body:has(.gallery-lightbox[open]){overflow:hidden}
   .cp-mobile-photo-count{display:block;color:var(--muted);padding:0 10px 10px;font-size:12px}
   .cp-mobile-page .cp-project-card .cp-card-caption{padding:0 10px 10px}
   .cp-mobile-page .cp-project-hero{margin:14px 0 0;border-radius:14px;aspect-ratio:1.7}
-  .cp-mobile-page .cp-review-stars{color:#fbd480}
+  .cp-mobile-page .cp-review-stars{color:#a86900}
   .cp-mobile-page .cp-gallery figure{min-width:0}
   .cp-mobile-contact{
     display:block;position:fixed;z-index:20;left:0;right:0;bottom:0;padding:10px 16px calc(10px + env(safe-area-inset-bottom));
-    background:#102419ed;border-top:1px solid var(--line)
+    background:#fffffff2;border-top:1px solid var(--line)
   }
-  .cp-mobile-contact .btn.dark{width:100%;min-height:46px;background:var(--forest);color:#102419;text-align:center;white-space:normal}
+  .cp-mobile-contact .btn.dark{width:100%;min-height:46px;background:var(--forest);color:#fff;text-align:center;white-space:normal}
   .cp-viewer:modal{
     display:flex;flex-direction:column;inset:0;margin:0;width:100vw;height:100dvh;
     max-width:none;max-height:none;border-radius:0;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);

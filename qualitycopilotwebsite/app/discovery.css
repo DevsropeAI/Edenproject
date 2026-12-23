@@ -75,8 +75,8 @@
   width: 100%; min-width: 0; min-height: 42px; padding: 8px 10px;
   border: 1px solid var(--line); border-radius: 8px; background: #f8faf6; color: var(--ink); font-size: 16px;
 }
-.material-grid { columns: 220px 5; column-gap: clamp(9px, 1.4vw, 20px); }
-.material-grid:has(> :only-child) { columns: 1; max-width: 320px; }
+.material-grid { display:block; width:100%; column-width:auto; column-count:4; column-gap:clamp(9px,1.4vw,20px); }
+.cp-profile .material-grid { column-count:3; }
 .material-card { display: inline-block; vertical-align: top; width: 100%; break-inside: avoid; margin-bottom: 16px; }
 .material-card-tile { display: block; overflow: hidden; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); }
 .material-card-image { position: relative; display: grid; place-items: center; aspect-ratio: 4 / 5; background: var(--soft); color: var(--forest); }
@@ -101,7 +101,7 @@
 @media (max-width: 680px) {
   .materials-search { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .materials-search input, .materials-search .btn { grid-column: 1 / -1; }
-  .material-grid { columns: 2; }
+  .material-grid,.cp-profile .material-grid { display:block; column-width:auto; column-count:2; width:100%; max-width:none; }
   .material-card h3 { font-size: 14px; }
   .material-detail { grid-template-columns: 1fr; }
 }
