@@ -8,6 +8,7 @@ import ServicePicker from './service-picker';
 import ui from './showcase.module.css';
 import PublicProfileLink from '../public-profile-link';
 import ReviewsSection from './reviews-section';
+import EngagementSection from './engagement-section';
 import ShowcaseImport from './showcase-import';
 import ListCategories from './list-categories';
 
@@ -369,7 +370,7 @@ export default function ShowcaseEditor({contractorId,initialData,section='all',o
   },[contractorId]);
 
   const read=useCallback(()=>loadSections
-    ?request('getSection',null,{section:active})
+    ?request('getSection',null,{section:active==='messages'?'profile':active})
     :request('get'),[active,loadSections,request]);
 
   const load=useCallback((next,version)=>{
@@ -498,7 +499,7 @@ export default function ShowcaseEditor({contractorId,initialData,section='all',o
       {section!=='all'&&section!=='summary'&&data?.publicProfile&&<PublicProfileLink slug={data.publicProfile.slug} published={data.publicProfile.published} baseUrl={publicSiteUrl}/>}
       {section==='all'&&(
         <nav className={ui.tabs} aria-label="Contractor profile sections">
-          {showcaseSections.map(([key,label])=>(
+          {[...showcaseSections,['messages','Messages']].map(([key,label])=>(
             <button key={key} type="button" disabled={busy} aria-pressed={active===key} onClick={()=>{setTab(key);setError('');setMessage('');}}>{label}</button>
           ))}
         </nav>
@@ -598,7 +599,11 @@ export default function ShowcaseEditor({contractorId,initialData,section='all',o
         <EntitySection key={active} kind={active} title={showcaseSections.find(([key])=>key===active)[1]} {...shared}/>
       )}
       {data&&['projects','ideabooks'].includes(active)&&<ShowcaseImport key={'import-'+active} {...shared} refreshImportedMedia={refreshImportedMedia}/>}
-      {data&&active==='reviews'&&<ReviewsSection reviews={data.reviews??[]} error={error} message={message} {...shared}/>}
+      {data&&active==='messages'&&<EngagementSection key="messages" kind="messages" request={request}/>}
+      {data&&active==='reviews'&&<>
+        <EngagementSection key="review-submissions" kind="reviews" request={request} refresh={refresh}/>
+        <ReviewsSection reviews={data.reviews??[]} error={error} message={message} {...shared}/>
+      </>}
       {data&&active==='list-categories'&&(data.supportsListCategories
         ? <ListCategories {...shared}/>
         : <p>List categories require the latest backend update.</p>)}

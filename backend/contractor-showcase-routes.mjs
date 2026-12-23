@@ -5,12 +5,34 @@ const fail=(status,message)=>{
 };
 
 // Admin-only routes under /api/admin/contractor-showcase/<contractorId>.
-export async function contractorShowcaseRoute({showcase,path,method,read}){
+export async function contractorShowcaseRoute({showcase,engagement,path,method,read}){
   const match=/^\/api\/admin\/contractor-showcase\/([a-f0-9]{64})(\/.*)?$/.exec(path);
   if(!match)fail(404,'Showcase endpoint unavailable.');
 
   const contractorId=match[1];
   const suffix=match[2]??'';
+
+  if(suffix==='/messages'||suffix==='/review-submissions'){
+    if(method!=='GET')fail(405,'Method not allowed.');
+    if(!engagement)fail(503,'Profile engagement unavailable.');
+    return suffix==='/messages'
+      ?{messages:await engagement.messages(contractorId)}
+      :{submissions:await engagement.reviews(contractorId)};
+  }
+
+  const messageRead=/^\/messages\/([a-f0-9-]{36})$/.exec(suffix);
+  if(messageRead){
+    if(method!=='POST')fail(405,'Method not allowed.');
+    if(!engagement)fail(503,'Profile engagement unavailable.');
+    return engagement.markRead(contractorId,messageRead[1]);
+  }
+
+  const reviewDecision=/^\/review-submissions\/([a-f0-9-]{36})$/.exec(suffix);
+  if(reviewDecision){
+    if(method!=='POST')fail(405,'Method not allowed.');
+    if(!engagement)fail(503,'Profile engagement unavailable.');
+    return engagement.moderateReview(contractorId,reviewDecision[1],(await read())?.status);
+  }
 
   if(suffix===''){
     if(method!=='GET')fail(405,'Method not allowed.');
@@ -38,6 +60,9 @@ export async function contractorShowcaseRoute({showcase,path,method,read}){
   }
   const review=/^\/reviews\/([a-f0-9-]{36})$/.exec(suffix);
   if(review){
+    if(method==='POST'||method==='DELETE'){
+      await engagement?.assertManualReview(contractorId,review[1]);
+    }
     if(method==='POST')return showcase.saveReview(contractorId,review[1],await read());
     if(method==='DELETE')return showcase.deleteReview(contractorId,review[1]);
     fail(405,'Method not allowed.');

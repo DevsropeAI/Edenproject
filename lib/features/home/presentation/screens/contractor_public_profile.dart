@@ -16,7 +16,19 @@ final contractorPublicProfileProvider =
           .watch(apiClientProvider)
           .get('/contractor-public-profile');
       final profile = response.data['profile'];
-      return profile is Map ? Map<String, dynamic>.from(profile) : null;
+      if (profile is! Map) return null;
+      final result = Map<String, dynamic>.from(profile);
+      try {
+        final materials = await ref
+            .read(apiClientProvider)
+            .get(
+              '/materials?supplier=${Uri.encodeComponent(result['slug'].toString())}',
+            );
+        result['materials'] = materials.data['materials'];
+      } catch (_) {
+        result['materialsUnavailable'] = true;
+      }
+      return result;
     });
 
 class ContractorPublicProfile extends ConsumerWidget {
@@ -80,6 +92,19 @@ class _ProfilePageState extends State<_ProfilePage> {
   String _media(String id) =>
       '${AppConfig.apiBaseUrl.replaceAll(RegExp(r'/+$'), '')}/public-contractors/${Uri.encodeComponent(_text(p['slug']))}/media/${Uri.encodeComponent(id)}';
 
+  List<String> _linkedVideos(Map project) => [
+    for (final id in _strings(project['youtubeIds']))
+      if (RegExp(r'^[A-Za-z0-9_-]{11}$').hasMatch(id))
+        'https://www.youtube.com/watch?v=$id',
+    for (final value in _strings(project['driveVideoUrls']))
+      if (Uri.tryParse(value)?.scheme == 'https' &&
+          Uri.tryParse(value)?.host == 'drive.google.com')
+        value,
+  ];
+
+  String _videoUrl(String value) =>
+      value.startsWith('https://') ? value : _media(value);
+
   Future<void> _open(String value) async {
     final uri = Uri.tryParse(value);
     if (uri == null || !['https', 'http', 'tel'].contains(uri.scheme)) return;
@@ -129,6 +154,133 @@ class _ProfilePageState extends State<_ProfilePage> {
     ),
   );
 
+  String _websitePath(String path) {
+    const site = String.fromEnvironment(
+      'EDEN_WEBSITE_URL',
+      defaultValue: 'https://qualitycopilot.ca',
+    );
+    return '${site.replaceAll(RegExp(r'/+$'), '')}$path';
+  }
+
+  Widget _materialCards(List<Map> materials) => LayoutBuilder(
+    builder: (context, constraints) => Wrap(
+      spacing: 10,
+      runSpacing: 18,
+      children: [
+        for (final material in materials)
+          SizedBox(
+            width: (constraints.maxWidth - 10) / 2,
+            child: InkWell(
+              onTap: () => _open(
+                _websitePath(
+                  '/shop/${Uri.encodeComponent(_text(material['id']))}',
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  AspectRatio(
+                    aspectRatio: 1,
+                    child:
+                        _text(material['imageUrl'])
+                            .startsWith('/api/service-images/')
+                        ? Image.network(
+                            Uri.parse(AppConfig.apiBaseUrl)
+                                .resolve(_text(material['imageUrl']))
+                                .toString(),
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, _, _) => const ColoredBox(
+                              color: _soft,
+                              child: Center(child: Icon(Icons.image_outlined)),
+                            ),
+                          )
+                        : const ColoredBox(
+                            color: _soft,
+                            child: Center(child: Icon(Icons.image_outlined)),
+                          ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    _text(material['name']),
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  Text(
+                    _text(material['brand']),
+                    style: const TextStyle(color: _muted),
+                  ),
+                  if (material['priceCents'] is num)
+                    Text(
+                      'CAD ${((material['priceCents'] as num) / 100).toStringAsFixed(2)} / ${_text(material['unit'])}',
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                ],
+              ),
+            ),
+          ),
+      ],
+    ),
+  );
+
+  Widget _listPreview(Map list) {
+    final ids = _strings(list['projectIds']).toSet();
+    final projects = _records(p['projects'])
+        .where((project) => ids.contains(project['id']))
+        .toList();
+    final images = <String>{
+      for (final project in projects) ...[
+        if (_text(project['cover']).isNotEmpty) _text(project['cover']),
+        ..._strings(project['images']),
+      ],
+    }.take(4).toList();
+    if (projects.isEmpty) return const SizedBox.shrink();
+    final url = _websitePath(
+      '/${Uri.encodeComponent(_text(p['slug']))}/lists/${Uri.encodeComponent(_text(list['id']))}',
+    );
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 22),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  _text(list['name']),
+                  style: const TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              TextButton(
+                onPressed: () => _open(url),
+                child: const Text('View all ›'),
+              ),
+            ],
+          ),
+          if (images.isNotEmpty)
+            Row(
+              children: [
+                for (final image in images)
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.only(right: 4),
+                      child: InkWell(
+                        onTap: () => _open(url),
+                        child: AspectRatio(
+                          aspectRatio: 1,
+                          child: _image(image),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+        ],
+      ),
+    );
+  }
+
   Widget _detail(String title, String value, {String? url}) => Padding(
     padding: const EdgeInsets.only(bottom: 18),
     child: Column(
@@ -173,12 +325,103 @@ class _ProfilePageState extends State<_ProfilePage> {
                 for (final id in videos)
                   Center(
                     child: TextButton.icon(
-                      onPressed: () => _open(_media(id)),
+                      onPressed: () => _open(_videoUrl(id)),
                       icon: const Icon(Icons.play_circle),
                       label: const Text('Play video'),
                     ),
                   ),
               ],
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+
+  Future<void> _projectGallery(
+    String title,
+    List<String> images,
+    List<String> videos,
+  ) => showDialog<void>(
+    context: context,
+    builder: (dialogContext) => Dialog.fullscreen(
+      backgroundColor: Colors.white,
+      child: Column(
+        children: [
+          AppBar(
+            backgroundColor: Colors.white,
+            foregroundColor: _ink,
+            title: Text(title),
+            automaticallyImplyLeading: false,
+            actions: [
+              CloseButton(onPressed: () => Navigator.pop(dialogContext)),
+            ],
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                '${images.length} Photos',
+                style: const TextStyle(color: _muted, fontSize: 14),
+              ),
+            ),
+          ),
+          Expanded(
+            child: GridView.builder(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 2,
+                mainAxisSpacing: 4,
+                crossAxisSpacing: 4,
+                childAspectRatio: 4 / 3,
+              ),
+              itemCount: images.length + videos.length,
+              itemBuilder: (context, index) {
+                if (index >= images.length) {
+                  return Material(
+                    color: _soft,
+                    child: InkWell(
+                      onTap: () =>
+                          _open(_videoUrl(videos[index - images.length])),
+                      child: const Center(
+                        child: Icon(Icons.play_circle_outline, size: 48),
+                      ),
+                    ),
+                  );
+                }
+                return InkWell(
+                  onTap: () => _gallery(title, [
+                    images[index],
+                    ...images.where((id) => id != images[index]),
+                  ], videos),
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      _image(images[index]),
+                      Positioned(
+                        top: 8,
+                        right: 8,
+                        child: Material(
+                          color: Colors.white,
+                          shape: const CircleBorder(),
+                          child: IconButton(
+                            tooltip: 'Save photo',
+                            icon: const Icon(Icons.favorite_border),
+                            onPressed: () {
+                              ScaffoldMessenger.of(this.context).showSnackBar(
+                                const SnackBar(
+                                  content: Text('Photo saving is coming soon.'),
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
             ),
           ),
         ],
@@ -210,6 +453,7 @@ class _ProfilePageState extends State<_ProfilePage> {
           final files = [
             if (_text(card['file']).isNotEmpty) _text(card['file']),
             ..._strings(card['videos']),
+            ..._linkedVideos(card),
           ];
           final title = _text(card[videos ? 'title' : 'name']);
           return SizedBox(
@@ -221,7 +465,11 @@ class _ProfilePageState extends State<_ProfilePage> {
                   return;
                 }
                 if (images.isNotEmpty || files.isNotEmpty) {
-                  _gallery(title, images, files);
+                  if (!ideabooks && !videos) {
+                    _projectGallery(title, images, files);
+                  } else {
+                    _gallery(title, images, files);
+                  }
                 }
               },
               child: Column(
@@ -279,6 +527,22 @@ class _ProfilePageState extends State<_ProfilePage> {
     );
   }
 
+  Widget _ratingStars(num rating) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: List.generate(5, (index) {
+      final value = rating - index;
+      return Icon(
+        value >= 1
+            ? Icons.star
+            : value >= 0.5
+            ? Icons.star_half
+            : Icons.star_border,
+        size: 19,
+        color: const Color(0xFFA86900),
+      );
+    }),
+  );
+
   Widget _logo() {
     final logo = _text(p['logo']);
     Widget fallback = Center(
@@ -295,18 +559,18 @@ class _ProfilePageState extends State<_ProfilePage> {
       try {
         fallback = Image.memory(
           base64Decode(logo.contains(',') ? logo.split(',').last : logo),
-          fit: BoxFit.cover,
+          fit: BoxFit.contain,
           errorBuilder: (_, _, _) => const Icon(Icons.business),
         );
       } catch (_) {}
     }
     return Container(
-      width: 76,
-      height: 76,
+      width: 90,
+      height: 90,
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
-        color: _soft,
-        borderRadius: BorderRadius.circular(14),
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(2),
         border: Border.all(color: Colors.white, width: 3),
       ),
       child: fallback,
@@ -321,13 +585,28 @@ class _ProfilePageState extends State<_ProfilePage> {
     final areas = _strings(p['areas']);
     final credentials = _records(p['credentials']);
     final books = _records(p['ideabooks']);
+    final reviews = _records(p['reviews']);
+    final materials = _records(p['materials']);
+    final lists = _records(p['listCategories']);
+    final ratings = reviews
+        .map((review) => review['rating'])
+        .whereType<num>()
+        .where((rating) => rating >= 1 && rating <= 5)
+        .toList();
+    final averageRating = ratings.isEmpty
+        ? 0.0
+        : ratings.reduce((a, b) => a + b) / ratings.length;
     final sections = <String, String>{
       if (_text(p['about']).isNotEmpty) 'about': 'About Us',
       'projects': 'Projects',
+      if (materials.isNotEmpty || p['materialsUnavailable'] == true)
+        'materials': 'Materials',
+      if (lists.isNotEmpty) 'lists': 'Lists',
       'business': 'Business',
       if (services.isNotEmpty) 'services': 'Services',
       if (areas.isNotEmpty) 'areas': 'Areas',
       if (credentials.isNotEmpty) 'credentials': 'Credentials',
+      'reviews': 'Reviews',
       if (books.isNotEmpty) 'ideabooks': 'Ideabooks',
     };
     return Theme(
@@ -350,7 +629,7 @@ class _ProfilePageState extends State<_ProfilePage> {
                 ClipRRect(
                   borderRadius: BorderRadius.circular(14),
                   child: AspectRatio(
-                    aspectRatio: 1.7,
+                    aspectRatio: 1.85,
                     child: covers.isEmpty
                         ? const DecoratedBox(
                             decoration: BoxDecoration(
@@ -397,6 +676,20 @@ class _ProfilePageState extends State<_ProfilePage> {
                                     fontSize: 13,
                                     color: _muted,
                                   ),
+                                ),
+                                Wrap(
+                                  spacing: 6,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  children: [
+                                    _ratingStars(averageRating),
+                                    Text(
+                                      '${ratings.isEmpty ? "No ratings yet" : averageRating.toStringAsFixed(1)} (${reviews.length} reviews)',
+                                      style: const TextStyle(
+                                        fontSize: 13,
+                                        color: _muted,
+                                      ),
+                                    ),
+                                  ],
                                 ),
                                 if (_strings(p['mainServices']).isNotEmpty)
                                   Text(
@@ -519,6 +812,68 @@ class _ProfilePageState extends State<_ProfilePage> {
                     _records(p[_videos ? 'videos' : 'projects']),
                     videos: _videos,
                   ),
+                ]),
+                if (materials.isNotEmpty || p['materialsUnavailable'] == true)
+                  _section('materials', '${materials.length} Materials', [
+                    if (p['materialsUnavailable'] == true)
+                      const Text('Materials are temporarily unavailable.'),
+                    if (materials.isNotEmpty) _materialCards(materials),
+                  ]),
+                if (lists.isNotEmpty)
+                  _section('lists', 'Lists', [
+                    for (final list in lists) _listPreview(list),
+                  ]),
+                _section('reviews', '${reviews.length} Reviews', [
+                  _ratingStars(averageRating),
+                  const SizedBox(height: 8),
+                  if (reviews.isEmpty)
+                    const Text(
+                      'No published reviews yet.',
+                      style: TextStyle(color: _muted),
+                    ),
+                  for (final review in reviews)
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      decoration: const BoxDecoration(
+                        border: Border(bottom: BorderSide(color: _line)),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            _text(review['reviewerName']),
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          if (review['rating'] is num)
+                            _ratingStars(review['rating'] as num),
+                          const SizedBox(height: 8),
+                          Text(_text(review['message'])),
+                          if (_text(review['businessReply']).isNotEmpty)
+                            Container(
+                              width: double.infinity,
+                              margin: const EdgeInsets.only(top: 12),
+                              padding: const EdgeInsets.all(12),
+                              color: const Color(0xFFF7F8F6),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Response from $name',
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  Text(_text(review['businessReply'])),
+                                ],
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
                 ]),
                 _section('business', 'Business Details', [
                   _detail('Business Name', name),

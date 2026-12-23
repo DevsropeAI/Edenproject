@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ProjectMediaGrid, ShareButton } from '@/components/contractor-profile';
+import { ProjectPhotoGallery } from '@/components/project-photo-gallery';
 import { ContractorMobileContact, contractorProjectMedia } from '@/components/contractor-collections';
 import { contractorProjectUrl, getContractor, mediaIdPattern, mediaUrl, projectPhotoIds, redirectContractorSlug, type ContractorQuery } from '@/lib/contractor-source';
 
@@ -35,7 +36,7 @@ export default async function ContractorProjectPage({ params, searchParams }: Pr
         <span aria-hidden="true">/</span>
         <Link href={`/${slug}/projects`}>All projects</Link>
       </nav>
-      {photos[0] && <img className="cp-mobile-only cp-project-hero" src={mediaUrl(slug, photos[0])} alt="" />}
+
       <header className="cp-project-heading">
         <div>
           <h1 id="contractor-project-title">{project.name}</h1>
@@ -50,7 +51,8 @@ export default async function ContractorProjectPage({ params, searchParams }: Pr
       {project.tags.length > 0 && <ul className="cp-project-tags" aria-label="Project tags">
         {project.tags.map(tag => <li key={tag}>{tag}</li>)}
       </ul>}
-      <ProjectMediaGrid title={project.name} items={items}/>
+      {photos.length>0&&<ProjectPhotoGallery title={project.name} photos={photos.map(id=>({src:mediaUrl(slug,id)}))}/>}
+      {items.some(item=>item.kind!=='image')&&<ProjectMediaGrid title={project.name} items={items.filter(item=>item.kind!=='image')}/>}
     </section>
     <aside className="cp-aside cp-desktop-only">
       <nav className="cp-contact cp-project-nav" aria-label={`${contractor.businessName} projects`}>

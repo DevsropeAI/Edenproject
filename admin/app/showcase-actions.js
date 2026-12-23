@@ -29,6 +29,10 @@ export async function showcaseAction(contractorId,action,id=null,body={}){
   else if(action==='uploadMedia')suffix='/media';
   else if(action==='uploadPart')suffix='/upload-part';
   else if(action==='deleteMedia'&&id){method='DELETE';suffix='/media';}
+  else if(action==='getMessages'&&!id){method='GET';suffix='/messages';}
+  else if(action==='markMessageRead'&&id)suffix='/messages';
+  else if(action==='getReviewSubmissions'&&!id){method='GET';suffix='/review-submissions';}
+  else if(action==='moderateReview'&&id)suffix='/review-submissions';
   else if(action==='saveReview'&&id)suffix='/reviews';
   else if(action==='deleteReview'&&id){method='DELETE';suffix='/reviews';}
   else if(action.startsWith('save:')&&entityKinds.includes(action.slice(5)))suffix='/'+action.slice(5);

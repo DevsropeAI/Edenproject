@@ -100,6 +100,8 @@ async function readJson(req, limit = 16384) {
   fail(400, 'Send a JSON object.');
 }
 
+import {createContractorProfileEngagement} from './contractor-profile-engagement.mjs';
+
 export function createApi({
   db,
   origins = [],
@@ -120,6 +122,7 @@ export function createApi({
   contractorListCategories = false,
   contractorSlugHistory = false,
   contractorProfileReviews = false,
+  contractorProfileEngagement = false,
   contractorProjectTags = false,
   contractorProjectPhotoTitles = false,
   websiteProjects: websiteProjectsEnabled = false,
@@ -168,6 +171,11 @@ export function createApi({
     projectTagsEnabled:contractorProjectTags,projectPhotoTitlesEnabled:contractorProjectPhotoTitles,
     projectYoutubeEnabled:contractorProjectYoutube,projectDriveEnabled:contractorProjectDrive,
     listCategoriesEnabled:contractorListCategories,slugHistoryEnabled:contractorSlugHistory
+  });
+  const engagement=createContractorProfileEngagement({
+    db,
+    enabled:contractorProfileEngagement&&contractorShowcase&&contractorProfileReviews,
+    slugHistoryEnabled:contractorSlugHistory
   });
   const materials=createContractorMaterials(db);
   const websiteProjects=createWebsiteProjects({db,enabled:websiteProjectsEnabled});
@@ -380,6 +388,17 @@ export function createApi({
 
     const publicProfile=/^\/api\/public-contractors\/([a-z0-9-]{1,160})(?:\/media\/([a-f0-9-]{36}))?$/.exec(path);
 
+    const profileSubmission=/^\/api\/public-contractors\/([a-z0-9-]{1,160})\/(messages|reviews)$/.exec(path);
+    if(profileSubmission){
+      if(method!=='POST')fail(405,'Method not allowed.');
+      limitAuth(req,'profile-submission');
+      const body=await readJson(req,32768);
+      if(profileSubmission[2]==='messages'){
+        return engagement.submitMessage(profileSubmission[1],body);
+      }
+      return engagement.submitReview(profileSubmission[1],body);
+    }
+
     if(path==='/api/website-projects'&&method==='GET')return websiteProjects.publicCatalog();
     const material=/^\/api\/materials\/([a-f0-9-]{36})(\/order)?$/.exec(path);
     if(path==='/api/materials'&&method==='GET'){
@@ -551,7 +570,7 @@ export function createApi({
       }
       if(path.startsWith('/api/admin/contractor-showcase/')){
         return contractorShowcaseRoute({
-          showcase,path,method,
+          showcase,engagement,path,method,
           read:()=>readJson(req,showcaseBodyLimit(method,path))
         });
       }

@@ -1,0 +1,88 @@
+.trigger{
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  background:#222;
+  color:white;
+  border:1px solid #222;
+  border-radius:4px;
+  padding:13px 22px;
+  font:inherit;
+  font-weight:600;
+  cursor:pointer;
+}
+.dialog{
+  position:fixed;
+  inset:0;
+  margin:auto;
+  padding:0;
+  width:min(560px,calc(100% - 28px));
+  max-height:90dvh;
+  border:0;
+  border-radius:8px;
+  background:white;
+  color:#222;
+  box-shadow:0 15px 70px #0003;
+  overflow:auto;
+}
+.dialog::backdrop{background:#0008}
+.content{position:relative;padding:32px}
+.content h2{font-size:24px;line-height:1.3;margin:0 25px 24px 0}
+.close{
+  position:absolute;
+  right:16px;
+  top:12px;
+  background:none;
+  border:0;
+  font-size:30px;
+  cursor:pointer;
+  color:#333;
+}
+.content form{display:grid;gap:16px}
+.content label{display:grid;gap:7px;font-size:14px;font-weight:600}
+.content input,.content textarea{
+  box-sizing:border-box;
+  width:100%;
+  padding:12px;
+  font:inherit;
+  font-weight:400;
+  border:1px solid #bbb;
+  border-radius:3px;
+  background:white;
+  color:#222;
+}
+.content textarea{resize:vertical}
+.content small{color:#666;font-size:12px}
+.rating{padding:0;margin:0;border:0}
+.rating legend{font-size:14px;font-weight:600}
+.stars{display:flex;gap:4px}
+.stars button{
+  background:none;
+  border:0;
+  color:#ccc;
+  font-size:38px;
+  padding:0 3px;
+  cursor:pointer;
+}
+.stars .selected{color:#b88625}
+.submit{
+  border:0;
+  border-radius:3px;
+  background:#222;
+  color:white;
+  font:inherit;
+  font-weight:600;
+  padding:14px;
+  cursor:pointer;
+}
+.submit:disabled{opacity:.5;cursor:wait}
+.error{color:#b42318;font-size:14px}
+.success{display:grid;gap:12px}
+.ratingSummary{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:14px;color:#333;text-decoration:none}
+.summaryStars{position:relative;display:inline-block;color:#ccc;font-size:20px;line-height:1;letter-spacing:2px;white-space:nowrap}
+.filledStars{position:absolute;left:0;top:0;overflow:hidden;color:#b88625}
+@media(max-width:600px){
+  .dialog{width:100%;max-width:100%;max-height:100dvh;border-radius:0}
+  .content{padding:26px 20px}
+  .content h2{font-size:21px}
+}

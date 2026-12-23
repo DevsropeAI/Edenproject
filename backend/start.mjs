@@ -87,6 +87,7 @@ const server = createApi({
   serviceLifecycle: true,
   contractorArchive: true,
   contractorProfileReviews: true,
+  contractorProfileEngagement: migrationTables.length===1&&(await db.execute("SELECT version FROM schema_migrations WHERE version='028_contractor_profile_engagement'"))[0].length===1,
   contractorProjectTags: true,
   contractorProjectPhotoTitles: true,
   contractorMaterials: true,

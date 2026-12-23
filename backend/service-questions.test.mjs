@@ -44,7 +44,7 @@ test('new submissions snapshot answers and derive core description from the vali
   }};
   const db={getConnection:async()=>connection,execute:async(sql)=>sql.startsWith('SELECT id')?[[{id:'sample',title:'Sample service'}]]:[[{version:2,questions:[{id:'purpose',label:'Describe the work',type:'text',required:true,options:[]}]}]]};
   const store=createRequestStore(db,true);
-  const input={propertyId:1,service:'sample',scheduledDate:'2026-12-15',utcOffsetMinutes:0,contactName:'Example Customer',contactPhone:'+1 202-555-0123',estimatedBudgetCents:25000,purpose:'Untrusted duplicate',projectStatus:'Ready to hire',startTimeframe:'Flexible',additionalComments:'',questionnaireVersion:2,serviceAnswers:{purpose:'Validated answer'}};
+  const input={propertyId:1,service:'sample',scheduledDate:new Date(Date.now()+86400000).toISOString().slice(0,10),utcOffsetMinutes:0,contactName:'Example Customer',contactPhone:'+1 202-555-0123',estimatedBudgetCents:25000,purpose:'Untrusted duplicate',projectStatus:'Ready to hire',startTimeframe:'Flexible',additionalComments:'',questionnaireVersion:2,serviceAnswers:{purpose:'Validated answer'}};
   await store.place({role:'customer',id:'sample-owner'},input,{});
   assert.equal(saved.purpose,'Validated answer');
   assert.equal(saved.questionnaire.answers[0].label,'Describe the work');

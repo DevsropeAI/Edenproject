@@ -11,6 +11,7 @@ import '../../../auth/providers/auth_provider.dart';
 import '../../../auth/domain/auth_state.dart';
 import 'contractor_dashboard.dart';
 import 'contractor_public_profile.dart';
+import 'contractor_shop_screen.dart';
 import 'team_member_profile.dart';
 
 const _ink = Color(0xFF292C29);
@@ -58,6 +59,7 @@ class _ContractorHomeScreenState extends ConsumerState<ContractorHomeScreen> {
   ];
   static const _items = <(String, IconData)>[
     ('Profile', Icons.account_circle),
+    ('Shop', Icons.shopping_bag_outlined),
     ('Leads', Icons.contact_page),
     ('3D Floor Plans', Icons.school),
     ('Schedule', Icons.segment),
@@ -253,6 +255,14 @@ class _ContractorHomeScreenState extends ConsumerState<ContractorHomeScreen> {
                 ),
                 child: InkWell(
                   onTap: () {
+                    if (label == 'Shop') {
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => const ContractorShopScreen(),
+                        ),
+                      );
+                      return;
+                    }
                     if (label == 'Sign out') {
                       _signOut();
                       return;

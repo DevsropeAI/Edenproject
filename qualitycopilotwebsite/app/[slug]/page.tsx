@@ -6,6 +6,7 @@ import { getServices, serviceUrl } from '@/lib/discovery';
 import { Cards, CoverCarousel, Ideabooks, ProjectsAndVideos, ReadMore, ShareButton } from '@/components/contractor-profile';
 import { ContractorListPreviews, ContractorMobileContact, contractorIdeabookCards, contractorProjectCards, contractorVideoCards } from '@/components/contractor-collections';
 import { MaterialCards } from '@/components/material-cards';
+import { ProfileEngagement } from '@/components/profile-engagement';
 import { getMaterials } from '@/lib/materials';
 
 type Props = { params: Promise<{ slug: string }>; searchParams: ContractorQuery };
@@ -54,7 +55,7 @@ export default async function ContractorProfilePage({ params, searchParams }: Pr
     ['services', 'Services', c.services.length > 0 || services.length > 0],
     ['areas', 'Areas', c.areas.length > 0],
     ['credentials', 'Credentials', c.credentials.length > 0],
-    ['reviews', 'Reviews', c.reviews.length > 0],
+    ['reviews', 'Reviews', true],
     ['ideabooks', 'Ideabooks', c.ideabooks.length > 0],
   ].filter(([, , show]) => show) as [string, string, boolean][];
 
@@ -69,8 +70,8 @@ export default async function ContractorProfilePage({ params, searchParams }: Pr
           : <div className="cp-logo cp-logo-empty" aria-hidden="true">{c.businessName.slice(0, 1).toUpperCase()}</div>}
         <div>
           <h1>{c.businessName}</h1>
-          {c.reviews.length > 0 && <a className="cp-meta" href="#reviews">
-            {averageRating && <>{averageRating} / 5 · </>}{plural(c.reviews.length, 'Review')}
+          {true && <a className="cp-meta" href="#reviews">
+            <span className="cp-review-stars">{'★'.repeat(Math.round(Number(averageRating??0)))}{'☆'.repeat(5-Math.round(Number(averageRating??0)))}</span> {averageRating??'No ratings yet'} · {plural(c.reviews.length,'Review')}
           </a>}
           <p className="cp-meta">{[
             projects.length ? plural(projects.length, 'Project') : '',
@@ -82,6 +83,7 @@ export default async function ContractorProfilePage({ params, searchParams }: Pr
       </div>
 
       <div className="cp-actions">
+        <ProfileEngagement slug={c.slug} businessName={c.businessName} kind="messages"/>
         <ShareButton name={c.businessName} />
         {c.website && <a className="cp-action" href={c.website} target="_blank" rel="noopener noreferrer">Website ↗</a>}
         {c.phone && <a className="cp-action" href={`tel:${c.phone}`}>Call</a>}
@@ -153,8 +155,12 @@ export default async function ContractorProfilePage({ params, searchParams }: Pr
         </li>)}</ul>
       </section>}
 
-      {c.reviews.length > 0 && <section id="reviews" className="cp-section" aria-labelledby="profile-reviews-heading">
-        <h2 id="profile-reviews-heading">{plural(c.reviews.length, 'Review')}</h2>
+      {true && <section id="reviews" className="cp-section" aria-labelledby="profile-reviews-heading">
+        <div className="cp-section-heading">
+          <h2 id="profile-reviews-heading">{plural(c.reviews.length, 'Review')}</h2>
+          <ProfileEngagement slug={c.slug} businessName={c.businessName} kind="reviews"/>
+        </div>
+        {!c.reviews.length&&<p className="cp-muted">Be the first to review this business.</p>}
         {c.reviews.map(review => <article className="cp-review" key={review.id}>
           <header>
             <h3>{review.reviewerName}</h3>
@@ -184,10 +190,11 @@ export default async function ContractorProfilePage({ params, searchParams }: Pr
     <aside className="cp-aside cp-desktop-only">
       <div className="cp-contact">
         <h2>Contact {c.businessName}</h2>
+        <ProfileEngagement slug={c.slug} businessName={c.businessName} kind="messages"/>
         {c.phone && <a className="btn dark" href={`tel:${c.phone}`}>Call {c.phone}</a>}
         {c.website && <a className="btn outline" href={c.website} target="_blank" rel="noopener noreferrer">Visit website ↗</a>}
         {c.address && <p>{c.address}</p>}
-        {!c.phone && !c.website && <p>Contact details will appear here once they are shared.</p>}
+
       </div>
     </aside>
     <ContractorMobileContact contractor={c}/>

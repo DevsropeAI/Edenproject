@@ -156,7 +156,7 @@ export function MediaField({
               ?<video src={item.url} controls preload="metadata"/>
               :<img src={item.file?item.url:item.url+'&preview=1'} alt={label+' '+(index+1)} loading="lazy"/>}
             {item.file&&<span className={ui.badge}>New · not saved</span>}
-            {photoTitles&&<label className={ui.photoTitle}>
+            {false&&photoTitles&&<label className={ui.photoTitle}>
               Photo title (optional)
               <input type="text" value={item.title??''} maxLength={160}
                 aria-label={'Title for '+label+' '+(index+1)}
