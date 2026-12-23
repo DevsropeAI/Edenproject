@@ -1,7 +1,7 @@
 'use client';
 
 import {useState} from 'react';
-import {encodeImage} from '../../website-projects/shared';
+import {compressProjectImage} from './project-image-compression';
 import ui from './showcase.module.css';
 
 const rules={
@@ -49,9 +49,10 @@ function encode(file){
 
 export async function uploadShowcaseFile({request,item,ownerType,ownerId=null,replacementId=null,keepExistingLogo=false}){
   const projectPhoto=ownerType==='project_image'||ownerType==='project_cover';
-  const data=projectPhoto&&item.file.size>rules.image.max
-    ? await encodeImage(item.file,{maxBytes:rules.image.max,outputType:'image/webp'})
-    : await encode(item.file);
+  if(projectPhoto&&!item.compressedProjectFile){
+    item.compressedProjectFile=await compressProjectImage(item.file);
+  }
+  const data=await encode(projectPhoto?item.compressedProjectFile:item.file);
   const chunkLength=240000;
   const count=Math.ceil(data.length/chunkLength);
   item.uploadId??=crypto.randomUUID();
@@ -87,6 +88,7 @@ export async function commitMedia({request,contractorId,ownerType,ownerId,origin
       URL.revokeObjectURL(item.url);
       item.url=mediaUrl(contractorId,item.id);
       delete item.file;
+      delete item.compressedProjectFile;
     }
     ids.push(item.id);
   }
@@ -175,7 +177,7 @@ export function MediaField({
           <label className={ui.uploadTile}>
             <strong>+</strong>
             <span>{single&&items.length?'Replace':(single?'Choose ':'Add ')+(kind==='video'?'video':'image')+(single?'':'s')}</span>
-            <small>{kind==='video'?'MP4, MOV or WebM · 10 MB':photoTitles?'JPEG, PNG or WebP · Large photos optimized on save':'JPEG, PNG or WebP · 2 MB'}{!single&&' · Select multiple files'}</small>
+            <small>{kind==='video'?'MP4, MOV or WebM · 10 MB':photoTitles?'JPEG, PNG or WebP · Automatically optimized to 250 KB on save':'JPEG, PNG or WebP · 2 MB'}{!single&&' · Select multiple files'}</small>
             <input type="file" accept={rule.accept} multiple={!single} onChange={add}/>
           </label>
         )}
