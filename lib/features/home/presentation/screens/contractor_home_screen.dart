@@ -12,6 +12,7 @@ import '../../../auth/domain/auth_state.dart';
 import 'contractor_dashboard.dart';
 import 'contractor_public_profile.dart';
 import 'contractor_shop_screen.dart';
+import 'contractor_resources_screen.dart';
 import 'team_member_profile.dart';
 
 const _ink = Color(0xFF292C29);
@@ -72,6 +73,8 @@ class _ContractorHomeScreenState extends ConsumerState<ContractorHomeScreen> {
     ('Online Payments', Icons.payments),
     ('Clients', Icons.group),
     ('Help', Icons.info),
+    ('Library', Icons.local_library_outlined),
+    ('Training', Icons.school_outlined),
     ('Sign out', Icons.logout),
   ];
 
@@ -259,6 +262,16 @@ class _ContractorHomeScreenState extends ConsumerState<ContractorHomeScreen> {
                       Navigator.of(context).push(
                         MaterialPageRoute(
                           builder: (_) => const ContractorShopScreen(),
+                        ),
+                      );
+                      return;
+                    }
+                    if (label == 'Library' || label == 'Training') {
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => ContractorResourcesScreen(
+                            training: label == 'Training',
+                          ),
                         ),
                       );
                       return;

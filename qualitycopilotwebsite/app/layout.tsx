@@ -3,6 +3,7 @@ import { SiteShell } from '@/components/site-shell';
 import { getCatalog } from '@/lib/project-source';
 import './globals.css';
 import './discovery.css';
+import './mobile-home.css';
 
 export const metadata: Metadata = {
   title: { default: 'QualityCopilot — Home services, ideas and professionals', template: '%s | QualityCopilot' },

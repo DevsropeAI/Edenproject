@@ -24,9 +24,14 @@ export default async function Home() {
           <Link href="/ideas"><Icon name="photo" />Ideas</Link>
           <Link href="/pros"><Icon name="brief" />Pros</Link>
           <Link href="/shop"><Icon name="shop" />Shop</Link>
+          <Link href="/training"><Icon name="learn" />Training</Link>
         </nav>
+        <Link href="/join" className="mobile-home-promotion">
+          <img src="/images/contractor-promotion.svg" alt="Contractor business tools" />
+          <p>Manage your projects, client communications and grow your business with QualityCopilot.</p>
+        </Link>
         <section className="mobile-home-services">
-          <div className="discovery-heading"><h1>Find services</h1><Link href="/services">See all <span aria-hidden="true">›</span></Link></div>
+          <div className="discovery-heading"><h1>Find Professionals</h1><Link href="/pros">See All <span aria-hidden="true">›</span></Link></div>
           {mobileServices.length ? <ServiceCards services={mobileServices} compact preview /> : <p className="discovery-empty">{services ? 'No services are available yet.' : 'Services could not load. Please try again shortly.'}</p>}
         </section>
       </div>

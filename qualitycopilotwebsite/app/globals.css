@@ -136,6 +136,9 @@ body:has(.gallery-lightbox[open]){overflow:hidden}
 .cp-card-caption{font-size:12px;color:var(--muted);margin-top:-6px}
 .cp-project-tags{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 20px;padding:0}
 .cp-project-tags li{list-style:none;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:inherit;padding:6px 12px;font-size:13px}
+.cp-project-tags li.cp-tag-toggle-item{padding:0;border:0;background:transparent;display:flex;align-items:center}
+.cp-tag-toggle{display:inline-flex;align-items:center;gap:5px;background:transparent;border:0;color:inherit;padding:6px 8px;font:inherit;font-weight:600;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+.cp-tag-toggle:focus-visible{outline:2px solid currentColor;outline-offset:2px;border-radius:4px}
 .cp-project-card{overflow:hidden;gap:0;align-content:start;border:1px solid var(--line);border-radius:8px;background:#fff;text-decoration:none}
 .cp-project-card .cp-card-media{border-radius:0;aspect-ratio:1.56}
 .cp-project-card .cp-card-title{display:flex;justify-content:space-between;gap:12px;padding:14px 16px;font-size:16px;overflow-wrap:anywhere}

@@ -67,6 +67,7 @@ class ContractorShopScreen extends ConsumerStatefulWidget {
 }
 
 class _ContractorShopScreenState extends ConsumerState<ContractorShopScreen> {
+  bool _searchOpened = false;
   String _query = '';
   final int _seed = Random().nextInt(1 << 30);
 
@@ -143,9 +144,16 @@ class _ContractorShopScreenState extends ConsumerState<ContractorShopScreen> {
                       children: [
                         _ShopSearch(
                           hint: 'Search brands or materials',
+                          onTap: () => setState(() => _searchOpened = true),
+                          showDropdown: true,
+                          expanded: _searchOpened,
+                          onToggle: () =>
+                              setState(() => _searchOpened = !_searchOpened),
                           onChanged: (value) => setState(() => _query = value),
                         ),
-                        if (_query.trim().isEmpty && preview.isNotEmpty) ...[
+                        if (!_searchOpened &&
+                            _query.trim().isEmpty &&
+                            preview.isNotEmpty) ...[
                           const SizedBox(height: 22),
                           const Text(
                             'Ideas for you',
@@ -183,10 +191,12 @@ class _ContractorShopScreenState extends ConsumerState<ContractorShopScreen> {
                             ),
                           ),
                         ],
-                        if (_query.trim().isNotEmpty) ...[
+                        if (_searchOpened || _query.trim().isNotEmpty) ...[
                           const SizedBox(height: 12),
                           Text(
-                            '${brands.length} matching brands',
+                            _query.trim().isEmpty
+                                ? '${brands.length} available brands'
+                                : '${brands.length} matching brands',
                             style: const TextStyle(
                               fontSize: 13,
                               color: Colors.black54,
@@ -197,7 +207,8 @@ class _ContractorShopScreenState extends ConsumerState<ContractorShopScreen> {
                     ),
                   ),
                 ),
-                if (_query.trim().isNotEmpty && brands.isEmpty)
+                if ((_searchOpened || _query.trim().isNotEmpty) &&
+                    brands.isEmpty)
                   const SliverToBoxAdapter(
                     child: Padding(
                       padding: EdgeInsets.all(24),
@@ -207,7 +218,9 @@ class _ContractorShopScreenState extends ConsumerState<ContractorShopScreen> {
                 SliverPadding(
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                   sliver: SliverList.builder(
-                    itemCount: _query.trim().isEmpty ? 0 : brands.length,
+                    itemCount: _searchOpened || _query.trim().isNotEmpty
+                        ? brands.length
+                        : 0,
                     itemBuilder: (context, index) {
                       final items = brands[index];
                       return Container(
@@ -253,15 +266,39 @@ class _ContractorShopScreenState extends ConsumerState<ContractorShopScreen> {
 class _ShopSearch extends StatelessWidget {
   final String hint;
   final ValueChanged<String> onChanged;
-  const _ShopSearch({required this.hint, required this.onChanged});
+  final VoidCallback? onTap;
+  final VoidCallback? onToggle;
+  final bool showDropdown;
+  final bool expanded;
+
+  const _ShopSearch({
+    required this.hint,
+    required this.onChanged,
+    this.onTap,
+    this.onToggle,
+    this.showDropdown = false,
+    this.expanded = false,
+  });
 
   @override
   Widget build(BuildContext context) {
     return TextField(
       onChanged: onChanged,
+      onTap: onTap,
       decoration: InputDecoration(
         hintText: hint,
         prefixIcon: const Icon(Icons.search),
+        suffixIcon: showDropdown
+            ? IconButton(
+                tooltip: expanded ? 'Hide brands' : 'Show all brands',
+                onPressed: onToggle,
+                icon: Icon(
+                  expanded
+                      ? Icons.keyboard_arrow_up
+                      : Icons.keyboard_arrow_down,
+                ),
+              )
+            : null,
         contentPadding: const EdgeInsets.symmetric(vertical: 15),
         filled: true,
         fillColor: const Color(0xfff6f6f6),

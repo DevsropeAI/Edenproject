@@ -31,7 +31,7 @@ export default function AdminSidebar({children}){
   return <aside className={'admin-sidebar'+(collapsed?' admin-sidebar--collapsed':'')}>
     <div className="admin-sidebar-brand"><a href="/" aria-label="Quality Copilot admin home"><span className="admin-brand-mark">Q</span><span className="admin-brand-name">Quality Copilot<small>Operations workspace</small></span></a><button type="button" onClick={()=>setCollapsed(!collapsed)} aria-label={collapsed?'Expand navigation':'Collapse navigation'} aria-expanded={!collapsed}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d={collapsed?'m9 6 6 6-6 6':'m15 6-6 6 6 6'}/></svg></button></div>
     <span className="admin-nav-caption">MAIN NAVIGATION</span>
-    <div className="admin-sidebar-links">{decorate(children)}{decorate(<nav><a href="/team">Team Members</a><a href="/subcontractor-applications">Subcontractor Applications</a><a href="/backups">Backups</a><a href="/security">Change password</a><a href="/sales-funnel">Sales Funnel</a></nav>)}</div>
+    <div className="admin-sidebar-links">{decorate(children)}{decorate(<nav><a href="/team">Team Members</a><a href="/subcontractor-applications">Subcontractor Applications</a><a href="/backups">Backups</a><a href="/security">Change password</a><a href="/sales-funnel">Sales Funnel</a><a href="/resources?kind=library">Library</a><a href="/resources?kind=training">Training</a></nav>)}</div>
     <div className="admin-sidebar-account"><span className="admin-avatar">A</span><span className="admin-nav-label"><strong>Administrator</strong><small>Admin access</small></span></div>
   </aside>;
 }

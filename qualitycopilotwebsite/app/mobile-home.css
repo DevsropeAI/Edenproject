@@ -1,0 +1,192 @@
+.mobile-home-promotion,.qc-mobile-bottom{display:none}
+
+@media(max-width:767px){
+  .shell:has(.home-discovery){
+    padding:0 0 calc(65px + env(safe-area-inset-bottom));
+    width:100%;
+    max-width:none;
+  }
+  .shell:has(.home-discovery)>.topbar:not(.open){
+    display:none;
+  }
+  .home-discovery{
+    font-family:Arial,Helvetica,sans-serif;
+    margin-bottom:20px;
+    color:#242424;
+  }
+  .home-discovery .mobile-home-discovery{
+    display:block;
+    padding-top:12px;
+  }
+  .home-discovery .mobile-home-search{
+    margin:0 16px;
+    min-height:36px;
+    border:0;
+    border-radius:2px;
+    background:#f4f3ef;
+    padding:0 8px;
+  }
+  .home-discovery .mobile-home-search input{
+    min-height:36px;
+    font-size:16px;
+  }
+  .home-discovery .mobile-home-search button{
+    min-height:36px;
+  }
+  .home-discovery .mobile-home-search .line-icon{
+    width:20px;
+    height:20px;
+    color:#555;
+  }
+  .home-discovery .mobile-home-discovery nav{
+    grid-template-columns:repeat(4,minmax(0,1fr));
+    gap:0;
+    padding:14px 8px 9px;
+    border-bottom:1px solid #ddd;
+  }
+  .home-discovery .mobile-home-discovery nav a{
+    min-height:48px;
+    gap:5px;
+    font-size:14px;
+    font-weight:400;
+    color:#222;
+  }
+  .home-discovery .mobile-home-discovery nav .line-icon{
+    width:23px;
+    height:23px;
+    color:#222;
+    stroke-width:2;
+  }
+  .mobile-home-promotion{
+    display:block;
+    margin:18px 16px 24px;
+    border-radius:3px;
+    overflow:hidden;
+    background:#fff;
+    box-shadow:0 2px 7px #0002;
+  }
+  .mobile-home-promotion img{
+    display:block;
+    width:100%;
+    aspect-ratio:3.55;
+    object-fit:cover;
+  }
+  .mobile-home-promotion p{
+    padding:22px 18px 12px;
+    text-align:center;
+    font-size:16px;
+    line-height:1.5;
+    color:#222;
+    font-weight:400;
+  }
+  .mobile-home-promotion:after{
+    content:"";
+    display:block;
+    width:40%;
+    height:1px;
+    background:#222;
+    margin:3px auto 24px;
+  }
+  .home-discovery .mobile-home-services{
+    border:0;
+    padding:8px 0 14px;
+  }
+  .home-discovery .discovery-heading{
+    padding:0 16px;
+    margin-bottom:16px;
+    gap:8px;
+  }
+  .home-discovery .discovery-heading :is(h1,h2){
+    font-size:19px;
+    font-weight:600;
+    letter-spacing:0;
+    line-height:1.25;
+  }
+  .home-discovery .discovery-heading a{
+    font-size:14px;
+    font-weight:500;
+    color:#222;
+    white-space:nowrap;
+  }
+  .mobile-home-services .discovery-services-rail{
+    grid-auto-columns:39%;
+    gap:16px;
+    padding:2px 10px 8px;
+  }
+  .mobile-home-services .discovery-service{
+    border-radius:3px;
+    border:0;
+    box-shadow:0 2px 4px #0002;
+  }
+  .mobile-home-services .discovery-service img{
+    aspect-ratio:1.9;
+    width:100%;
+    object-fit:cover;
+  }
+  .mobile-home-services .service-preview-placeholder{
+    aspect-ratio:1.9;
+  }
+  .mobile-home-services .discovery-service div{
+    display:grid;
+    place-items:center;
+    min-height:46px;
+    padding:6px;
+    text-align:center;
+  }
+  .mobile-home-services .discovery-service h3{
+    font-size:14px;
+    font-weight:400;
+    letter-spacing:0;
+    line-height:1.35;
+  }
+  .home-discovery .discovery-section{
+    border-top:14px solid #f4f3ef;
+    padding-top:17px;
+    margin-top:0;
+  }
+  .home-discovery #featured .discovery-ideas{
+    grid-auto-columns:100%;
+    gap:0;
+    padding:0;
+  }
+  .home-discovery #featured .discovery-idea-photo{
+    border-radius:0;
+  }
+  .home-discovery #featured .discovery-idea h3,
+  .home-discovery #featured .discovery-credit{
+    margin-inline:16px;
+  }
+  .qc-mobile-bottom{
+    position:fixed;
+    inset:auto 0 0;
+    z-index:40;
+    display:grid;
+    grid-template-columns:repeat(5,minmax(0,1fr));
+    background:white;
+    border-top:1px solid #ddd;
+    padding:7px 0 calc(7px + env(safe-area-inset-bottom));
+  }
+  .qc-mobile-bottom a{
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+    gap:4px;
+    min-height:44px;
+    font-size:11px;
+    line-height:1.2;
+    color:#77796e;
+  }
+  .qc-mobile-bottom .line-icon{
+    width:24px;
+    height:24px;
+    stroke-width:2;
+  }
+  .qc-mobile-bottom a[aria-current="page"]{
+    color:#343a30;
+    font-weight:600;
+  }
+  .shell:has(.qc-mobile-bottom){
+    padding-bottom:calc(65px + env(safe-area-inset-bottom));
+  }
+}

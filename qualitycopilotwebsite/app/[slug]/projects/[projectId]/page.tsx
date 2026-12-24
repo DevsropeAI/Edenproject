@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ProjectMediaGrid, ShareButton } from '@/components/contractor-profile';
 import { ProjectPhotoGallery } from '@/components/project-photo-gallery';
+import { ExpandableProjectTags } from '@/components/expandable-project-tags';
 import { ContractorMobileContact, contractorProjectMedia } from '@/components/contractor-collections';
 import { contractorProjectUrl, getContractor, mediaIdPattern, mediaUrl, projectPhotoIds, redirectContractorSlug, type ContractorQuery } from '@/lib/contractor-source';
 
@@ -48,9 +49,7 @@ export default async function ContractorProjectPage({ params, searchParams }: Pr
         {contractor.hasLogo && <img src={`/${slug}/logo`} alt=""/>}
         <span>{contractor.businessName}</span>
       </Link>
-      {project.tags.length > 0 && <ul className="cp-project-tags" aria-label="Project tags">
-        {project.tags.map(tag => <li key={tag}>{tag}</li>)}
-      </ul>}
+      <ExpandableProjectTags tags={project.tags}/>
       {photos.length>0&&<ProjectPhotoGallery title={project.name} photos={photos.map(id=>({src:mediaUrl(slug,id)}))}/>}
       {items.some(item=>item.kind!=='image')&&<ProjectMediaGrid title={project.name} items={items.filter(item=>item.kind!=='image')}/>}
     </section>

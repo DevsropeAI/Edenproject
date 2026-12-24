@@ -7,6 +7,7 @@ import type { Project } from '@/lib/project-types';
 
 export type CategoryOption = { id: string; name: string; parent: string | null };
 import { ProjectsMenu } from './projects-menu';
+import { Icon } from './icons';
 
 const SiteContext = createContext({ saved: [] as string[], toggleSaved: (_id: string) => {}, notify: (_message: string) => {}, categories: [] as CategoryOption[] });
 export const useSite = () => useContext(SiteContext);
@@ -62,6 +63,13 @@ export function SiteShell({ children, projects, categories = [] }: { children: R
         </div>
       </header>
       <main id="app" key={pathname} onClick={() => setMenuOpen(false)}>{children}</main>
+      {pathname === '/' && <nav className="qc-mobile-bottom" aria-label="Mobile navigation">
+        <Link href="/" aria-current="page"><Icon name="house"/>Home</Link>
+        <Link href="/ideas"><Icon name="photo"/>Ideas</Link>
+        <Link href="/pros"><Icon name="tools"/>For Pros</Link>
+        <Link href="/saved"><Icon name="heart"/>Ideabooks</Link>
+        <Link href="/signin"><Icon name="person"/>Profile</Link>
+      </nav>}
       <footer>
         <div className="footer-top">
           <div><Brand linked={false} /><p>Beautiful spaces. Practical skills. New opportunities.</p></div>

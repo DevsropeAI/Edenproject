@@ -18,6 +18,7 @@ import {participantNotifications} from './participant-notifications.mjs';
 import {createDecisionEmails} from './decision-emails.mjs';
 import {customerRequestLocation} from './request-location.mjs';
 import {createHomeContent} from './home-content.mjs';
+import {createContractorResources} from './contractor-resources.mjs';
 import {questionSchema,saveQuestions,defaultQuestions} from './service-questions.mjs';
 import {saveServiceImage,readServiceImage} from './service-images.mjs';
 import {browserMapConfig} from './browser-map-config.mjs';
@@ -152,6 +153,7 @@ export function createApi({
   const pricing = servicesPricing ? createPricing(db) : null;
   const requestStore=createRequestStore(db,servicesPricing);
   const homeContent=createHomeContent(run);
+  const contractorResources=createContractorResources(run);
   const bookingUpdates=createAdminBookingUpdates(db);
   const quotations=createCustomerQuotations(db,sendBookingQuotation);
   const assignmentEmails=createAssignmentEmails(db,sendContractorAssignment);
@@ -512,6 +514,7 @@ export function createApi({
         const result=await walking.route({method,path,admin:true,body:method==='POST'?await readJson(req):{},params:new URL(req.url,'http://localhost').searchParams});
         if(result!==undefined)return result;
       }
+      if(path==='/api/admin/contractor-resources'||path.startsWith('/api/admin/contractor-resources/'))return contractorResources.route({path,method,admin:true,read:()=>readJson(req,65536)});
       if(path.startsWith('/api/admin/home-content'))return homeContent.route({path,method,admin:true,read:()=>readJson(req,300000)});
       const questionAdmin=/^\/api\/admin\/services\/([A-Za-z0-9]{1,20})\/questions$/.exec(path);
       if(questionAdmin&&method==='GET')return {...await questionSchema(run,questionAdmin[1]),defaults:defaultQuestions};
@@ -797,6 +800,7 @@ export function createApi({
 
     // Internal team members use the same authentication system, but
     // must never fall through to contractor/customer marketplace APIs.
+    if(path==='/api/contractor-resources'||path.startsWith('/api/contractor-resources/'))return contractorResources.route({path,method,user});
     if(user.role==='team_member'){
       if(method==='GET'&&path==='/api/auth/me'){
         return publicUser(user);

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import {ExpandableProjectTags} from './expandable-project-tags';
 
 // Interactive pieces of the public contractor profile (/<slug>).
 
@@ -174,9 +175,7 @@ export function ProjectsAndVideos({ projects, videos, projectPageSize = 6 }: { p
     </div>
     {tab === 'projects'
       ? <>
-        {!!tags.size && <ul className="cp-project-tags" aria-label="Project tags">
-          {Array.from(tags, ([key, label]) => <li key={key}>{label}</li>)}
-        </ul>}
+        <ExpandableProjectTags tags={Array.from(tags.values())}/>
         <Cards key="projects" cards={projects} columns={2} pageSize={projectPageSize} emptyLabel="No projects to display." noun="Projects" />
       </>
       : <Cards key="videos" cards={videos} columns={2} pageSize={6} emptyLabel="No videos yet." noun="Videos" />}

@@ -16,6 +16,7 @@ import {runContractorListCategoriesMigration,version as contractorListCategories
 import {runContractorProfileSlugHistoryMigration,version as contractorProfileSlugHistoryVersion} from './contractor-profile-slug-history.mjs';
 import {runContractorProfileEngagementMigration,version as contractorProfileEngagementVersion} from './contractor-profile-engagement.mjs';
 import {runContractorMainVideoMigration,version as contractorMainVideoVersion} from './contractor-main-video.mjs';
+import {runContractorResourcesMigration,version as contractorResourcesVersion} from './contractor-resources.mjs';
 import {
   ensureMigrationAudit,
   runAuditedMigration
@@ -40,6 +41,7 @@ export const startupMigrations=[
   {version:contractorProfileSlugHistoryVersion,run:runContractorProfileSlugHistoryMigration},
   {version:contractorProfileEngagementVersion,run:runContractorProfileEngagementMigration},
   {version:contractorMainVideoVersion,run:runContractorMainVideoMigration},
+  {version:contractorResourcesVersion,run:runContractorResourcesMigration},
 ];
 export async function runStartupMigrations(db,backups,{migrations=startupMigrations,log=console.log}={}){
   const c=await acquireMaintenanceLock(db,120);
