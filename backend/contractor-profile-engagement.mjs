@@ -122,7 +122,7 @@ export function createContractorProfileEngagement({
     });
   }
 
-  async function submitReview(slug,body,reviewerId){
+  async function submitReview(slug,body){
     ready();
     const name=text(body?.name,'Name',120);
     const address=email(body?.email);
@@ -134,14 +134,6 @@ export function createContractorProfileEngagement({
     const completed=completionDate(body?.completionDate);
     return transaction(async(query)=>{
       const owner=await resolveOwner(query,slug);
-      if(!reviewerId){
-        fail(401,'Sign in to submit a review.');
-      }
-
-      if(owner===reviewerId){
-        fail(403,'You cannot review your own business.');
-      }
-
       await checkFrequency(query,'contractor_profile_review_submissions','reviewer_email',owner,address);
       const reviewId=randomUUID();
       await query(`

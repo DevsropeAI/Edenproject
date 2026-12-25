@@ -287,6 +287,8 @@ class _ReviewDialog extends ConsumerStatefulWidget {
 
 class _ReviewDialogState extends ConsumerState<_ReviewDialog> {
   final _form = GlobalKey<FormState>();
+  final _name = TextEditingController();
+  final _email = TextEditingController();
   final _message = TextEditingController();
 
   DateTime? _completionDate;
@@ -330,6 +332,8 @@ class _ReviewDialogState extends ConsumerState<_ReviewDialog> {
           .post(
             '/public-contractors/${Uri.encodeComponent(widget.slug)}/reviews',
             data: {
+              'name': _name.text.trim(),
+              'email': _email.text.trim(),
               'rating': _rating,
               if (_completionDate != null)
                 'completionDate': _completionDate!.toIso8601String().substring(
@@ -353,7 +357,7 @@ class _ReviewDialogState extends ConsumerState<_ReviewDialog> {
         final status = error.response?.statusCode;
 
         if (status == 401) {
-          message = 'Please sign in to your customer account.';
+          message = 'Unable to submit your review. Please try again.';
         } else if (status == 403) {
           message = 'Only eligible customer accounts can submit reviews.';
         } else if (status == 429) {
@@ -401,6 +405,8 @@ class _ReviewDialogState extends ConsumerState<_ReviewDialog> {
 
   @override
   void dispose() {
+    _name.dispose();
+    _email.dispose();
     _message.dispose();
     super.dispose();
   }
@@ -472,7 +478,9 @@ class _ReviewDialogState extends ConsumerState<_ReviewDialog> {
                       child: const Text('Clear date'),
                     ),
                   const SizedBox(height: 12),
-                  field(_message, 'Your experience', 3000, lines: 5),
+                  field(_name, 'Your name', 120),
+              field(_email, 'Email address', 254),
+              field(_message, 'Your experience', 3000, lines: 5),
                   const Text(
                     'Your review will be visible after approval.',
                     style: TextStyle(fontSize: 12, color: Colors.black54),

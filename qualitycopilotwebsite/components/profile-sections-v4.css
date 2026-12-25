@@ -427,3 +427,91 @@
   width: 100%;
   box-sizing: border-box;
 }
+
+
+/* QC103: compact plain-text profile details */
+#services.qc-compact-details,
+#areas.qc-compact-details {
+  padding: 16px !important;
+  margin: 0 !important;
+  border: 0 !important;
+  border-top: 16px solid #f3f3f3 !important;
+  box-sizing: border-box;
+}
+
+#services.qc-compact-details h2,
+#areas.qc-compact-details h2 {
+  font-size: 16px !important;
+  line-height: 23px !important;
+  font-weight: 600 !important;
+  margin: 0 0 16px !important;
+  color: #292929 !important;
+}
+
+#services.qc-compact-details .cp-list,
+#areas.qc-compact-details .cp-list {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: stretch !important;
+  gap: 8px !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  list-style: none !important;
+}
+
+#services.qc-compact-details .cp-list li,
+#areas.qc-compact-details .cp-list li {
+  display: block !important;
+  font-size: 16px !important;
+  line-height: 23px !important;
+  font-weight: 400 !important;
+  color: #292929 !important;
+  text-decoration: none !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  min-height: 0 !important;
+  height: auto !important;
+  border: 0 !important;
+  background: transparent !important;
+}
+
+#services.qc-compact-details .cp-list li::before,
+#services.qc-compact-details .cp-list li::after,
+#areas.qc-compact-details .cp-list li::before,
+#areas.qc-compact-details .cp-list li::after {
+  content: none !important;
+}
+
+
+/* QC105: preserve profile section source order */
+@media (max-width: 767px) {
+  .cp-profile #services,
+  .cp-profile #areas,
+  .cp-profile #awards,
+  .cp-profile #reviews,
+  .cp-profile .qc-find-pros {
+    order: 0 !important;
+  }
+
+  .cp-profile #services.qc-compact-details .cp-list,
+  .cp-profile #areas.qc-compact-details .cp-list {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 8px !important;
+    min-height: 0 !important;
+    height: auto !important;
+    justify-content: flex-start !important;
+  }
+
+  .cp-profile #services.qc-compact-details .cp-list li,
+  .cp-profile #areas.qc-compact-details .cp-list li {
+    flex: 0 0 auto !important;
+    min-height: 0 !important;
+    height: auto !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    font-size: 16px !important;
+    line-height: 23px !important;
+    font-weight: 400 !important;
+  }
+}

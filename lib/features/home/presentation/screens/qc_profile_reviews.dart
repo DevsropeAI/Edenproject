@@ -6,7 +6,7 @@ import '../../../../core/network/api_client.dart';
 String _text(dynamic value) => value?.toString().trim() ?? '';
 
 class QcProfileReviews extends StatelessWidget {
-  static const bool _allowReviewSubmission = false;
+  static const bool _allowReviewSubmission = true;
   const QcProfileReviews({
     super.key,
     required this.slug,

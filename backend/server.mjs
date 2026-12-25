@@ -1,4 +1,3 @@
-import {customerReviewBody} from './customer-review-auth.mjs';
 import {createContractorOnboarding} from './contractor-onboarding.mjs';
 import {createSubcontractorApplications} from './subcontractor-applications.mjs';
 import {createAdminOperations} from './admin-operations.mjs';
@@ -399,25 +398,7 @@ export function createApi({
       if(profileSubmission[2]==='messages'){
         return engagement.submitMessage(profileSubmission[1],body);
       }
-      const reviewAuthorization=req.headers.authorization??'';
-
-      if(typeof reviewAuthorization!=='string'||
-        !reviewAuthorization.startsWith('Bearer ')){
-        fail(401,'Sign in to submit a review.');
-      }
-
-      const reviewSession=digest(reviewAuthorization.slice(7));
-
-      const reviewUser=await first(
-        'SELECT users.* FROM sessions JOIN users ON users.id=sessions.user_id WHERE sessions.token=? AND sessions.expires>? AND users.blocked=0',
-        reviewSession,Date.now()
-      );
-
-      const reviewBody=customerReviewBody(reviewUser,body);
-
-      return engagement.submitReview(
-        profileSubmission[1],reviewBody,reviewUser.id
-      );
+      return engagement.submitReview(profileSubmission[1],body);
     }
 
     const reviewInteraction=new RegExp('^/api/public-contractors/([a-z0-9-]{1,160})/reviews/([a-f0-9-]{36})/like$').exec(path);

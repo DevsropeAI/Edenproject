@@ -12,7 +12,7 @@ import { MainProfileVideo } from '@/components/contractor-collections';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { getContractor, mediaUrl, redirectContractorSlug, type ContractorQuery } from '@/lib/contractor-source';
-import { getServices, serviceUrl } from '@/lib/discovery';
+import { getServices } from '@/lib/discovery';
 import { Cards, CoverCarousel, Ideabooks, ProjectsAndVideos, ReadMore, ShareButton } from '@/components/contractor-profile';
 import { ContractorListPreviews, ContractorMobileContact, contractorIdeabookCards, contractorProjectCards, contractorVideoCards } from '@/components/contractor-collections';
 import { MaterialBrowser } from '@/components/material-browser';
@@ -167,15 +167,15 @@ export default async function ContractorProfilePage({ params, searchParams }: Pr
         </dl>
       </section>
 
-      {(c.services.length > 0 || services.length > 0) && <section id="services" className="cp-section">
+      {(c.services.length > 0 || services.length > 0) && <section id="services" className="cp-section qc-compact-details">
         <h2>Services Provided</h2>
         <ul className="cp-list">
-          {services.map(service => <li key={service.id}><Link className="discovery-back" href={serviceUrl(service.id)}>{service.title} ↗</Link></li>)}
+          {services.map(service => <li key={service.id}>{service.title}</li>)}
           {c.services.filter(name => !services.some(service => service.title.toLowerCase() === name.toLowerCase())).map(name => <li key={name}>{name}</li>)}
         </ul>
       </section>}
 
-      {c.areas.length > 0 && <section id="areas" className="cp-section">
+      {c.areas.length > 0 && <section id="areas" className="cp-section qc-compact-details">
         <h2>Areas Served</h2>
         <ul className="cp-list">{c.areas.map(a => <li key={a}>{a}</li>)}</ul>
       </section>}

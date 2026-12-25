@@ -750,7 +750,7 @@ class _ProfilePageState extends State<_ProfilePage> {
                             children: services
                                 .map(
                                   (s) => Padding(
-                                    padding: const EdgeInsets.only(bottom: 12),
+                                    padding: const EdgeInsets.only(bottom: 8),
                                     child: Text(
                                       s,
                                       style: const TextStyle(
@@ -771,7 +771,7 @@ class _ProfilePageState extends State<_ProfilePage> {
                             children: areas
                                 .map(
                                   (s) => Padding(
-                                    padding: const EdgeInsets.only(bottom: 12),
+                                    padding: const EdgeInsets.only(bottom: 8),
                                     child: Text(
                                       s,
                                       style: const TextStyle(
