@@ -659,19 +659,6 @@ class _ProfilePageState extends State<_ProfilePage> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       _qcHighlight(),
-                      if (_text(p['about']).isNotEmpty)
-                        _section('about', '', [
-                          Text(
-                            _text(p['about']),
-                            maxLines: _expanded ? null : 3,
-                            overflow: _expanded ? null : TextOverflow.ellipsis,
-                          ),
-                          TextButton(
-                            onPressed: () =>
-                                setState(() => _expanded = !_expanded),
-                            child: Text(_expanded ? 'Read less' : 'Read more'),
-                          ),
-                        ]),
                       _section('projects', '', [
                         Row(
                           children: [
@@ -695,6 +682,43 @@ class _ProfilePageState extends State<_ProfilePage> {
                           videos: _videos,
                         ),
                       ]),
+                      if (_text(p['about']).isNotEmpty)
+                        _section('about', '', [
+                          Text(
+                            _text(p['about']),
+                            maxLines: _expanded ? null : 3,
+                            overflow: _expanded ? null : TextOverflow.ellipsis,
+                          ),
+                          TextButton(
+                            onPressed: () =>
+                                setState(() => _expanded = !_expanded),
+                            child: Text(_expanded ? 'Read less' : 'Read more'),
+                          ),
+                        ]),
+                      if (ideas.isNotEmpty)
+                        _section('ideas', 'Ideas', [
+                          QcIdeasCollections(
+                            lists: ideas,
+                            projects: _records(p['projects']),
+                            image: (id) => _image(id),
+                            openProject: (project) {
+                              Navigator.of(context).push(
+                                MaterialPageRoute(
+                                  builder: (context) => Scaffold(
+                                    backgroundColor: Colors.white,
+                                    appBar: AppBar(
+                                      title: Text(_text(project['name'])),
+                                    ),
+                                    body: SingleChildScrollView(
+                                      padding: const EdgeInsets.all(16),
+                                      child: _cards([project]),
+                                    ),
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        ]),
                       _section('business', 'Business Details', [
                         if (_text(p['businessCategory']).isNotEmpty)
                           _detail('Category', p['businessCategory']),
@@ -883,30 +907,6 @@ class _ProfilePageState extends State<_ProfilePage> {
                           ),
                         ],
                       ),
-                      if (ideas.isNotEmpty)
-                        _section('ideas', 'Ideas', [
-                          QcIdeasCollections(
-                            lists: ideas,
-                            projects: _records(p['projects']),
-                            image: (id) => _image(id),
-                            openProject: (project) {
-                              Navigator.of(context).push(
-                                MaterialPageRoute(
-                                  builder: (context) => Scaffold(
-                                    backgroundColor: Colors.white,
-                                    appBar: AppBar(
-                                      title: Text(_text(project['name'])),
-                                    ),
-                                    body: SingleChildScrollView(
-                                      padding: const EdgeInsets.all(16),
-                                      child: _cards([project]),
-                                    ),
-                                  ),
-                                ),
-                              );
-                            },
-                          ),
-                        ]),
                       if (books.isNotEmpty)
                         _section('ideabooks', '${books.length} Ideabooks', [
                           _cards(books, ideabooks: true),

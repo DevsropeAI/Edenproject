@@ -73,14 +73,14 @@ export default async function ContractorProfilePage({ params, searchParams }: Pr
   const sections = [
     ['projects', 'Projects', projects.length > 0 || videos.length > 0],
     ['about', 'About Us', Boolean(c.about)],
+    ['business', 'Business', true],
     ['services', 'Services', c.services.length > 0 || services.length > 0],
     ['areas', 'Areas', c.areas.length > 0],
-    ['materials', 'Materials', materials.length > 0],
-    ['business', 'Business', true],
     ['awards', 'Awards', c.awards.length > 0],
     ['credentials', 'Credentials', c.credentials.length > 0],
     ['reviews', 'Reviews', true],
     ['ideabooks', 'Ideabooks', c.ideabooks.length > 0],
+    ['materials', 'Materials', materials.length > 0],
   ].filter(([, , show]) => show) as [string, string, boolean][];
 
   return <div className="cp cp-mobile-page cp-profile">
@@ -146,11 +146,6 @@ export default async function ContractorProfilePage({ params, searchParams }: Pr
       {c.about && <section id="about" className="cp-section"><h2 className="cp-mobile-only">About Us</h2><ReadMore text={c.about} /></section>}
 
       <ContractorListPreviews contractor={c}/>
-
-      {!!materials.length && <section id="materials" className="cp-section">
-        <div className="cp-section-heading"><h2>Materials</h2><Link href={`/shop?supplier=${encodeURIComponent(slug)}`}>Shop all ›</Link></div>
-        <MaterialBrowser materials={materials} supplier={slug}/>
-      </section>}
 
       <section id="business" className="cp-section">
         <h2 className="cp-desktop-only">Business Details</h2>
@@ -249,6 +244,13 @@ export default async function ContractorProfilePage({ params, searchParams }: Pr
           <strong>Ideabooks</strong><span>{ideabooks.length} ›</span>
         </Link>
       </section>}
+
+      {!!materials.length && <section id="materials" className="cp-section">
+        <div className="cp-section-heading"><h2>Materials</h2><Link href={`/shop?supplier=${encodeURIComponent(slug)}`}>Shop all ›</Link></div>
+        <MaterialBrowser materials={materials} supplier={slug}/>
+      </section>}
+
+
     </div>
 
     <aside className="cp-aside cp-desktop-only">

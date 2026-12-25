@@ -515,3 +515,23 @@
     font-weight: 400 !important;
   }
 }
+
+
+/* QC109: profile follows DOM order */
+@media (max-width: 767px) {
+  .cp.cp-profile > .cp-main > * {
+    order: 0 !important;
+  }
+  .cp.cp-profile > .cp-main > .cp-section,
+  .cp.cp-profile > .cp-main > #projects,
+  .cp.cp-profile > .cp-main > #about,
+  .cp.cp-profile > .cp-main > #services,
+  .cp.cp-profile > .cp-main > #areas,
+  .cp.cp-profile > .cp-main > #awards,
+  .cp.cp-profile > .cp-main > #reviews,
+  .cp.cp-profile > .cp-main > #list-categories,
+  .cp.cp-profile > .cp-main > .qc-main-profile-video,
+  .cp.cp-profile > .cp-main > .qc-find-pros {
+    order: 0 !important;
+  }
+}

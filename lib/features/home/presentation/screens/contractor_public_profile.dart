@@ -1175,17 +1175,6 @@ class _ProfilePageState extends State<_ProfilePage> {
                           videos: _videos,
                         ),
                       ]),
-                      if (materials.isNotEmpty ||
-                          p['materialsUnavailable'] == true)
-                        _section('materials', '${materials.length} Materials', [
-                          if (p['materialsUnavailable'] == true)
-                            const Text(
-                              'Materials are temporarily unavailable.',
-                            ),
-                          if (materials.isNotEmpty) _materialCards(materials),
-                        ]),
-                      if (lists.isNotEmpty)
-                        _section('lists', 'Lists', [_collectionTabs(lists)]),
                       if (_text(p['about']).isNotEmpty)
                         _section('about', '', [
                           Text(
@@ -1199,6 +1188,8 @@ class _ProfilePageState extends State<_ProfilePage> {
                             child: Text(_expanded ? 'Read less' : 'Read more'),
                           ),
                         ]),
+                      if (lists.isNotEmpty)
+                        _section('lists', 'Lists', [_collectionTabs(lists)]),
                       _section('business', 'Business Details', [
                         if (_text(p['businessCategory']).isNotEmpty)
                           _detail('Category', p['businessCategory']),
@@ -1381,6 +1372,15 @@ class _ProfilePageState extends State<_ProfilePage> {
                           ),
                         ],
                       ),
+                      if (materials.isNotEmpty ||
+                          p['materialsUnavailable'] == true)
+                        _section('materials', '${materials.length} Materials', [
+                          if (p['materialsUnavailable'] == true)
+                            const Text(
+                              'Materials are temporarily unavailable.',
+                            ),
+                          if (materials.isNotEmpty) _materialCards(materials),
+                        ]),
                       if (books.isNotEmpty)
                         _section('ideabooks', '${books.length} Ideabooks', [
                           _cards(books, ideabooks: true),
