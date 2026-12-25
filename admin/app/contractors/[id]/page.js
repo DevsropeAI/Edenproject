@@ -9,6 +9,7 @@ import ui from './showcase.module.css';
 import {publicSiteUrl} from '../../public-site';
 import PublicProfileLink from '../public-profile-link';
 import DeleteContractor from './delete-contractor';
+import AccountSettings from './account-settings';
 
 export const dynamic='force-dynamic';
 
@@ -60,6 +61,10 @@ export default async function Page({params}){
         </div>
       </div>
       <p><a className="button-secondary" href={'/contractors/'+id+'/materials'}>Materials &amp; orders</a></p>
+      <AccountSettings
+        contractorId={id}
+        currentEmail={showcase.account.email}
+      />
       <ShowcaseEditor contractorId={id} initialData={showcase} loadSections publicSiteUrl={publicSiteUrl()}/>
       <Suspense fallback={null}><ContractorAgreements id={id}/></Suspense>
       <DeleteContractor contractorId={id} name={name}/>

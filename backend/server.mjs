@@ -627,6 +627,87 @@ export function createApi({
       if(method==='GET'&&path==='/api/admin/contractor-registration-options') {
         return {services:await run('SELECT id,title FROM services WHERE active=1 ORDER BY title'),countries:contractorCountries,onboardingEnabled:contractorOnboarding,subservices:contractorOnboarding?await run('SELECT id,service_id,name FROM contractor_subservices WHERE active=1 ORDER BY name'):[],browserMapConfig:browserMapConfig()};
       }
+      const contractorCredentials=/^\/api\/admin\/contractors\/([a-f0-9]{64})\/credentials$/.exec(path);
+
+      if(contractorCredentials){
+        if(method!=='POST')fail(405,'Method not allowed.');
+
+        const id=contractorCredentials[1];
+        const body=await readJson(req,4096);
+        const email=field(body,'email',254).toLowerCase();
+
+        if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){
+          fail(400,'Enter a valid email address.');
+        }
+
+        const changePassword=body.password!==undefined;
+
+        if(changePassword&&(
+          typeof body.password!=='string'||
+          body.password.length<8||
+          body.password.length>256
+        )){
+          fail(400,'Password must contain 8 to 256 characters.');
+        }
+
+        const password=changePassword?hashPassword(body.password):null;
+        const connection=await db.getConnection();
+
+        try{
+          await connection.beginTransaction();
+
+          const [[account]]=await connection.execute(
+            'SELECT id,email,contractor FROM users WHERE id=? FOR UPDATE',
+            [id]
+          );
+
+          if(!account||!account.contractor){
+            fail(404,'Contractor unavailable.');
+          }
+
+          if(account.email===email&&!changePassword){
+            await connection.commit();
+            return {updated:false,email};
+          }
+
+          if(changePassword){
+            await connection.execute(
+              'UPDATE users SET email=?,password=? WHERE id=?',
+              [email,password,id]
+            );
+          }else{
+            await connection.execute(
+              'UPDATE users SET email=? WHERE id=?',
+              [email,id]
+            );
+          }
+
+          await connection.execute(
+            'DELETE FROM sessions WHERE user_id=?',[id]
+          );
+
+          await connection.execute(
+            'DELETE FROM password_resets WHERE user_id=?',[id]
+          );
+
+          await connection.commit();
+
+          return {updated:true,email};
+
+        }catch(error){
+          await connection.rollback();
+
+          if(error.code==='ER_DUP_ENTRY'){
+            fail(409,'An account already uses this email.');
+          }
+
+          throw error;
+
+        }finally{
+          connection.release();
+        }
+      }
+
       const contractorDelete=/^\/api\/admin\/contractors\/([a-f0-9]{64})$/.exec(path);
       if(method==='DELETE'&&contractorDelete){
         if(!contractorArchive)fail(503,'Contractor deletion requires migration 019.');

@@ -5,7 +5,7 @@ import {registerContractorProfile} from '../../onboarding-actions';
 import {showcaseAction} from '../../showcase-actions';
 import ShowcaseEditor,{showcaseSections} from '../[id]/showcase-editor';
 import ServicePicker from '../[id]/service-picker';
-import {Carousel,MediaField,commitMedia,mediaUrl,uploadShowcaseFile} from '../[id]/showcase-media';
+import {Carousel,CoverSettings,MediaField,commitMedia,mediaUrl,uploadShowcaseFile} from '../[id]/showcase-media';
 import ui from '../[id]/showcase.module.css';
 
 // Add contractor: the 11 profile sections. Step 1 also collects the login
@@ -27,6 +27,7 @@ export default function ContractorForm({services,publicSiteUrl=''}){
   });
   const [logo,setLogo]=useState([]);
   const [covers,setCovers]=useState([]);
+  const [coverMode,setCoverMode]=useState('photo');
   const set=(key,value)=>setForm(previous=>({...previous,[key]:value}));
   const last=showcaseSections.length-1;
 
@@ -94,7 +95,15 @@ export default function ContractorForm({services,publicSiteUrl=''}){
         original:data.media.filter(item=>item.ownerType==='cover_photo').map(item=>item.id),
         items:covers,onProgress:setMessage
       });
+      const latest=await request('get');
+      await request('profile',null,{
+        ...latest.profile,
+        coverMode
+      });
       const saved=await request('get');
+      if(saved.profile.coverMode!==coverMode){
+        throw Error('Could not verify the saved cover display type.');
+      }
       if(covers.some(item=>!saved.media.some(media=>media.id===item.id))){
         throw Error('Could not verify the saved cover photos. Save again to retry.');
       }
@@ -139,7 +148,7 @@ export default function ContractorForm({services,publicSiteUrl=''}){
           <header className={ui.panelHeader}>
             <div><h2>Profile information</h2><p>How the business is introduced at the top of its profile.</p></div>
           </header>
-          <Carousel items={covers} label="Cover photos"/>
+          <Carousel items={coverMode==='photo'?covers.slice(0,1):covers} label="Profile cover"/>
           <fieldset className={ui.form} disabled={busy}>
             <label>Business / contractor name
               <input required maxLength={160} value={form.businessName} onChange={event=>set('businessName',event.target.value)}/>
@@ -159,8 +168,14 @@ export default function ContractorForm({services,publicSiteUrl=''}){
                 onChange={setLogo} disabled={busy} onError={setError}/>
             </div>
             <div className={ui.full}>
-              <MediaField label="Cover photos" hint="Shown as a carousel. Use the arrows to set the order."
-                items={covers} onChange={setCovers} disabled={busy} onError={setError}/>
+              <CoverSettings
+                mode={coverMode}
+                onModeChange={setCoverMode}
+                items={covers}
+                onChange={setCovers}
+                disabled={busy}
+                onError={setError}
+              />
             </div>
             <label className={ui.full}>About us / business description (optional)
               <textarea rows={6} maxLength={5000} value={form.about} onChange={event=>set('about',event.target.value)}/>

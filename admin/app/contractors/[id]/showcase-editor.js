@@ -3,7 +3,7 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {useRouter} from 'next/navigation';
 import {showcaseAction} from '../../showcase-actions';
-import {Carousel,MediaField,commitMedia,existingItems,mediaUrl,uploadShowcaseFile} from './showcase-media';
+import {Carousel,CoverSettings,MediaField,commitMedia,existingItems,mediaUrl,uploadShowcaseFile} from './showcase-media';
 import ServicePicker from './service-picker';
 import ui from './showcase.module.css';
 import PublicProfileLink from '../public-profile-link';
@@ -612,7 +612,7 @@ export default function ShowcaseEditor({contractorId,initialData,section='all',o
   async function saveProfile(withMedia){
     await run(async()=>{
       // Main services are edited only in Profile information.
-      const {mainServiceIds,...details}=profile;
+      const {mainServiceIds,coverMode,...details}=profile;
       if(withMedia&&!mainServiceIds.length&&data.mainServices?.selected?.length)throw Error('Choose at least one main service.');
       await request('profile',null,withMedia&&mainServiceIds.length?{...details,mainServiceIds}:details);
       if(withMedia){
@@ -630,9 +630,17 @@ export default function ShowcaseEditor({contractorId,initialData,section='all',o
           original:data.media.filter(item=>item.ownerType==='cover_photo').map(item=>item.id),
           items:covers,onProgress:setMessage,contractorId
         });
+        const latest=await request('getSection',null,{section:'profile'});
+        await request('profile',null,{
+          ...latest.profile,
+          coverMode:coverMode==='photo'?'photo':'slider'
+        });
       }
       const next=await read();
       if(withMedia){
+        if(next.profile.coverMode!==(coverMode==='photo'?'photo':'slider')){
+          throw Error('The cover display type could not be verified.');
+        }
         const saved=existingItems(contractorId,next.media,'cover_photo');
         if(saved.length!==covers.length||saved.some((item,index)=>item.id!==covers[index].id)){
           throw Error('The saved cover photos could not be verified. Save again to retry.');
@@ -687,7 +695,7 @@ export default function ShowcaseEditor({contractorId,initialData,section='all',o
           <header className={ui.panelHeader}>
             <div><h2>Profile information</h2><p>How the business is introduced at the top of its profile.</p></div>
           </header>
-          <Carousel items={covers} label="Cover photos"/>
+          <Carousel items={profile.coverMode==='photo'?covers.slice(0,1):covers} label="Profile cover"/>
           <MainProfileVideo key={contractorId} {...shared} onSelected={id=>set('mainVideoId',id)}/>
           <form onSubmit={event=>{event.preventDefault();saveProfile(true);}}>
             <fieldset className={ui.form} disabled={busy}>
@@ -699,8 +707,14 @@ export default function ShowcaseEditor({contractorId,initialData,section='all',o
                   items={logo} onChange={setLogo} disabled={busy} onError={setError}/>
               </div>
               <div className={ui.full}>
-                <MediaField label="Cover photos" hint="Shown as a carousel. Use the arrows to set the order." items={covers}
-                  onChange={setCovers} disabled={busy} onError={setError}/>
+                <CoverSettings
+                  mode={profile.coverMode}
+                  onModeChange={value=>set('coverMode',value)}
+                  items={covers}
+                  onChange={setCovers}
+                  disabled={busy}
+                  onError={setError}
+                />
               </div>
               <label className={ui.full}>About us / business description (optional)
                 <textarea rows={6} maxLength={5000} value={profile.about??''} onChange={event=>set('about',event.target.value)}/>

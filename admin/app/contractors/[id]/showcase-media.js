@@ -186,6 +186,64 @@ export function MediaField({
   );
 }
 
+export function CoverSettings({mode,onModeChange,items,onChange,disabled,onError}){
+  const selected=mode==='photo'?'photo':'slider';
+
+  function selectStatic(key){
+    const index=items.findIndex(item=>item.key===key);
+    if(index<1)return;
+    const next=[...items];
+    const [chosen]=next.splice(index,1);
+    onChange([chosen,...next]);
+  }
+
+  return (
+    <div style={{display:'grid',gap:14}}>
+      <label>
+        <strong>Cover display type</strong>
+        <select
+          value={selected}
+          disabled={disabled}
+          onChange={event=>onModeChange(event.target.value)}
+          style={{display:'block',width:'100%',marginTop:8,padding:10}}
+        >
+          <option value="photo">Cover Photo - Single static image</option>
+          <option value="slider">Cover Slider - Multiple rotating images</option>
+        </select>
+      </label>
+
+      {selected==='photo'&&items.length>0&&(
+        <label>
+          Select static cover photo
+          <select
+            value={items[0].key}
+            disabled={disabled}
+            onChange={event=>selectStatic(event.target.value)}
+            style={{display:'block',width:'100%',marginTop:8,padding:10}}
+          >
+            {items.map((item,index)=>(
+              <option key={item.key} value={item.key}>
+                Photo {index+1}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+
+      <MediaField
+        label={selected==='photo'?'Cover photo library':'Cover slider images'}
+        hint={selected==='photo'
+          ?'Only the first selected photo is displayed. Other images are preserved for the slider.'
+          :'Upload multiple images. Use the arrows to arrange their order. Slides rotate every 5 seconds.'}
+        items={items}
+        onChange={onChange}
+        disabled={disabled}
+        onError={onError}
+      />
+    </div>
+  );
+}
+
 export function Carousel({items,label}){
   const [index,setIndex]=useState(0);
   if(!items.length)return null;

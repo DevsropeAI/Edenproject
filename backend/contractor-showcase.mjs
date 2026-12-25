@@ -601,6 +601,7 @@ export function createContractorShowcase({db,enabled=false,reviewsEnabled=false,
       const initial=row?null:await defaults(ctx);
       const profile=row?{
         mainVideoId:row.main_video_id??'',
+        coverMode:row.cover_mode==='photo'?'photo':'slider',
         businessName:row.business_name,
         businessCategory:row.business_category,
         about:row.about,
@@ -675,6 +676,16 @@ export function createContractorShowcase({db,enabled=false,reviewsEnabled=false,
     const value=validateProfile(body);
     return transaction(contractorId,async(ctx)=>{
       await ensure(ctx,value.business_name);
+
+      if(body?.coverMode!==undefined){
+        if(!['photo','slider'].includes(body.coverMode)){
+          fail(400,'Choose Cover Photo or Cover Slider.');
+        }
+        await ctx.run(
+          'UPDATE contractor_showcase_profiles SET cover_mode=? WHERE contractor_id=?',
+          body.coverMode,contractorId
+        );
+      }
 
       if(body?.mainVideoId!==undefined){
         const selected=body.mainVideoId;
@@ -1174,7 +1185,10 @@ export function createContractorShowcase({db,enabled=false,reviewsEnabled=false,
         ...(parseJson(row.other_social_links)??[]).map(item=>[item.label||'Link',item.url])
       ].map(([label,url])=>({label,url:safe(url)})).filter(item=>item.url),
       logo:logo?.data??null,
-      coverImages:files('cover_photo'),
+      coverMode:row.cover_mode==='photo'?'photo':'slider',
+      coverImages:row.cover_mode==='photo'
+        ?files('cover_photo').slice(0,1)
+        :files('cover_photo'),
       listCategories:await listCategories(query,id),
       projects:lists.projects.map(project=>({
         id:project.id,name:project.name,

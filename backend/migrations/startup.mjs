@@ -20,6 +20,7 @@ import {runContractorResourcesMigration,version as contractorResourcesVersion} f
 import {runContractorAwardsMigration,version as contractorAwardsVersion} from './contractor-awards.mjs';
 import {runContractorReviewInteractionsMigration,version as contractorReviewInteractionsVersion} from './contractor-review-interactions.mjs';
 import {runContractorFeaturedListCategoryMigration,version as contractorFeaturedListCategoryVersion} from './contractor-featured-list-category.mjs';
+import {runContractorCoverModeMigration,version as contractorCoverModeVersion} from './contractor-cover-mode.mjs';
 import {
   ensureMigrationAudit,
   runAuditedMigration
@@ -48,6 +49,7 @@ export const startupMigrations=[
   {version:contractorAwardsVersion,run:runContractorAwardsMigration},
   {version:contractorReviewInteractionsVersion,run:runContractorReviewInteractionsMigration},
   {version:contractorFeaturedListCategoryVersion,run:runContractorFeaturedListCategoryMigration},
+  {version:contractorCoverModeVersion,run:runContractorCoverModeMigration},
 ];
 export async function runStartupMigrations(db,backups,{migrations=startupMigrations,log=console.log}={}){
   const c=await acquireMaintenanceLock(db,120);
