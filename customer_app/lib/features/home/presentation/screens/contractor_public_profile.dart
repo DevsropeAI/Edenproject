@@ -1,3 +1,4 @@
+import 'qc_ideas_collections.dart';
 import 'qc_profile_reviews.dart';
 import 'customer_pros.dart';
 import 'qc_find_pros.dart';
@@ -556,6 +557,7 @@ class _ProfilePageState extends State<_ProfilePage> {
     final credentials = _records(p['credentials']);
     final awards = _records(p['awards']);
     final books = _records(p['ideabooks']);
+    final ideas = _records(p['listCategories']);
     final sections = <String, String>{
       'projects': 'Projects',
       if (_text(p['about']).isNotEmpty) 'about': 'About Us',
@@ -565,6 +567,7 @@ class _ProfilePageState extends State<_ProfilePage> {
       if (awards.isNotEmpty) 'awards': 'Awards',
       if (credentials.isNotEmpty) 'credentials': 'Credentials',
       'reviews': 'Reviews',
+      if (ideas.isNotEmpty) 'ideas': 'Ideas',
       if (books.isNotEmpty) 'ideabooks': 'Ideabooks',
     };
     return Theme(
@@ -880,6 +883,30 @@ class _ProfilePageState extends State<_ProfilePage> {
                           ),
                         ],
                       ),
+                      if (ideas.isNotEmpty)
+                        _section('ideas', 'Ideas', [
+                          QcIdeasCollections(
+                            lists: ideas,
+                            projects: _records(p['projects']),
+                            image: (id) => _image(id),
+                            openProject: (project) {
+                              Navigator.of(context).push(
+                                MaterialPageRoute(
+                                  builder: (context) => Scaffold(
+                                    backgroundColor: Colors.white,
+                                    appBar: AppBar(
+                                      title: Text(_text(project['name'])),
+                                    ),
+                                    body: SingleChildScrollView(
+                                      padding: const EdgeInsets.all(16),
+                                      child: _cards([project]),
+                                    ),
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        ]),
                       if (books.isNotEmpty)
                         _section('ideabooks', '${books.length} Ideabooks', [
                           _cards(books, ideabooks: true),

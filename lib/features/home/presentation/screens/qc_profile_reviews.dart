@@ -6,6 +6,7 @@ import '../../../../core/network/api_client.dart';
 String _text(dynamic value) => value?.toString().trim() ?? '';
 
 class QcProfileReviews extends StatelessWidget {
+  static const bool _allowReviewSubmission = false;
   const QcProfileReviews({
     super.key,
     required this.slug,
@@ -27,7 +28,7 @@ class QcProfileReviews extends StatelessWidget {
         (index) => Icon(
           index < rating ? Icons.star : Icons.star_border,
           size: 16,
-          color: const Color(0xFFB38B39),
+          color: const Color(0xFFF5B82E),
         ),
       ),
     );
@@ -54,13 +55,14 @@ class QcProfileReviews extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (!isOwner && slug.isNotEmpty)
+        if (_allowReviewSubmission && !isOwner && slug.isNotEmpty)
           SizedBox(
             width: double.infinity,
-            height: 42,
+            height: 46,
             child: OutlinedButton(
               style: OutlinedButton.styleFrom(
                 foregroundColor: Colors.black,
+                backgroundColor: const Color(0xfff7f7f7),
                 side: const BorderSide(color: Colors.black),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(3),
@@ -69,7 +71,7 @@ class QcProfileReviews extends StatelessWidget {
               onPressed: () => writeReview(context),
               child: const Text(
                 'Write a Review',
-                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w500),
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500),
               ),
             ),
           ),
@@ -78,7 +80,7 @@ class QcProfileReviews extends StatelessWidget {
             padding: EdgeInsets.symmetric(vertical: 16),
             child: Text(
               'No published reviews yet.',
-              style: TextStyle(fontSize: 14, color: Colors.black54),
+              style: TextStyle(fontSize: 16, color: Colors.black54),
             ),
           ),
         for (final review in reviews)
@@ -95,9 +97,9 @@ class QcProfileReviews extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
                     CircleAvatar(
-                      radius: 21,
-                      backgroundColor: const Color(0xFFECEFED),
-                      foregroundColor: Colors.black54,
+                      radius: 20,
+                      backgroundColor: const Color(0xFFD88943),
+                      foregroundColor: Colors.white,
                       child: Text(
                         _text(review['reviewerName']).isEmpty
                             ? '?'
@@ -113,7 +115,7 @@ class QcProfileReviews extends StatelessWidget {
                             ? 'Customer'
                             : _text(review['reviewerName']),
                         style: const TextStyle(
-                          fontSize: 15,
+                          fontSize: 16,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
@@ -121,11 +123,11 @@ class QcProfileReviews extends StatelessWidget {
                     if (review['rating'] is num) stars(review['rating'] as num),
                   ],
                 ),
-                if (_text(review['completionDate']).isNotEmpty)
+                if (_text(review['createdAt']).isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.only(top: 10),
                     child: Text(
-                      _text(review['completionDate']),
+                      _text(review['createdAt']),
                       style: const TextStyle(
                         fontSize: 12,
                         color: Colors.black54,
@@ -133,27 +135,62 @@ class QcProfileReviews extends StatelessWidget {
                     ),
                   ),
                 const SizedBox(height: 12),
-                Text(
-                  _text(review['message']),
-                  style: const TextStyle(fontSize: 15, height: 1.5),
-                ),
+                _QcExpandableReview(text: _text(review['message'])),
+                if (_text(review['id']).isNotEmpty)
+                  _QcReviewLike(
+                    key: ValueKey(slug + _text(review['id'])),
+                    slug: slug,
+                    reviewId: _text(review['id']),
+                    initialCount: int.tryParse(_text(review['likeCount'])) ?? 0,
+                  ),
                 if (_text(review['businessReply']).isNotEmpty)
-                  Container(
-                    width: double.infinity,
-                    margin: const EdgeInsets.only(top: 12),
-                    padding: const EdgeInsets.all(12),
-                    color: const Color(0xFFF5F5F5),
-                    child: Column(
+                  Padding(
+                    padding: const EdgeInsets.only(top: 20),
+                    child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          'Response from $businessName',
-                          style: const TextStyle(fontWeight: FontWeight.w600),
+                        CircleAvatar(
+                          radius: 20,
+                          backgroundColor: const Color(0xffeeeeee),
+                          foregroundImage: slug.isNotEmpty
+                              ? NetworkImage(
+                                  const String.fromEnvironment(
+                                        'EDEN_WEBSITE_URL',
+                                        defaultValue:
+                                            'https://qualitycopilot.ca',
+                                      ) +
+                                      '/' +
+                                      Uri.encodeComponent(slug) +
+                                      '/logo',
+                                )
+                              : null,
+                          onForegroundImageError: slug.isNotEmpty
+                              ? (error, stackTrace) {}
+                              : null,
+                          child: Text(
+                            businessName.isEmpty
+                                ? '?'
+                                : businessName.substring(0, 1).toUpperCase(),
+                          ),
                         ),
-                        const SizedBox(height: 6),
-                        Text(
-                          _text(review['businessReply']),
-                          style: const TextStyle(fontSize: 14, height: 1.5),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Comment from $businessName:',
+                                style: const TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              _QcExpandableReview(
+                                text: _text(review['businessReply']),
+                              ),
+                            ],
+                          ),
                         ),
                       ],
                     ),
@@ -162,6 +199,78 @@ class QcProfileReviews extends StatelessWidget {
             ),
           ),
       ],
+    );
+  }
+}
+
+class _QcExpandableReview extends StatefulWidget {
+  const _QcExpandableReview({required this.text});
+  final String text;
+
+  @override
+  State<_QcExpandableReview> createState() => _QcExpandableReviewState();
+}
+
+class _QcExpandableReviewState extends State<_QcExpandableReview> {
+  bool expanded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    const style = TextStyle(
+      fontSize: 16,
+      height: 1.45,
+      color: Color(0xff222222),
+    );
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final painter = TextPainter(
+          text: TextSpan(text: widget.text, style: style),
+          textDirection: Directionality.of(context),
+          textScaler: MediaQuery.textScalerOf(context),
+          maxLines: 3,
+        )..layout(maxWidth: constraints.maxWidth);
+
+        final overflow = painter.didExceedMaxLines;
+        painter.dispose();
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              widget.text,
+              style: style,
+              maxLines: expanded ? null : 3,
+              overflow: expanded ? TextOverflow.visible : TextOverflow.ellipsis,
+            ),
+            if (overflow)
+              InkWell(
+                onTap: () => setState(() => expanded = !expanded),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        expanded ? 'Read Less' : 'Read More',
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      Icon(
+                        expanded
+                            ? Icons.keyboard_arrow_up
+                            : Icons.keyboard_arrow_down,
+                        size: 18,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
     );
   }
 }
@@ -327,7 +436,7 @@ class _ReviewDialogState extends ConsumerState<_ReviewDialog> {
                               },
                         icon: Icon(
                           index < _rating ? Icons.star : Icons.star_border,
-                          color: const Color(0xFFB38B39),
+                          color: const Color(0xFFF5B82E),
                           size: 28,
                         ),
                       ),
@@ -393,6 +502,117 @@ class _ReviewDialogState extends ConsumerState<_ReviewDialog> {
             child: Text(_sending ? 'Submitting...' : 'Submit Review'),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _QcReviewLike extends ConsumerStatefulWidget {
+  const _QcReviewLike({
+    super.key,
+    required this.slug,
+    required this.reviewId,
+    required this.initialCount,
+  });
+
+  final String slug;
+  final String reviewId;
+  final int initialCount;
+
+  @override
+  ConsumerState<_QcReviewLike> createState() => _QcReviewLikeState();
+}
+
+class _QcReviewLikeState extends ConsumerState<_QcReviewLike> {
+  late int count;
+  bool liked = false;
+  bool busy = false;
+
+  String get endpoint =>
+      '/public-contractors/' +
+      Uri.encodeComponent(widget.slug) +
+      '/reviews/' +
+      Uri.encodeComponent(widget.reviewId) +
+      '/like';
+
+  @override
+  void initState() {
+    super.initState();
+    count = widget.initialCount;
+    Future.microtask(load);
+  }
+
+  void apply(dynamic data) {
+    if (!mounted || data is! Map) return;
+    setState(() {
+      if (data['likeCount'] is num) {
+        count = (data['likeCount'] as num).toInt();
+      }
+      if (data['liked'] is bool) {
+        liked = data['liked'] as bool;
+      }
+    });
+  }
+
+  Future<void> load() async {
+    if (!mounted) return;
+    try {
+      final response = await ref.read(apiClientProvider).get(endpoint);
+      if (!busy) apply(response.data);
+    } catch (_) {
+      // Keep the public count if viewer state is unavailable.
+    }
+  }
+
+  Future<void> toggle() async {
+    if (busy) return;
+    setState(() => busy = true);
+
+    try {
+      final response = await ref
+          .read(apiClientProvider)
+          .post(endpoint, data: {'liked': !liked});
+      apply(response.data);
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Unable to update like. Sign in or try again.'),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final color = liked ? const Color(0xff007e6d) : Colors.black54;
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: TextButton.icon(
+          onPressed: busy ? null : toggle,
+          style: TextButton.styleFrom(
+            foregroundColor: color,
+            padding: EdgeInsets.zero,
+            alignment: Alignment.centerLeft,
+          ),
+          icon: Icon(
+            liked ? Icons.thumb_up : Icons.thumb_up_outlined,
+            size: 19,
+          ),
+          label: Text(
+            (liked ? 'Liked' : 'Like') +
+                (count > 0 ? ' (' + count.toString() + ')' : ''),
+            style: const TextStyle(
+              fontSize: 14,
+              decoration: TextDecoration.underline,
+            ),
+          ),
+        ),
       ),
     );
   }

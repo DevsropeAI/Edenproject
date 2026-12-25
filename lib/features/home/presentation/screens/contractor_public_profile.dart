@@ -1,3 +1,4 @@
+import 'qc_ideas_collections.dart';
 import 'qc_profile_reviews.dart';
 import 'qc_message_dialog.dart';
 import 'qc_pros_results.dart';
@@ -163,13 +164,11 @@ class _ProfileCollectionTabs extends StatefulWidget {
 }
 
 class _ProfileCollectionTabsState extends State<_ProfileCollectionTabs> {
-  String? selectedId;
   String query = '';
   bool searching = false;
   final controller = TextEditingController();
 
   String name(Map item) => item['name']?.toString() ?? '';
-  String id(Map item) => item['id']?.toString() ?? '';
 
   @override
   void dispose() {
@@ -181,7 +180,6 @@ class _ProfileCollectionTabsState extends State<_ProfileCollectionTabs> {
     FocusScope.of(context).unfocus();
     controller.clear();
     setState(() {
-      selectedId = id(item);
       query = '';
       searching = false;
     });
@@ -191,11 +189,6 @@ class _ProfileCollectionTabsState extends State<_ProfileCollectionTabs> {
   Widget build(BuildContext context) {
     final lists = widget.lists;
     if (lists.isEmpty) return const SizedBox.shrink();
-
-    final selected = lists.firstWhere(
-      (item) => id(item) == selectedId,
-      orElse: () => lists.first,
-    );
 
     final matches = lists
         .where(
@@ -215,7 +208,7 @@ class _ProfileCollectionTabsState extends State<_ProfileCollectionTabs> {
             searching = true;
           }),
           decoration: InputDecoration(
-            hintText: 'Search collections',
+            hintText: 'Search for ideas',
             prefixIcon: const Icon(Icons.search),
             suffixIcon: searching
                 ? IconButton(
@@ -231,7 +224,12 @@ class _ProfileCollectionTabsState extends State<_ProfileCollectionTabs> {
                   )
                 : null,
             filled: true,
-            fillColor: const Color(0xfff3f3f3),
+            fillColor: const Color(0xfff5f5f5),
+            isDense: true,
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 15,
+              vertical: 12,
+            ),
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(28),
               borderSide: BorderSide.none,
@@ -250,7 +248,7 @@ class _ProfileCollectionTabsState extends State<_ProfileCollectionTabs> {
             child: matches.isEmpty
                 ? const Padding(
                     padding: EdgeInsets.all(16),
-                    child: Text('No matching collections'),
+                    child: Text('No matching ideas'),
                   )
                 : ListView.builder(
                     shrinkWrap: true,
@@ -263,26 +261,21 @@ class _ProfileCollectionTabsState extends State<_ProfileCollectionTabs> {
                     ),
                   ),
           ),
-        const SizedBox(height: 14),
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            children: [
-              for (final item in lists)
-                Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: ChoiceChip(
-                    label: Text(name(item)),
-                    selected: id(item) == id(selected),
-                    showCheckmark: false,
-                    onSelected: (_) => select(item),
-                  ),
-                ),
-            ],
+        const SizedBox(height: 24),
+        const Text(
+          'Ideas for you',
+          style: TextStyle(
+            fontSize: 20,
+            fontWeight: FontWeight.w600,
+            color: Color(0xff222222),
           ),
         ),
-        const SizedBox(height: 12),
-        widget.preview(selected),
+        const SizedBox(height: 18),
+        for (final item in lists)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 22),
+            child: widget.preview(item),
+          ),
       ],
     );
   }
@@ -593,66 +586,20 @@ class _ProfilePageState extends State<_ProfilePage> {
   }
 
   Widget _collectionTabs(List<Map> lists) {
-    return _ProfileCollectionTabs(lists: lists, preview: _listPreview);
-  }
-
-  Widget _listPreview(Map list) {
-    final ids = _strings(list['projectIds']).toSet();
-    final projects = _records(p['projects'])
-        .where((project) => ids.contains(project['id']))
-        .toList();
-    final images = <String>{
-      for (final project in projects) ...[
-        if (_text(project['cover']).isNotEmpty) _text(project['cover']),
-        ..._strings(project['images']),
-      ],
-    }.take(4).toList();
-    if (projects.isEmpty) return const SizedBox.shrink();
-    final url = _websitePath(
-      '/${Uri.encodeComponent(_text(p['slug']))}/lists/${Uri.encodeComponent(_text(list['id']))}',
-    );
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 22),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  _text(list['name']),
-                  style: const TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-              TextButton(
-                onPressed: () => _open(url),
-                child: const Text('View all ›'),
-              ),
-            ],
-          ),
-          if (images.isNotEmpty)
-            Row(
-              children: [
-                for (final image in images)
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.only(right: 4),
-                      child: InkWell(
-                        onTap: () => _open(url),
-                        child: AspectRatio(
-                          aspectRatio: 1,
-                          child: _image(image),
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-        ],
-      ),
+    return QcIdeasCollections(
+      lists: lists,
+      projects: _records(p['projects']),
+      image: (id) => _image(id),
+      openProject: (project) {
+        final images = <String>{
+          if (_text(project['cover']).isNotEmpty) _text(project['cover']),
+          ..._strings(project['images']),
+        }.toList();
+        final videos = _strings(project['videos']);
+        if (images.isNotEmpty || videos.isNotEmpty) {
+          _gallery(_text(project['name']), images, videos);
+        }
+      },
     );
   }
 

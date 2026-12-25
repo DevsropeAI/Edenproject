@@ -1,3 +1,6 @@
+import {QcReviewLike} from '@/components/qc-review-like';
+import {QcReplyLogo} from '../../components/qc-reply-logo';
+import {QcReviewText} from '../../components/qc-review-text';
 import type { Metadata } from 'next';
 import '@/components/profile-refinement.css';
 import '@/components/profile-header-v2.css';
@@ -216,14 +219,24 @@ export default async function ContractorProfilePage({ params, searchParams }: Pr
               <h3>{review.reviewerName}</h3>
             </div>
             {review.rating !== null && <span className="cp-review-stars" role="img" aria-label={`${review.rating} out of 5 stars`}>
-              {'★'.repeat(review.rating)}{'☆'.repeat(5 - review.rating)}
+              {Array.from({length:5},(_,index)=><span
+                key={index}
+                className={index<review.rating!?'qc-star-filled':'qc-star-empty'}
+                aria-hidden="true">★</span>)}
             </span>}
           </header>
-          <ReadMore text={review.message}/>
+          {review.createdAt && !Number.isNaN(Date.parse(review.createdAt)) && <div className="qc-review-date" style={{fontSize:12,color:'#777',margin:'8px 0 12px'}}>
+            {new Intl.DateTimeFormat('en-US',{month:'long',day:'numeric',year:'numeric',timeZone:'UTC'}).format(new Date(review.createdAt))}
+          </div>}
+          <QcReviewText text={review.message}/>
+          <QcReviewLike slug={c.slug} id={review.id} initialCount={review.likeCount}/>
 
-          {review.businessReply && <div className="cp-review-reply">
-            <strong>Response from {c.businessName}</strong>
-            <ReadMore text={review.businessReply}/>
+          {review.businessReply && <div className="cp-review-reply qc-business-reply">
+            <QcReplyLogo slug={c.slug} name={c.businessName}/>
+            <div className="qc-reply-content">
+              <strong>Comment from {c.businessName}:</strong>
+              <QcReviewText text={review.businessReply}/>
+            </div>
           </div>}
         </article>)}
       </section>}

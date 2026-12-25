@@ -32,7 +32,7 @@ export type ContractorProfile = {
   areas: string[];
   awards: { id: string; name: string; image: string | null }[];
   credentials: { name: string; badge: string | null }[];
-  reviews: { id: string; reviewerName: string; rating: number | null; message: string; businessReply: string }[];
+  reviews: { id: string; reviewerName: string; rating: number | null; message: string; businessReply: string; createdAt: string; likeCount: number }[];
   ideabooks: ContractorIdeabook[];
   stats: { totalProjects: number; totalVideos: number; totalIdeabooks: number; totalFollowers: number };
 };
@@ -106,6 +106,8 @@ export async function getContractor(slug: string): Promise<ContractorProfile | n
         id: text(item?.id), reviewerName: text(item?.reviewerName), message: text(item?.message),
         rating: Number.isInteger(rating) && rating >= 1 && rating <= 5 ? rating : null,
         businessReply: text(item?.businessReply),
+        createdAt: text(item?.createdAt),
+        likeCount: count(item?.likeCount),
       };
     }).filter(item => item.id && item.reviewerName && item.message),
     ideabooks: list(raw.ideabooks).map(item => ({

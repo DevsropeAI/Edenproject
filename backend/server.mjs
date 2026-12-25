@@ -1,3 +1,4 @@
+import {customerReviewBody} from './customer-review-auth.mjs';
 import {createContractorOnboarding} from './contractor-onboarding.mjs';
 import {createSubcontractorApplications} from './subcontractor-applications.mjs';
 import {createAdminOperations} from './admin-operations.mjs';
@@ -398,7 +399,62 @@ export function createApi({
       if(profileSubmission[2]==='messages'){
         return engagement.submitMessage(profileSubmission[1],body);
       }
-      return engagement.submitReview(profileSubmission[1],body);
+      const reviewAuthorization=req.headers.authorization??'';
+
+      if(typeof reviewAuthorization!=='string'||
+        !reviewAuthorization.startsWith('Bearer ')){
+        fail(401,'Sign in to submit a review.');
+      }
+
+      const reviewSession=digest(reviewAuthorization.slice(7));
+
+      const reviewUser=await first(
+        'SELECT users.* FROM sessions JOIN users ON users.id=sessions.user_id WHERE sessions.token=? AND sessions.expires>? AND users.blocked=0',
+        reviewSession,Date.now()
+      );
+
+      const reviewBody=customerReviewBody(reviewUser,body);
+
+      return engagement.submitReview(
+        profileSubmission[1],reviewBody,reviewUser.id
+      );
+    }
+
+    const reviewInteraction=new RegExp('^/api/public-contractors/([a-z0-9-]{1,160})/reviews/([a-f0-9-]{36})/like$').exec(path);
+
+    if(reviewInteraction){
+      if(method!=='GET'&&method!=='POST'){
+        fail(405,'Method not allowed.');
+      }
+
+      const auth=req.headers.authorization??'';
+      let viewer=null;
+
+      if(typeof auth==='string'&&auth.startsWith('Bearer ')){
+        viewer=await first(
+          'SELECT users.* FROM sessions JOIN users ON users.id=sessions.user_id WHERE sessions.token=? AND sessions.expires>? AND users.blocked=0',
+          digest(auth.slice(7)),Date.now()
+        );
+      }
+
+      if(method==='GET'){
+        return engagement.reviewLikeState(
+          reviewInteraction[1],reviewInteraction[2],viewer?.id??null
+        );
+      }
+
+      if(!viewer)fail(401,'Sign in to like reviews.');
+
+      limitAuth(req,'review-like');
+
+      const body=await readJson(req,1024);
+
+      return engagement.reviewLike(
+        reviewInteraction[1],
+        reviewInteraction[2],
+        viewer.id,
+        body?.liked
+      );
     }
 
     if(path==='/api/website-projects'&&method==='GET')return websiteProjects.publicCatalog();

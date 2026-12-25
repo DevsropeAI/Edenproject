@@ -7,6 +7,7 @@ import {
 } from '@/lib/contractor-source';
 import { MediaThumbnail, ShareButton, type GalleryCard, type LinkedVideo, type MediaItem } from './contractor-profile';
 import { ContractorListSearch } from './contractor-list-search';
+import './qc-ideas-v5.css';
 import {HighlightVideo} from './highlight-video';
 
 function youtubeVideoId(value: string) {
@@ -166,21 +167,22 @@ export function ContractorListPreviews({ contractor }: { contractor: ContractorP
     if (!items.length) return [];
     const href = contractorListUrl(contractor.slug, category.id);
     const content = <section className="cp-list-preview" aria-labelledby={`list-${category.id}`}>
+      <p className="qc-ideas-category-label">Ideas for you</p>
       <div className="cp-section-heading">
-        <h3 id={`list-${category.id}`}>{category.name}</h3>
-        <Link href={href}>View all <span aria-hidden="true">›</span><span className="cp-list-sr-only"> {category.name}</span></Link>
+        <h3 id={`list-${category.id}`}><Link href={href}>{category.name}</Link></h3>
+
       </div>
       <div className="cp-list-preview-tiles" style={{ '--tiles': Math.min(items.length, 4) } as React.CSSProperties}>
-        {items.slice(0, 4).map((item, index) => {
+        {items.slice(0, 4).map(item => {
           const image = item.kind === 'image' ? item.src : item.preview;
-          return <Link key={item.key} href={`${href}?media=${index + 1}`} aria-label={item.title || `${item.projectName} ${item.kind === 'image' ? 'photo' : 'video'}`}>
+          return <Link key={item.key} href={href} aria-label={item.title || `${item.projectName} ${item.kind === 'image' ? 'photo' : 'video'}`}>
             {image && <MediaThumbnail key={image} src={image} />}
             {item.kind !== 'image' && <span aria-hidden="true">▶</span>}
           </Link>;
         })}
       </div>
     </section>;
-    return [{ id: category.id, name: category.name, searchText: [category.name, ...projects.map(project => project.name)].join(' ').toLowerCase(), content }];
+    return [{ id: category.id, name: category.name, href, searchText: [category.name, ...projects.map(project => project.name)].join(' ').toLowerCase(), content }];
   });
   return lists.length ? <ContractorListSearch lists={lists} /> : null;
 }

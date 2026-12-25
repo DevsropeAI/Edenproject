@@ -329,7 +329,10 @@ export function createContractorShowcase({db,enabled=false,reviewsEnabled=false,
   async function profileReviews(run,contractorId,publicOnly=false){
     if(!reviewsEnabled)return [];
     return run(
-      `SELECT id,reviewer_name AS reviewerName,rating,message,business_reply AS businessReply,published
+      `SELECT id,reviewer_name AS reviewerName,rating,message,business_reply AS businessReply,published,DATE_FORMAT(created_at,'%Y-%m-%d') AS createdAt,
+       (SELECT COUNT(*) FROM contractor_review_likes l
+        WHERE l.contractor_id=contractor_profile_reviews.contractor_id
+        AND l.review_id=contractor_profile_reviews.id) AS likeCount
        FROM contractor_profile_reviews WHERE contractor_id=?${publicOnly?' AND published=1':''}
        ORDER BY created_at DESC,id DESC`,contractorId
     );

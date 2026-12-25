@@ -28,3 +28,42 @@
 .qc-inbox-notice{color:#28643b}
 .qc-inbox-pagination{display:flex;justify-content:center;align-items:center;gap:16px}
 @media(max-width:700px){.qc-inbox-filters{grid-template-columns:1fr}.qc-inbox-item{padding:14px}.qc-inbox-intro h3{font-size:17px}}
+.qc-inbox-business-reply {
+  margin:16px 0;
+  padding:16px;
+  background:#fafafa;
+  border:1px solid #e5e7eb;
+  border-radius:6px;
+}
+.qc-inbox-business-reply label {
+  display:block;
+  font-size:14px;
+  font-weight:600;
+}
+.qc-inbox-business-reply textarea {
+  display:block;
+  width:100%;
+  box-sizing:border-box;
+  margin-top:8px;
+  padding:12px;
+  border:1px solid #ccc;
+  border-radius:4px;
+  background:#fff;
+  font:inherit;
+  font-weight:400;
+  resize:vertical;
+}
+.qc-inbox-reply-actions {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  margin-top:8px;
+}
+.qc-inbox-reply-actions small {
+  color:#666;
+}
+.qc-inbox-reply-actions button:disabled {
+  opacity:.5;
+  cursor:not-allowed;
+}

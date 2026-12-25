@@ -15,6 +15,7 @@ export default function ProfileInbox({kind,contractors=[],initialSearch=''}){
   const [busy,setBusy]=useState('');
   const [error,setError]=useState('');
   const [notice,setNotice]=useState('');
+  const [replyDrafts,setReplyDrafts]=useState({});
 
   const refresh=useCallback(async()=>{
     const response=await loadProfileInbox(kind,{
@@ -67,6 +68,46 @@ export default function ProfileInbox({kind,contractors=[],initialSearch=''}){
     }
   }
 
+  async function saveBusinessReply(item){
+    if(busy||item.status!=='approved')return;
+
+    const key=item.contractorId+':'+item.id;
+    const businessReply=(
+      replyDrafts[key]??item.businessReply??''
+    ).trim();
+
+    setBusy(item.id);
+    setError('');
+    setNotice('');
+
+    try{
+      const response=await showcaseAction(
+        item.contractorId,
+        'replyToReview',
+        item.id,
+        {businessReply}
+      );
+
+      if(!response.ok)throw Error(response.message);
+
+      setReplyDrafts(previous=>{
+        const next={...previous};
+        delete next[key];
+        return next;
+      });
+
+      setNotice(businessReply
+        ?'Business reply saved.'
+        :'Business reply removed.');
+
+      await refresh();
+    }catch(error){
+      setError(error.message);
+    }finally{
+      setBusy('');
+    }
+  }
+
   return <div className="qc-inbox">
     <div className="qc-inbox-intro">
       <div>
@@ -108,6 +149,8 @@ export default function ProfileInbox({kind,contractors=[],initialSearch=''}){
     <p className="qc-inbox-total">{result.total} {messages?'messages':'reviews'}</p>
 
     {result.items.map(item=>{
+      const replyKey=item.contractorId+':'+item.id;
+      const replyValue=replyDrafts[replyKey]??item.businessReply??'';
       const currentStatus=messages?(item.isRead?'read':'unread'):item.status;
       return <article key={item.contractorId+':'+item.id}
         id={'record-'+item.id}
@@ -136,6 +179,33 @@ export default function ProfileInbox({kind,contractors=[],initialSearch=''}){
         <p className="qc-inbox-message">{item.message}</p>
         {item.completionDate&&<p>Project completed: {item.completionDate}</p>}
 
+        {!messages&&item.status==='approved'&&
+          <div className="qc-inbox-business-reply">
+            <label>
+              Business reply
+              <textarea
+                rows={4}
+                maxLength={3000}
+                disabled={!!busy}
+                value={replyValue}
+                placeholder="Write a public response to this review"
+                onChange={event=>setReplyDrafts(previous=>({
+                  ...previous,
+                  [replyKey]:event.target.value
+                }))}
+              />
+            </label>
+            <div className="qc-inbox-reply-actions">
+              <small>{replyValue.length}/3000</small>
+              <button
+                type="button"
+                disabled={!!busy||
+                  replyValue.trim()===(item.businessReply??'').trim()}
+                onClick={()=>saveBusinessReply(item)}>
+                Save reply
+              </button>
+            </div>
+          </div>}
         <footer>
           <a href={'/contractors/'+item.contractorId}>View contractor</a>
           {messages?<>

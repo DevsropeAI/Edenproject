@@ -1,3 +1,4 @@
+import {setReviewLike,getReviewLikeState} from './contractor-review-interactions.mjs';
 import {randomUUID} from 'node:crypto';
 
 function fail(status,message){
@@ -121,7 +122,7 @@ export function createContractorProfileEngagement({
     });
   }
 
-  async function submitReview(slug,body){
+  async function submitReview(slug,body,reviewerId){
     ready();
     const name=text(body?.name,'Name',120);
     const address=email(body?.email);
@@ -133,12 +134,21 @@ export function createContractorProfileEngagement({
     const completed=completionDate(body?.completionDate);
     return transaction(async(query)=>{
       const owner=await resolveOwner(query,slug);
+      if(!reviewerId){
+        fail(401,'Sign in to submit a review.');
+      }
+
+      if(owner===reviewerId){
+        fail(403,'You cannot review your own business.');
+      }
+
       await checkFrequency(query,'contractor_profile_review_submissions','reviewer_email',owner,address);
+      const reviewId=randomUUID();
       await query(`
         INSERT INTO contractor_profile_review_submissions
         (contractor_id,id,reviewer_name,reviewer_email,rating,message,completion_date)
         VALUES (?,?,?,?,?,?,?)
-      `,owner,randomUUID(),name,address,rating,message,completed);
+      `,owner,reviewId,name,address,rating,message,completed);
       return {success:true,status:'pending'};
     });
   }
@@ -168,13 +178,16 @@ export function createContractorProfileEngagement({
   async function reviews(contractorId){
     ready();
     return run(`
-      SELECT id,reviewer_name AS name,reviewer_email AS email,
-      rating,message,DATE_FORMAT(completion_date,'%Y-%m-%d') AS completionDate,
-      moderation_status AS status,created_at AS createdAt,
-      moderated_at AS moderatedAt
-      FROM contractor_profile_review_submissions
-      WHERE contractor_id=?
-      ORDER BY created_at DESC,id DESC LIMIT 200
+      SELECT m.id,m.reviewer_name AS name,m.reviewer_email AS email,
+      m.rating,m.message,DATE_FORMAT(m.completion_date,'%Y-%m-%d') AS completionDate,
+      m.moderation_status AS status,m.created_at AS createdAt,
+      m.moderated_at AS moderatedAt,
+      COALESCE(r.business_reply,'') AS businessReply
+      FROM contractor_profile_review_submissions m
+      LEFT JOIN contractor_profile_reviews r
+        ON r.contractor_id=m.contractor_id AND r.id=m.id
+      WHERE m.contractor_id=?
+      ORDER BY m.created_at DESC,m.id DESC LIMIT 200
     `,contractorId);
   }
 
@@ -198,7 +211,7 @@ export function createContractorProfileEngagement({
 
     const fields=isMessage
       ?'m.sender_name AS name,m.sender_email AS email,m.sender_phone AS phone,m.is_read AS isRead'
-      :"m.reviewer_name AS name,m.reviewer_email AS email,m.rating,m.moderation_status AS status,DATE_FORMAT(m.completion_date,'%Y-%m-%d') AS completionDate,m.moderated_at AS moderatedAt";
+      :"m.reviewer_name AS name,m.reviewer_email AS email,m.rating,m.moderation_status AS status,DATE_FORMAT(m.completion_date,'%Y-%m-%d') AS completionDate,m.moderated_at AS moderatedAt,COALESCE(r.business_reply,'') AS businessReply";
 
     const conditions=['1=1'];
     const args=[];
@@ -237,6 +250,7 @@ export function createContractorProfileEngagement({
     const source=' FROM '+table+' m'+
       ' LEFT JOIN contractor_showcase_profiles s ON s.contractor_id=m.contractor_id'+
       ' LEFT JOIN contractor_public_profiles p ON p.contractor_id=m.contractor_id'+
+      (isMessage?'':' LEFT JOIN contractor_profile_reviews r ON r.contractor_id=m.contractor_id AND r.id=m.id')+
       ' WHERE '+conditions.join(' AND ');
 
     const [total]=await run('SELECT COUNT(*) AS n'+source,...args);
@@ -281,6 +295,73 @@ export function createContractorProfileEngagement({
     if(submission)fail(409,'Manage customer reviews through Review Submissions.');
   }
 
+
+  async function replyToReview(contractorId,id,body){
+    ready();
+    id=validateId(id);
+
+    if(typeof body?.businessReply !== 'string'){
+      fail(400,'Enter a valid business reply.');
+    }
+
+    const reply=body.businessReply.trim();
+
+    if(reply.length>3000){
+      fail(400,'Business reply cannot exceed 3000 characters.');
+    }
+
+    return transaction(async(query)=>{
+      const [submission]=await query(
+        "SELECT id,moderation_status FROM contractor_profile_review_submissions WHERE contractor_id=? AND id=? FOR UPDATE",
+        contractorId,id
+      );
+
+      if(!submission){
+        fail(404,'Review unavailable.');
+      }
+
+      if(submission.moderation_status!=='approved'){
+        fail(409,'Approve this review before replying.');
+      }
+
+      const [published]=await query(
+        "SELECT id FROM contractor_profile_reviews WHERE contractor_id=? AND id=? AND published=1 FOR UPDATE",
+        contractorId,id
+      );
+
+      if(!published){
+        fail(404,'Published review unavailable.');
+      }
+
+      await query(
+        "UPDATE contractor_profile_reviews SET business_reply=? WHERE contractor_id=? AND id=?",
+        reply,contractorId,id
+      );
+
+      return {success:true,businessReply:reply};
+    });
+  }
+
+  async function reviewLike(slug,id,userId,liked){
+    ready();
+    validateId(id);
+
+    return transaction(async(query)=>{
+      const owner=await resolveOwner(query,slug);
+      return setReviewLike(query,owner,id,userId,liked);
+    });
+  }
+
+  async function reviewLikeState(slug,id,userId=null){
+    ready();
+    validateId(id);
+
+    return transaction(async(query)=>{
+      const owner=await resolveOwner(query,slug);
+      return getReviewLikeState(query,owner,id,userId);
+    });
+  }
+
   async function moderateReview(contractorId,id,status){
     validateId(id);
     if(!['approved','rejected'].includes(status)){
@@ -317,7 +398,6 @@ export function createContractorProfileEngagement({
     });
   }
 
-  return {
-    submitMessage,submitReview,messages,markRead,reviews,moderateReview,assertManualReview,adminInbox,adminCounts
+  return {reviewLike,reviewLikeState,submitMessage,submitReview,messages,markRead,reviews,moderateReview,replyToReview,assertManualReview,adminInbox,adminCounts
   };
 }

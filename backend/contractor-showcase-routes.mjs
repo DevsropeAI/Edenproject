@@ -38,6 +38,15 @@ export async function contractorShowcaseRoute({showcase,engagement,path,method,r
     return engagement.markRead(contractorId,messageRead[1]);
   }
 
+  const reviewReply=/^\/review-replies\/([a-f0-9-]{36})$/.exec(suffix);
+  if(reviewReply){
+    if(method!=='POST')fail(405,'Method not allowed.');
+    if(!engagement)fail(503,'Profile engagement unavailable.');
+    return engagement.replyToReview(
+      contractorId,reviewReply[1],await read()
+    );
+  }
+
   const reviewDecision=/^\/review-submissions\/([a-f0-9-]{36})$/.exec(suffix);
   if(reviewDecision){
     if(method!=='POST')fail(405,'Method not allowed.');

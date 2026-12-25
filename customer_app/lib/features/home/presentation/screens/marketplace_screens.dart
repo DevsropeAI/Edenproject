@@ -57,7 +57,6 @@ Future<void> signOut(BuildContext context, WidgetRef ref) async {
   }
 }
 
-const _mint = Color(0xFFEAF5ED);
 final _money = NumberFormat.simpleCurrency(name: 'CAD');
 final _date = DateFormat('EEE, MMM d • h:mm a');
 String bookingDateLabel(Booking booking) =>

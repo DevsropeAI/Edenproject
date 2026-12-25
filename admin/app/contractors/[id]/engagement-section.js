@@ -9,6 +9,8 @@ export default function EngagementSection({request,kind,refresh}){
   const [loading,setLoading]=useState(true);
   const [busy,setBusy]=useState(null);
   const [error,setError]=useState('');
+  const [replyDrafts,setReplyDrafts]=useState({});
+  const [replyNotice,setReplyNotice]=useState('');
 
   const load=useCallback(async()=>{
     setLoading(true);
@@ -34,6 +36,36 @@ export default function EngagementSection({request,kind,refresh}){
     finally{setBusy(null);}
   }
 
+  async function saveReply(item){
+    if(busy)return;
+
+    setBusy(item.id);
+    setError('');
+    setReplyNotice('');
+
+    try{
+      const businessReply=replyDrafts[item.id]??
+        item.businessReply??'';
+
+      await request('replyToReview',item.id,{
+        businessReply
+      });
+
+      setReplyNotice(
+        businessReply.trim()
+          ? 'Business reply saved.'
+          : 'Business reply removed.'
+      );
+
+      await load();
+      await refresh?.();
+    }catch(e){
+      setError(e.message);
+    }finally{
+      setBusy(null);
+    }
+  }
+
   return <section className={ui.panel}>
     <header className={ui.panelHeader}>
       <div>
@@ -43,6 +75,7 @@ export default function EngagementSection({request,kind,refresh}){
       <button type="button" className="button-secondary" onClick={load} disabled={loading||!!busy}>Refresh</button>
     </header>
     {error&&<p role="alert" className={ui.error}>{error}</p>}
+    {replyNotice&&<p role="status">{replyNotice}</p>}
     {loading&&<p>Loading...</p>}
     {!loading&&!items.length&&!error&&<p>{messages?'No messages yet.':'No customer review submissions yet.'}</p>}
     {!loading&&items.map(item=><article className={ui.review} key={item.id}>
@@ -53,6 +86,44 @@ export default function EngagementSection({request,kind,refresh}){
       {!messages&&<p style={{color:'#b7791f',fontSize:20}}>{'★'.repeat(item.rating)}{'☆'.repeat(5-item.rating)}</p>}
       {item.completionDate&&<p>Project completed: {item.completionDate}</p>}
       <p style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{item.message}</p>
+      {!messages&&item.status==='approved'&&
+        <div style={{marginTop:16}}>
+          <label style={{display:'block',fontWeight:600}}>
+            Business reply
+            <textarea
+              rows={4}
+              maxLength={3000}
+              disabled={!!busy}
+              value={replyDrafts[item.id]??item.businessReply??''}
+              onChange={event=>setReplyDrafts(previous=>({
+                ...previous,
+                [item.id]:event.target.value
+              }))}
+              style={{
+                display:'block',
+                width:'100%',
+                marginTop:8,
+                padding:10,
+                border:'1px solid #ccc',
+                borderRadius:4,
+                resize:'vertical'
+              }}
+              placeholder="Write a public response to this customer"
+            />
+          </label>
+          <small>
+            {(replyDrafts[item.id]??item.businessReply??'').length}/3000
+          </small>
+          <div className={ui.actions}>
+            <button
+              type="button"
+              className="button-primary"
+              disabled={!!busy}
+              onClick={()=>saveReply(item)}>
+              Save business reply
+            </button>
+          </div>
+        </div>}
       <div className={ui.actions}>
         {messages?!item.isRead&&<button type="button" className="button-primary" disabled={!!busy} onClick={()=>update(item)}>Mark as read</button>:<>
           {item.status!=='approved'&&<button type="button" className="button-primary" disabled={!!busy} onClick={()=>update(item,'approved')}>Approve</button>}

@@ -2,6 +2,7 @@
 
 import {useEffect,useRef,useState,type FormEvent} from 'react';
 import styles from './profile-engagement.module.css';
+import {QcReviewSignin} from './qc-review-signin';
 
 type Props={
   slug:string;
@@ -18,6 +19,8 @@ export function ProfileEngagement({slug,businessName,kind,className,autoOpen=fal
   const [success,setSuccess]=useState(false);
   const [error,setError]=useState('');
   const review=kind==='reviews';
+  const [reviewCustomer,setReviewCustomer]=useState('');
+  const [checkingSession,setCheckingSession]=useState(false);
 
   useEffect(()=>{
     if(!autoOpen || review)return;
@@ -30,6 +33,21 @@ export function ProfileEngagement({slug,businessName,kind,className,autoOpen=fal
     setError('');
     setSuccess(false);
     dialog.current?.showModal();
+
+    if(review){
+      setCheckingSession(true);
+      setReviewCustomer('');
+
+      fetch('/api/review-session',{cache:'no-store'})
+        .then(response=>response.json())
+        .then(data=>{
+          if(data.authenticated){
+            setReviewCustomer(data.name||'Customer');
+          }
+        })
+        .catch(()=>{})
+        .finally(()=>setCheckingSession(false));
+    }
   }
 
   async function submit(event:FormEvent<HTMLFormElement>){
@@ -46,6 +64,10 @@ export function ProfileEngagement({slug,businessName,kind,className,autoOpen=fal
         body:JSON.stringify({...values,...(review?{rating}:{})})
       });
       const data=await response.json();
+      if(response.status===401&&review){
+        setReviewCustomer('');
+      }
+
       if(!response.ok)throw Error(data.message||'Could not submit.');
       setSuccess(true);
     }catch(e){setError(e instanceof Error?e.message:'Please try again.');}
@@ -65,15 +87,26 @@ export function ProfileEngagement({slug,businessName,kind,className,autoOpen=fal
           <h3>{review?'Thank you for your review!':'Message sent!'}</h3>
           <p>{review?'Your review will appear after approval.':'Your message has been received.'}</p>
           <button type="button" className={styles.submit} onClick={()=>dialog.current?.close()}>Done</button>
-        </div>:<form onSubmit={submit}>
+        </div>:review&&checkingSession
+          ?<p role="status">Checking your account...</p>
+          :review&&!reviewCustomer
+            ?<QcReviewSignin onSignedIn={name=>{
+                setReviewCustomer(name);
+                setError('');
+              }}/>
+            :<form onSubmit={submit}>
           {review&&<fieldset className={styles.rating}>
             <legend>Overall rating</legend>
             <div className={styles.stars}>
               {[1,2,3,4,5].map(value=><button key={value} type="button" aria-label={`${value} stars`} aria-pressed={rating===value} onClick={()=>setRating(value)} className={value<=rating?styles.selected:''}>★</button>)}
             </div>
           </fieldset>}
-          <label>Your name<input name="name" autoComplete="name" required maxLength={120} placeholder="Full name"/></label>
-          <label>Email address<input name="email" type="email" autoComplete="email" required maxLength={254} placeholder="Email address"/></label>
+          {review
+            ?<p>Reviewing as <strong>{reviewCustomer}</strong></p>
+            :<>
+              <label>Your name<input name="name" autoComplete="name" required maxLength={120} placeholder="Full name"/></label>
+              <label>Email address<input name="email" type="email" autoComplete="email" required maxLength={254} placeholder="Email address"/></label>
+            </>}
           {review?<small>Your email will not appear on your public review.</small>:<label>Phone number (optional)<input name="phone" type="tel" autoComplete="tel" maxLength={35}/></label>}
           {review&&<label>Project completion date (optional)<input type="date" name="completionDate" max={new Date().toISOString().slice(0,10)}/></label>}
           <label>{review?'Your review':'Your message'}<textarea name="message" required rows={5} maxLength={review?3000:5000} placeholder={review?'Describe your experience...':'Tell us about your project...'}/></label>

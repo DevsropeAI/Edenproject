@@ -54,6 +54,7 @@ export async function showcaseAction(contractorId,action,id=null,body={}){
   else if(action==='markMessageRead'&&id)suffix='/messages';
   else if(action==='getReviewSubmissions'&&!id){method='GET';suffix='/review-submissions';}
   else if(action==='moderateReview'&&id)suffix='/review-submissions';
+  else if(action==='replyToReview'&&id)suffix='/review-replies';
   else if(action==='saveReview'&&id)suffix='/reviews';
   else if(action==='deleteReview'&&id){method='DELETE';suffix='/reviews';}
   else if(action.startsWith('save:')&&entityKinds.includes(action.slice(5)))suffix='/'+action.slice(5);
@@ -66,7 +67,7 @@ export async function showcaseAction(contractorId,action,id=null,body={}){
       '/contractor-showcase/'+contractorId+suffix+(id?'/'+id:''),
       {method,signal:AbortSignal.timeout(30000),...(method==='POST'?{body:JSON.stringify(body)}:{})}
     );
-    if(method!=='GET'&&['profile','logo','publication','slug'].includes(action))revalidatePath('/contractors/'+contractorId);
+    if(method!=='GET'&&['profile','logo','publication','slug','replyToReview'].includes(action))revalidatePath('/contractors/'+contractorId);
     return {ok:true,data};
   }catch(error){
     if(error.name==='TimeoutError')return {ok:false,message:'The backend took too long to respond. Try again.'};
