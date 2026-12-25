@@ -205,7 +205,7 @@ test('service and area lists are trimmed and de-duplicated',()=>{
 });
 
 test('only the prompt sections are editable lists',()=>{
-  assert.deepEqual(Object.keys(entities),['projects','videos','credentials','ideabooks']);
+  assert.deepEqual(Object.keys(entities),['projects','videos','awards','credentials','ideabooks']);
   assert.equal(link('',''),'');
 });
 

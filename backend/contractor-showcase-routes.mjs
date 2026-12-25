@@ -49,7 +49,7 @@ export async function contractorShowcaseRoute({showcase,engagement,path,method,r
     if(method!=='GET')fail(405,'Method not allowed.');
     return showcase.get(contractorId);
   }
-  const section=/^\/sections\/(profile|business|projects|videos|credentials|ideabooks|list-categories|services|areas|reviews|summary)$/.exec(suffix);
+  const section=/^\/sections\/(profile|business|projects|videos|credentials|awards|ideabooks|list-categories|services|areas|reviews|summary)$/.exec(suffix);
   if(section&&method==='GET')return showcase.get(contractorId,section[1]);
   if(method==='POST'){
     if(suffix==='/profile')return showcase.saveProfile(contractorId,await read());

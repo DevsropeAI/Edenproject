@@ -1,0 +1,251 @@
+const fs=require('fs');
+const assert=require('node:assert/strict');
+
+const roots=['lib','customer_app/lib'];
+const staged=new Map();
+
+const widget=String.raw`
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/network/api_client.dart';
+import '../../../../core/config/app_config.dart';
+
+final qcDiscoveryProvider=FutureProvider.autoDispose<Map<String,dynamic>>((ref) async {
+  final api=ref.watch(apiClientProvider);
+  final responses=await Future.wait([
+    api.get('/public-contractors'),
+    api.get('/services'),
+  ]);
+  final directory=responses[0].data;
+  final catalogue=responses[1].data;
+  return {
+    'professionals':directory is Map ? directory['professionals'] : [],
+    'services':catalogue is List ? catalogue : catalogue is Map ? catalogue['services'] : [],
+  };
+});
+
+List<Map> qcRecords(dynamic value)=>value is List ? value.whereType<Map>().toList() : [];
+
+String qcCover(Map pro){
+  final slug=pro['slug']?.toString()??'';
+  final cover=pro['cover']?.toString()??'';
+  if(slug.isEmpty || cover.isEmpty)return '';
+  final base=AppConfig.apiBaseUrl.replaceFirst(RegExp(r'/$'),'');
+  return '$base/public-contractors/\${Uri.encodeComponent(slug)}/media/\${Uri.encodeComponent(cover)}';
+}
+
+class QcFindPros extends ConsumerStatefulWidget {
+  const QcFindPros({super.key,required this.onSearch});
+  final void Function(String area,String service) onSearch;
+
+  @override
+  ConsumerState<QcFindPros> createState()=>_QcFindProsState();
+}
+
+class _QcFindProsState extends ConsumerState<QcFindPros>{
+  final location=TextEditingController();
+  String service='';
+
+  @override
+  void dispose(){
+    location.dispose();
+    super.dispose();
+  }
+
+  Widget picture(Map? pro){
+    final url=pro==null?'':qcCover(pro);
+    return Container(
+      width:104,
+      height:112,
+      padding:const EdgeInsets.all(5),
+      decoration:BoxDecoration(
+        color:Colors.white,
+        borderRadius:BorderRadius.circular(5),
+        boxShadow:const [BoxShadow(color:Colors.black26,blurRadius:8)],
+      ),
+      child:Column(
+        children:[
+          Expanded(
+            child:url.isEmpty
+              ? const Center(child:Icon(Icons.business_outlined,size:34,color:Color(0xFF50786B)))
+              : Image.network(url,width:double.infinity,fit:BoxFit.cover,
+                  errorBuilder:(_,_,_)=>const Center(child:Icon(Icons.business_outlined))),
+          ),
+          const SizedBox(height:7),
+          Text(pro?['name']?.toString()??'Quality Pros',
+            maxLines:1,overflow:TextOverflow.ellipsis,
+            style:const TextStyle(fontSize:11,color:Colors.black87,fontWeight:FontWeight.w600)),
+        ],
+      ),
+    );
+  }
+
+  InputDecoration decoration(String hint,IconData icon)=>InputDecoration(
+    hintText:hint,
+    hintStyle:const TextStyle(fontSize:14,color:Colors.black54),
+    prefixIcon:Icon(icon,size:19,color:Colors.black54),
+    filled:true,
+    fillColor:Colors.white,
+    contentPadding:const EdgeInsets.symmetric(horizontal:12,vertical:10),
+    border:OutlineInputBorder(
+      borderRadius:BorderRadius.circular(3),
+      borderSide:BorderSide.none,
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context){
+    final data=ref.watch(qcDiscoveryProvider);
+    final pros=qcRecords(data.asData?.value['professionals']);
+    final services=qcRecords(data.asData?.value['services']);
+    final areas=<String>{
+      for(final pro in pros)
+        if(pro['areas'] is List)
+          ...((pro['areas'] as List).whereType<String>()),
+    }.toList()..sort();
+    final options=<String,String>{
+      for(final item in services)
+        if(item['id']!=null && item['title']!=null)
+          item['id'].toString():item['title'].toString(),
+    };
+    final pictures=pros.where((pro)=>qcCover(pro).isNotEmpty).take(3).toList();
+    Map? at(int i)=>i<pictures.length?pictures[i]:null;
+
+    return Container(
+      width:double.infinity,
+      margin:const EdgeInsets.symmetric(vertical:16),
+      color:const Color(0xFF073B33),
+      padding:const EdgeInsets.fromLTRB(20,26,20,26),
+      child:Column(
+        crossAxisAlignment:CrossAxisAlignment.stretch,
+        children:[
+          SizedBox(
+            height:150,
+            child:Stack(
+              alignment:Alignment.center,
+              children:[
+                Positioned(left:12,top:22,child:Transform.rotate(angle:-.19,child:picture(at(1)))),
+                Positioned(right:12,top:22,child:Transform.rotate(angle:.19,child:picture(at(2)))),
+                Positioned(top:4,child:picture(at(0))),
+                Positioned(bottom:8,child:Container(
+                  padding:const EdgeInsets.symmetric(horizontal:18,vertical:7),
+                  decoration:BoxDecoration(color:const Color(0xFF073B33),borderRadius:BorderRadius.circular(20)),
+                  child:const Text('Quality Pros',style:TextStyle(color:Colors.white,fontWeight:FontWeight.w600)),
+                )),
+              ],
+            ),
+          ),
+          const SizedBox(height:16),
+          const Text('Find top-tier pros near you',
+            textAlign:TextAlign.center,
+            style:TextStyle(color:Colors.white,fontSize:22,height:1.25,fontWeight:FontWeight.w600)),
+          const SizedBox(height:22),
+          const Text('Location',style:TextStyle(color:Colors.white,fontSize:13)),
+          const SizedBox(height:6),
+          TextField(
+            controller:location,
+            style:const TextStyle(color:Colors.black87,fontSize:15),
+            decoration:decoration('Enter your city',Icons.location_on_outlined).copyWith(
+              suffixIcon:PopupMenuButton<String>(
+                icon:const Icon(Icons.keyboard_arrow_down,color:Colors.black54),
+                enabled:areas.isNotEmpty,
+                onSelected:(value)=>location.text=value,
+                itemBuilder:(_)=>areas.map((area)=>PopupMenuItem(value:area,child:Text(area))).toList(),
+              ),
+            ),
+          ),
+          const SizedBox(height:12),
+          const Text('Professional category',style:TextStyle(color:Colors.white,fontSize:13)),
+          const SizedBox(height:6),
+          DropdownButtonFormField<String>(
+            initialValue:options.containsKey(service)?service:'',
+            isExpanded:true,
+            decoration:decoration('All professionals',Icons.work_outline),
+            dropdownColor:Colors.white,
+            style:const TextStyle(color:Colors.black87,fontSize:15),
+            items:[
+              const DropdownMenuItem(value:'',child:Text('All professionals')),
+              for(final entry in options.entries)
+                DropdownMenuItem(value:entry.key,child:Text(entry.value,overflow:TextOverflow.ellipsis)),
+            ],
+            onChanged:(value)=>setState(()=>service=value??''),
+          ),
+          if(data.isLoading)
+            const Padding(padding:EdgeInsets.only(top:10),child:LinearProgressIndicator()),
+          if(data.hasError)
+            TextButton(
+              onPressed:()=>ref.invalidate(qcDiscoveryProvider),
+              child:const Text('Retry loading professionals',style:TextStyle(color:Colors.white)),
+            ),
+          const SizedBox(height:14),
+          SizedBox(
+            height:44,
+            child:FilledButton(
+              style:FilledButton.styleFrom(
+                backgroundColor:const Color(0xFF009B83),
+                foregroundColor:Colors.white,
+                shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(3)),
+              ),
+              onPressed:data.isLoading||data.hasError?null:(){
+                FocusScope.of(context).unfocus();
+                widget.onSearch(location.text.trim(),service);
+              },
+              child:const Text('Find Quality Pros',style:TextStyle(fontSize:16,fontWeight:FontWeight.w600)),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+`.replaceAll('\\${','${');
+
+for(const root of roots){
+ const folder=root+'/features/home/presentation/screens/';
+ const file=folder+'contractor_public_profile.dart';
+ let s=fs.readFileSync(file,'utf8').replace(/\r\n/g,'\n');
+ assert.ok(!s.includes('QcFindPros('),'Discovery already installed');
+ s="import 'qc_find_pros.dart';\n"+s;
+
+ if(root.startsWith('customer_app')){
+   s="import 'customer_pros.dart';\n"+s;
+   const anchor='                      if (books.isNotEmpty)\n';
+   assert.equal(s.split(anchor).length,2);
+   s=s.replace(anchor,`                      QcFindPros(
+                        onSearch: (area, service) {
+                          Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) => ProsResultsScreen(
+                                initialService: service,
+                                initialArea: area,
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+`+anchor);
+ }else{
+   s="import 'qc_pros_results.dart';\n"+s;
+   const anchor="                      _section('reviews',";
+   assert.equal(s.split(anchor).length,2);
+   s=s.replace(anchor,`                      QcFindPros(
+                        onSearch: (area, service) {
+                          Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) => QcProsResults(
+                                area: area,
+                                service: service,
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+`+anchor);
+ }
+ staged.set(file,s);
+ staged.set(folder+'qc_find_pros.dart',widget);
+}
+for(const [file,content] of staged){
+ fs.writeFileSync(file,content,'utf8');
+ console.log('Updated '+file);
+}

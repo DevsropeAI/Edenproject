@@ -5,7 +5,7 @@ import {revalidatePath} from 'next/cache';
 import {sessionCookie,validSession} from '../admin-auth';
 import {adminRequest} from './admin-api';
 
-const entityKinds=['projects','videos','credentials','ideabooks','list-categories'];
+const entityKinds=['projects','videos','credentials','awards','ideabooks','list-categories'];
 
 export async function loadProfileInbox(kind,options={}){
   if(!validSession((await cookies()).get(sessionCookie)?.value)){
@@ -43,7 +43,7 @@ export async function showcaseAction(contractorId,action,id=null,body={}){
   let method='POST';
   let suffix;
   if(action==='get'){method='GET';suffix='';}
-  else if(action==='getSection'&&['profile','business','projects','videos','credentials','ideabooks','list-categories','services','areas','reviews','summary'].includes(body.section)){
+  else if(action==='getSection'&&['profile','business','projects','videos','credentials','awards','ideabooks','list-categories','services','areas','reviews','summary'].includes(body.section)){
     method='GET';suffix='/sections/'+body.section;
   }
   else if(['profile','publication','services','areas','reorder','logo','slug'].includes(action))suffix='/'+action;

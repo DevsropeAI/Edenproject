@@ -1,6 +1,6 @@
 'use client';
 
-import {useRef,useState,type FormEvent} from 'react';
+import {useEffect,useRef,useState,type FormEvent} from 'react';
 import styles from './profile-engagement.module.css';
 
 type Props={
@@ -8,15 +8,22 @@ type Props={
   businessName:string;
   kind:'messages'|'reviews';
   className?:string;
+  autoOpen?:boolean;
 };
 
-export function ProfileEngagement({slug,businessName,kind,className}:Props){
+export function ProfileEngagement({slug,businessName,kind,className,autoOpen=false}:Props){
   const dialog=useRef<HTMLDialogElement>(null);
   const [rating,setRating]=useState(0);
   const [busy,setBusy]=useState(false);
   const [success,setSuccess]=useState(false);
   const [error,setError]=useState('');
   const review=kind==='reviews';
+
+  useEffect(()=>{
+    if(!autoOpen || review)return;
+    const element=dialog.current;
+    if(element && !element.open)element.showModal();
+  },[autoOpen,review]);
 
   function open(){
     setRating(0);

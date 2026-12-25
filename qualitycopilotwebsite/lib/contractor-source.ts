@@ -14,6 +14,7 @@ export type ContractorListCategory = { id: string; name: string; projectIds: str
 export type ContractorProfile = {
   slug: string;
   businessName: string;
+  businessCategory: string;
   mainServices: string[];
   serviceIds: string[];
   about: string;
@@ -29,6 +30,7 @@ export type ContractorProfile = {
   mainVideoId: string | null;
   services: string[];
   areas: string[];
+  awards: { id: string; name: string; image: string | null }[];
   credentials: { name: string; badge: string | null }[];
   reviews: { id: string; reviewerName: string; rating: number | null; message: string; businessReply: string }[];
   ideabooks: ContractorIdeabook[];
@@ -71,6 +73,7 @@ export async function getContractor(slug: string): Promise<ContractorProfile | n
   return {
     slug: text(raw.slug) || slug,
     businessName: text(raw.businessName) || 'Contractor',
+    businessCategory: text(raw.businessCategory),
     mainServices: strings(raw.mainServices),
     serviceIds: strings(raw.serviceIds),
     about: text(raw.about),
@@ -95,6 +98,7 @@ export async function getContractor(slug: string): Promise<ContractorProfile | n
     })),
     services: strings(raw.services),
     areas: strings(raw.areas),
+    awards: list(raw.awards).map(item => ({ id: text(item?.id), name: text(item?.name), image: id(item?.image) })).filter(item => item.id && item.name),
     credentials: list(raw.credentials).map(item => ({ name: text(item?.name), badge: id(item?.badge) })),
     reviews: list(raw.reviews).map(item => {
       const rating = count(item?.rating);

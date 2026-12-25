@@ -7,6 +7,7 @@ export const metadata = { title: 'Find local pros' };
 export default async function Pros({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const params = await searchParams;
   const service = param(params.service);
+  const area = param(params.area);
   const results = Boolean(service) || param(params.view) === 'results';
   const [catalogue, directory] = await Promise.all([getServices(), results ? getDirectory() : null]);
   const projects = new Map<string, { name: string; image: string; tags: string[] }[]>();
@@ -21,5 +22,5 @@ export default async function Pros({ searchParams }: { searchParams: Promise<Rec
     projects: projects.get(pro.slug) ?? [],
   })) ?? null;
   const services = catalogue?.map(item => ({ ...item, imageUrl: servicePreviewImage(item) ?? undefined })) ?? null;
-  return <MobilePros key={`${results}:${service}`} services={services} professionals={professionals} results={results} initialService={service} />;
+  return <MobilePros key={`${results}:${service}:${area}`} services={services} professionals={professionals} results={results} initialService={service} initialArea={area} />;
 }

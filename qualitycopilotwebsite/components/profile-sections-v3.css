@@ -1,0 +1,94 @@
+@media (max-width: 767px) {
+  .cp-profile .cp-main > .cp-section {
+    padding: 20px 16px;
+    margin: 0;
+    border: 0;
+    border-bottom: 12px solid #f1f1f1;
+    background: #fff;
+    border-radius: 0;
+  }
+
+  .cp-profile .cp-section h2 {
+    font-size: 16px;
+    line-height: 1.4;
+    font-weight: 600;
+    letter-spacing: 0;
+  }
+
+  .cp-profile .cp-section-heading {
+    align-items: center;
+    margin-bottom: 14px;
+  }
+
+  .cp-profile #about {
+    font-size: 16px;
+    line-height: 1.5;
+  }
+
+  .cp-profile .cp-details {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 16px;
+    margin: 12px 0 0;
+  }
+
+  .cp-profile .cp-details dt {
+    font-size: 14px;
+    font-weight: 600;
+    color: #222;
+    margin-bottom: 5px;
+  }
+
+  .cp-profile .cp-details dd {
+    margin: 0;
+    font-size: 15px;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+  }
+
+  .cp-profile .cp-socials {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .cp-profile .cp-socials a {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    border: 1px solid #ddd;
+    border-radius: 50%;
+    color: #222;
+    background: #fff;
+  }
+
+  .cp-profile .cp-list {
+    padding: 0;
+    list-style: none;
+    font-size: 15px;
+    line-height: 1.6;
+  }
+
+  .cp-profile .cp-list li {
+    padding: 6px 0;
+  }
+
+  .cp-profile .cp-badges img {
+    width: 64px;
+    height: 64px;
+    object-fit: contain;
+  }
+
+  .cp-profile .cp-review {
+    padding: 16px 0;
+    border-bottom: 1px solid #e8e8e8;
+    font-size: 15px;
+    line-height: 1.5;
+  }
+
+  .cp-profile .cp-review-stars {
+    color: #c49a45;
+  }
+}

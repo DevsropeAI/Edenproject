@@ -21,6 +21,7 @@ export const showcaseSections=[
   ['services','Services provided'],
   ['areas','Areas served'],
   ['credentials','Credentials'],
+  ['awards','Quality Pro Awards'],
   ['reviews','Reviews'],
   ['ideabooks','Ideabooks'],
   ['summary','Calculated information']
@@ -55,9 +56,17 @@ const entityConfigs={
     detail:item=>item.videoUrl,
     thumb:['video_thumbnail']
   },
+  awards:{
+    singular:'award',
+    intro:'Manage official Quality Pro Awards displayed on the public contractor profile.',
+    fields:[['name','Award name','text',180,true]],
+    media:[['award_image','Award image','image',true]],
+    title:item=>item.name,
+    thumb:['award_image']
+  },
   credentials:{
     singular:'credential',
-    intro:'Licences, certifications, memberships and awards.',
+    intro:'Licences, certifications and professional memberships.',
     fields:[['name','Credential name','text',180,true]],
     media:[['credential_badge','Credential / badge image','image',true]],
     title:item=>item.name,
@@ -343,6 +352,167 @@ function Publication({contractorId,identity,refresh,run,busy,setMessage,publicSi
   );
 }
 
+
+function MainProfileVideo({data,contractorId,request,refresh,run,busy,setError,setMessage,onSelected}){
+  const selected=data.profile?.mainVideoId||'';
+  const current=(data.videos??[]).find(video=>video.id===selected);
+  const [url,setUrl]=useState(current?.videoUrl??'');
+  const [thumbnail,setThumbnail]=useState(()=>existingItems(contractorId,data.media??[],'video_thumbnail',selected||null));
+  const [choice,setChoice]=useState(selected);
+  const pending=useRef(null);
+
+  function resetThumbnail(items){
+    thumbnail.forEach(item=>{if(item.file)URL.revokeObjectURL(item.url);});
+    setThumbnail(items);
+  }
+
+  async function assign(id){
+    const latest=await request('getSection',null,{section:'profile'});
+    await request('profile',null,{...latest.profile,mainVideoId:id});
+    onSelected(id);
+    const next=await refresh();
+    if((next.profile?.mainVideoId||'')!==id){
+      throw Error('Main video assignment could not be verified.');
+    }
+    setChoice(id);
+    return next;
+  }
+
+  async function saveLink(){
+    await run(async()=>{
+      const value=url.trim();
+      let parsed;
+      try{
+        parsed=new URL(value);
+      }catch{
+        throw Error('Enter a valid YouTube or Google Drive URL.');
+      }
+      const hosts=['youtube.com','www.youtube.com','m.youtube.com','youtu.be','drive.google.com'];
+      if(parsed.protocol!=='https:'||!hosts.includes(parsed.hostname)||parsed.username||parsed.password){
+        throw Error('Use an HTTPS YouTube or Google Drive video link.');
+      }
+
+      const latest=await request('getSection',null,{section:'profile'});
+      const existing=(latest.videos??[]).find(video=>video.videoUrl===value);
+
+      if(!pending.current||pending.current.url!==value){
+        pending.current={url:value,id:crypto.randomUUID()};
+      }
+
+      const result=existing
+        ?{id:existing.id}
+        :await request('save:videos',null,{
+          title:'Main Profile Video',
+          videoUrl:value,
+          importId:pending.current.id
+        });
+
+      if(!result?.id)throw Error('Video creation was not confirmed.');
+
+      const original=(latest.media??[])
+        .filter(item=>item.ownerType==='video_thumbnail'&&item.ownerId===result.id)
+        .map(item=>item.id);
+
+      const items=thumbnail.filter(item=>item.file||original.includes(item.id));
+
+      if(items.length||result.id===selected){
+        await commitMedia({
+          request,
+          contractorId,
+          ownerType:'video_thumbnail',
+          ownerId:result.id,
+          original,
+          items,
+          single:true,
+          onProgress:setMessage
+        });
+      }
+
+      const next=await assign(result.id);
+      setThumbnail(existingItems(contractorId,next.media??[],'video_thumbnail',result.id));
+      pending.current=null;
+      setMessage('Main profile video saved.');
+    });
+  }
+
+  async function selectExisting(){
+    await run(async()=>{
+      const next=await assign(choice);
+      const video=(next.videos??[]).find(item=>item.id===choice);
+      setUrl(video?.videoUrl??'');
+      resetThumbnail(existingItems(contractorId,next.media??[],'video_thumbnail',choice||null));
+      pending.current=null;
+      setMessage('Main profile video updated.');
+    });
+  }
+
+  async function remove(){
+    await run(async()=>{
+      await assign('');
+      setUrl('');
+      resetThumbnail([]);
+      pending.current=null;
+      setMessage('Main video removed. Original video preserved.');
+    });
+  }
+
+  return (
+    <section style={{padding:18,border:'1px solid #dce2e9',borderRadius:10,marginBottom:20}}>
+      <h3 style={{marginTop:0}}>Main Profile Video</h3>
+      <p>Add a highlight video directly to the public profile.</p>
+      <fieldset disabled={busy} style={{border:0,padding:0,margin:0,minWidth:0}}>
+        <label>
+          YouTube or Google Drive URL
+          <input
+            type="url"
+            value={url}
+            maxLength={500}
+            placeholder="https://"
+            onChange={event=>setUrl(event.target.value)}
+            style={{display:'block',width:'100%',padding:12,marginTop:8}}
+          />
+        </label>
+        <p className={ui.hint}>
+          Use a public or unlisted YouTube video, or a Google Drive video shared with anyone who has the link.
+        </p>
+        <MediaField
+          label="Video thumbnail (optional)"
+          hint="JPEG, PNG or WebP, up to 2 MB."
+          single
+          items={thumbnail}
+          onChange={setThumbnail}
+          disabled={busy}
+          onError={setError}
+        />
+        <div className={ui.actions}>
+          <button type="button" className="button-primary" disabled={busy||!url.trim()} onClick={saveLink}>
+            Save Main Video
+          </button>
+          {selected&&(
+            <button type="button" disabled={busy} onClick={remove}>
+              Remove Video
+            </button>
+          )}
+        </div>
+        <hr style={{margin:'20px 0'}}/>
+        <label>
+          Or choose an existing video
+          <select value={choice} onChange={event=>setChoice(event.target.value)}
+            style={{display:'block',width:'100%',padding:12,marginTop:8}}>
+            <option value="">No main profile video</option>
+            {(data.videos??[]).map(video=>(
+              <option key={video.id} value={video.id}>{video.title}</option>
+            ))}
+          </select>
+        </label>
+        <button type="button" disabled={busy||choice===selected} onClick={selectExisting}>
+          Apply Selection
+        </button>
+      </fieldset>
+    </section>
+  );
+}
+
 export default function ShowcaseEditor({contractorId,initialData,section='all',onBusyChange,publicSiteUrl='',loadSections=false}){
   const router=useRouter();
   const inFlight=useRef(false);
@@ -518,29 +688,8 @@ export default function ShowcaseEditor({contractorId,initialData,section='all',o
             <div><h2>Profile information</h2><p>How the business is introduced at the top of its profile.</p></div>
           </header>
           <Carousel items={covers} label="Cover photos"/>
+          <MainProfileVideo key={contractorId} {...shared} onSelected={id=>set('mainVideoId',id)}/>
           <form onSubmit={event=>{event.preventDefault();saveProfile(true);}}>
-            <section style={{padding:'18px',border:'1px solid #dce2e9',borderRadius:'10px',marginBottom:'20px'}}>
-              <h3 style={{marginTop:0}}>Main Profile Video</h3>
-              <p>Choose one video to display before the contractor's projects on the website and app.</p>
-              <label>
-                Featured video
-                <select
-                  value={profile.mainVideoId??''}
-                  onChange={event=>set('mainVideoId',event.target.value)}
-                  style={{display:'block',width:'100%',padding:'12px',marginTop:'8px'}}
-                >
-                  <option value="">No main profile video</option>
-                  {(data.videos??[]).map(video=>
-                    <option key={video.id} value={video.id}>{video.title}</option>
-                  )}
-                </select>
-              </label>
-              <p style={{fontSize:'13px',color:'#64748b'}}>
-                To upload a new video or add a YouTube or Google Drive link,
-                use the Videos section first, then select it here and save.
-                Removing this selection does not delete the original video.
-              </p>
-            </section>
             <fieldset className={ui.form} disabled={busy}>
               {text('businessName','Business / contractor name',{max:160,required:true})}
               <ServicePicker options={data.mainServices?.options??[]} value={profile.mainServiceIds}

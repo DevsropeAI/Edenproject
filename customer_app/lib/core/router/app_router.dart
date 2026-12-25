@@ -189,6 +189,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => ProsResultsScreen(
           key: ValueKey(state.uri),
           initialService: state.uri.queryParameters['service'] ?? '',
+          initialArea: state.uri.queryParameters['area'] ?? '',
         ),
       ),
       GoRoute(

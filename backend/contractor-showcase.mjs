@@ -151,6 +151,12 @@ export const entities={
     }),
     media:['video_file','video_thumbnail']
   },
+  awards:{
+    table:'contractor_showcase_awards',max:200,label:'award',
+    select:'id,name,sort_order AS sortOrder',
+    validate:body=>({name:text(body?.name,'award name',180)}),
+    media:['award_image']
+  },
   credentials:{
     table:'contractor_showcase_credentials',max:200,label:'credential',
     select:'id,name,sort_order AS sortOrder',
@@ -174,6 +180,7 @@ export const ownerTypes={
   video_file:{entity:'videos',single:true,kind:'video'},
   video_thumbnail:{entity:'videos',single:true,kind:'image'},
   credential_badge:{entity:'credentials',single:true,kind:'image'},
+  award_image:{entity:'awards',single:true,kind:'image'},
   ideabook_cover:{entity:'ideabooks',single:true,kind:'image'},
   ideabook_image:{entity:'ideabooks',single:false,kind:'image'}
 };
@@ -1052,7 +1059,7 @@ export function createContractorShowcase({db,enabled=false,reviewsEnabled=false,
       JOIN contractor_showcase_profiles s ON s.contractor_id=p.contractor_id`;
     const visible='p.published=1 AND u.contractor=1 AND u.blocked=0';
     const [profiles,services,areas,projects]=await Promise.all([
-      query(`SELECT p.slug,s.business_name AS name,s.business_category AS category,
+      query(`SELECT p.slug,s.business_name AS name,s.business_category AS category,s.about AS description,
         (SELECT m.id FROM contractor_showcase_media m WHERE m.contractor_id=u.id AND m.owner_type='cover_photo'
           ORDER BY m.sort_order,m.created_at,m.id LIMIT 1) AS cover
         ${reviewsEnabled?`, (SELECT AVG(r.rating) FROM contractor_profile_reviews r
@@ -1078,8 +1085,8 @@ export function createContractorShowcase({db,enabled=false,reviewsEnabled=false,
         ${published} JOIN contractor_showcase_projects j ON j.contractor_id=u.id
         WHERE ${visible} ORDER BY j.sort_order,j.created_at DESC,j.id`)
     ]);
-    const professionals=new Map(profiles.map(({slug,name,category,hasLogo,cover,rating,reviewCount})=>[
-      slug,{slug,name,category,hasLogo:Boolean(hasLogo),serviceIds:[],areas:[],
+    const professionals=new Map(profiles.map(({slug,name,category,description,hasLogo,cover,rating,reviewCount})=>[
+      slug,{slug,name,category,...(description?{description:String(description).slice(0,500)}:{}),hasLogo:Boolean(hasLogo),serviceIds:[],areas:[],
         ...(cover?{cover}:{}),...(rating!=null?{rating:Number(rating)}:{}),
         ...(reviewCount!=null?{reviewCount:Number(reviewCount)}:{})}
     ]));
@@ -1134,6 +1141,7 @@ export function createContractorShowcase({db,enabled=false,reviewsEnabled=false,
     return {
       slug:row.slug,
       businessName:row.business_name,
+      businessCategory:row.business_category??'',
       mainServices:selected.map(serviceId=>options.find(item=>item.id===serviceId)?.title).filter(Boolean),
       serviceIds:selected,
       about:row.about,
@@ -1166,6 +1174,9 @@ export function createContractorShowcase({db,enabled=false,reviewsEnabled=false,
       })),
       services:await names('contractor_showcase_services'),
       areas:await names('contractor_showcase_areas'),
+      awards:(lists.awards??[]).map(item=>({
+        id:item.id,name:item.name,image:one('award_image',item.id)
+      })),
       credentials:lists.credentials.map(item=>({
         name:item.name,badge:one('credential_badge',item.id)
       })),

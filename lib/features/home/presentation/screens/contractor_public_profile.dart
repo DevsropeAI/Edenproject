@@ -1,7 +1,13 @@
+import 'qc_profile_reviews.dart';
+import 'qc_message_dialog.dart';
+import 'qc_pros_results.dart';
+import 'qc_find_pros.dart';
+
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -65,6 +71,68 @@ class ContractorPublicProfile extends ConsumerWidget {
       );
 }
 
+final qcPublishedProfileProvider = FutureProvider.autoDispose
+    .family<Map<String, dynamic>?, String>((ref, slug) async {
+      final api = ref.watch(apiClientProvider);
+      final response = await api.get(
+        '/public-contractors/${Uri.encodeComponent(slug)}',
+      );
+
+      final raw = response.data;
+      if (raw is! Map) return null;
+
+      final value = raw['profile'] is Map ? raw['profile'] : raw;
+      if (value is! Map || value['slug'] == null) return null;
+
+      final result = Map<String, dynamic>.from(value);
+
+      try {
+        final materials = await api.get(
+          '/materials?supplier=${Uri.encodeComponent(slug)}',
+        );
+        if (materials.data is Map) {
+          result['materials'] = materials.data['materials'];
+        }
+      } catch (_) {
+        result['materialsUnavailable'] = true;
+      }
+
+      return result;
+    });
+
+class QcPublishedProfileScreen extends ConsumerWidget {
+  const QcPublishedProfileScreen({super.key, required this.slug});
+  final String slug;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final data = ref.watch(qcPublishedProfileProvider(slug));
+    return Scaffold(
+      backgroundColor: Colors.white,
+      appBar: AppBar(
+        backgroundColor: Colors.white,
+        foregroundColor: Colors.black,
+        title: const Text(
+          'Professional profile',
+          style: TextStyle(fontSize: 18),
+        ),
+      ),
+      body: data.when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (_, _) => Center(
+          child: TextButton(
+            onPressed: () => ref.invalidate(qcPublishedProfileProvider(slug)),
+            child: const Text('Retry loading profile'),
+          ),
+        ),
+        data: (profile) => profile == null
+            ? const Center(child: Text('This profile is unavailable.'))
+            : _ProfilePage(profile: profile, isOwner: false),
+      ),
+    );
+  }
+}
+
 const _ink = Color(0xFF16171F);
 const _muted = Color(0xFF646B64);
 const _soft = Color(0xFFEAF4D9);
@@ -77,7 +145,8 @@ List<Map> _records(dynamic value) =>
 String _text(dynamic value) => value is String ? value : '';
 
 class _ProfilePage extends StatefulWidget {
-  const _ProfilePage({required this.profile});
+  const _ProfilePage({required this.profile, this.isOwner = true});
+  final bool isOwner;
   final Map<String, dynamic> profile;
   @override
   State<_ProfilePage> createState() => _ProfilePageState();
@@ -221,6 +290,92 @@ class _ProfileCollectionTabsState extends State<_ProfileCollectionTabs> {
 
 class _ProfilePageState extends State<_ProfilePage> {
   final _keys = <String, GlobalKey>{};
+  String _qcActiveSection = 'projects';
+
+  final _qcScrollController = ScrollController();
+  final _qcViewportKey = GlobalKey();
+  final _qcTabsKey = GlobalKey();
+  bool _qcNavigating = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _qcScrollController.addListener(_qcTrackSection);
+  }
+
+  @override
+  void dispose() {
+    _qcScrollController.removeListener(_qcTrackSection);
+    _qcScrollController.dispose();
+    super.dispose();
+  }
+
+  void _qcTrackSection() {
+    if (!mounted || _qcNavigating) return;
+
+    final viewport = _qcViewportKey.currentContext?.findRenderObject();
+
+    if (viewport is! RenderBox || !viewport.hasSize) return;
+
+    final viewportTop = viewport.localToGlobal(Offset.zero).dy;
+    final threshold = viewportTop + 70;
+
+    String active = 'projects';
+    double nearest = double.negativeInfinity;
+
+    for (final entry in _keys.entries) {
+      final box = entry.value.currentContext?.findRenderObject();
+
+      if (box is! RenderBox || !box.attached || !box.hasSize) continue;
+
+      final top = box.localToGlobal(Offset.zero).dy;
+
+      if (top <= threshold && top > nearest) {
+        nearest = top;
+        active = entry.key;
+      }
+    }
+
+    if (active != _qcActiveSection) {
+      setState(() => _qcActiveSection = active);
+    }
+  }
+
+  Future<void> _qcNavigate(String id) async {
+    if (!_qcScrollController.hasClients) return;
+
+    final target = _keys[id]?.currentContext?.findRenderObject();
+    final viewport = _qcViewportKey.currentContext?.findRenderObject();
+
+    if (target is! RenderBox ||
+        viewport is! RenderBox ||
+        !target.hasSize ||
+        !viewport.hasSize)
+      return;
+
+    final position = _qcScrollController.position;
+    final targetTop = target.localToGlobal(Offset.zero).dy;
+    final viewportTop = viewport.localToGlobal(Offset.zero).dy;
+
+    final destination = (position.pixels + targetTop - viewportTop - 61)
+        .clamp(0.0, position.maxScrollExtent)
+        .toDouble();
+
+    _qcNavigating = true;
+    setState(() => _qcActiveSection = id);
+
+    try {
+      await _qcScrollController.animateTo(
+        destination,
+        duration: const Duration(milliseconds: 350),
+        curve: Curves.easeInOut,
+      );
+    } finally {
+      _qcNavigating = false;
+      if (mounted) _qcTrackSection();
+    }
+  }
+
   bool _expanded = false;
   bool _videos = false;
   bool _tagsExpanded = false;
@@ -272,7 +427,7 @@ class _ProfilePageState extends State<_ProfilePage> {
     width: double.infinity,
     padding: const EdgeInsets.symmetric(vertical: 20),
     decoration: const BoxDecoration(
-      border: Border(bottom: BorderSide(color: _line)),
+      border: Border(bottom: BorderSide(color: Color(0xFFF1F1F1), width: 12)),
     ),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -281,12 +436,12 @@ class _ProfilePageState extends State<_ProfilePage> {
           Text(
             title,
             style: const TextStyle(
-              fontSize: 20,
-              fontWeight: FontWeight.w700,
-              letterSpacing: -.4,
+              fontSize: 16,
+              fontWeight: FontWeight.w600,
+              letterSpacing: 0,
             ),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
         ],
         ...children,
       ],
@@ -701,9 +856,9 @@ class _ProfilePageState extends State<_ProfilePage> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       ClipRRect(
-                        borderRadius: BorderRadius.circular(12),
+                        borderRadius: BorderRadius.circular(4),
                         child: AspectRatio(
-                          aspectRatio: 1.4,
+                          aspectRatio: videos ? 1.6 : 1,
                           child: Stack(
                             fit: StackFit.expand,
                             children: [
@@ -791,22 +946,6 @@ class _ProfilePageState extends State<_ProfilePage> {
     );
   }
 
-  Widget _ratingStars(num rating) => Row(
-    mainAxisSize: MainAxisSize.min,
-    children: List.generate(5, (index) {
-      final value = rating - index;
-      return Icon(
-        value >= 1
-            ? Icons.star
-            : value >= 0.5
-            ? Icons.star_half
-            : Icons.star_border,
-        size: 19,
-        color: const Color(0xFFA86900),
-      );
-    }),
-  );
-
   Widget _logo() {
     final logo = _text(p['logo']);
     Widget fallback = Center(
@@ -829,8 +968,8 @@ class _ProfilePageState extends State<_ProfilePage> {
       } catch (_) {}
     }
     return Container(
-      width: 124,
-      height: 124,
+      width: 116,
+      height: 116,
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         color: Colors.white,
@@ -848,34 +987,126 @@ class _ProfilePageState extends State<_ProfilePage> {
     );
   }
 
+  Widget _qcHighlight() {
+    final videos = _records(p['videos']);
+    final selected = _text(p['mainVideoId']);
+    final matches = videos.where(
+      (v) => selected.isNotEmpty && _text(v['id']) == selected,
+    );
+    if (matches.isEmpty) return const SizedBox.shrink();
+
+    final video = matches.first;
+    final file = _text(video['file']);
+    final url = _text(video['url']);
+    final source = file.isNotEmpty ? _media(file) : url;
+    if (source.isEmpty) return const SizedBox.shrink();
+
+    final thumbnail = _text(video['thumbnail']);
+    final covers = _strings(p['coverImages']);
+    String poster = thumbnail.isNotEmpty ? _media(thumbnail) : '';
+
+    if (poster.isEmpty) {
+      final uri = Uri.tryParse(url);
+      if (uri != null) {
+        String? id;
+        if (uri.host == 'youtu.be' && uri.pathSegments.isNotEmpty) {
+          id = uri.pathSegments.first;
+        } else if ([
+          'youtube.com',
+          'www.youtube.com',
+          'm.youtube.com',
+        ].contains(uri.host)) {
+          id = uri.queryParameters['v'];
+          if (id == null &&
+              uri.pathSegments.length > 1 &&
+              ['shorts', 'embed', 'live'].contains(uri.pathSegments.first)) {
+            id = uri.pathSegments[1];
+          }
+        }
+        if (id != null && RegExp(r'^[A-Za-z0-9_-]{11}$').hasMatch(id)) {
+          poster = 'https://i.ytimg.com/vi/$id/hqdefault.jpg';
+        }
+      }
+    }
+
+    if (poster.isEmpty && covers.isNotEmpty) poster = _media(covers.first);
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      child: AspectRatio(
+        aspectRatio: 16 / 9,
+        child: Material(
+          color: const Color(0xFF222222),
+          child: InkWell(
+            onTap: () => _open(source),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                if (poster.isNotEmpty)
+                  Image.network(
+                    poster,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                  ),
+                const ColoredBox(color: Color(0x44000000)),
+                Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 60,
+                        height: 60,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: Colors.black26,
+                          border: Border.all(color: Colors.white, width: 2),
+                        ),
+                        child: const Icon(
+                          Icons.play_arrow,
+                          size: 36,
+                          color: Colors.white,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      const Text(
+                        'Watch my Highlight Video',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 17,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final stats = p['stats'] is Map ? p['stats'] as Map : {};
-    final covers = _strings(p['coverImages']);
     final services = _strings(p['services']);
     final areas = _strings(p['areas']);
     final credentials = _records(p['credentials']);
+    final awards = _records(p['awards']);
     final books = _records(p['ideabooks']);
     final reviews = _records(p['reviews']);
     final materials = _records(p['materials']);
     final lists = _records(p['listCategories']);
-    final ratings = reviews
-        .map((review) => review['rating'])
-        .whereType<num>()
-        .where((rating) => rating >= 1 && rating <= 5)
-        .toList();
-    final averageRating = ratings.isEmpty
-        ? 0.0
-        : ratings.reduce((a, b) => a + b) / ratings.length;
     final sections = <String, String>{
-      if (_text(p['about']).isNotEmpty) 'about': 'About Us',
       'projects': 'Projects',
+      if (_text(p['about']).isNotEmpty) 'about': 'About Us',
       if (materials.isNotEmpty || p['materialsUnavailable'] == true)
         'materials': 'Materials',
       if (lists.isNotEmpty) 'lists': 'Lists',
       'business': 'Business',
       if (services.isNotEmpty) 'services': 'Services',
       if (areas.isNotEmpty) 'areas': 'Areas',
+      if (awards.isNotEmpty) 'awards': 'Awards',
       if (credentials.isNotEmpty) 'credentials': 'Credentials',
       'reviews': 'Reviews',
       if (books.isNotEmpty) 'ideabooks': 'Ideabooks',
@@ -892,396 +1123,674 @@ class _ProfilePageState extends State<_ProfilePage> {
         builder: (context) => DefaultTextStyle(
           style: Theme.of(context).textTheme.bodyMedium!
               .copyWith(fontSize: 14, height: 1.6),
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                LayoutBuilder(
-                  builder: (context, constraints) {
-                    final coverWidth = constraints.maxWidth + 32;
-                    final coverHeight = coverWidth / (covers.isEmpty ? 3 : 3.8);
-                    return Column(
-                      children: [
-                        SizedBox(
-                          height: coverHeight + 40,
-                          child: Stack(
-                            clipBehavior: Clip.none,
-                            alignment: Alignment.topCenter,
-                            children: [
-                              Positioned(
-                                left: -16,
-                                right: -16,
-                                top: 0,
-                                height: coverHeight,
-                                child: covers.isEmpty
-                                    ? const DecoratedBox(
-                                        decoration: BoxDecoration(
-                                          gradient: LinearGradient(
-                                            colors: [_soft, Color(0xFFF7F8F6)],
-                                          ),
-                                        ),
-                                      )
-                                    : PageView(
-                                        children: covers.map(_image).toList(),
-                                      ),
-                              ),
-                              Positioned(bottom: 0, child: _logo()),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 14),
-                        Text(
-                          name,
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(
-                            fontSize: 24,
-                            height: 1.14,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: -.72,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        Wrap(
-                          alignment: WrapAlignment.center,
-                          spacing: 6,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            _ratingStars(averageRating),
-                            Text(
-                              '${ratings.isEmpty ? "No ratings yet" : averageRating.toStringAsFixed(1)} (${reviews.length} reviews)',
-                              style: const TextStyle(
-                                fontSize: 13,
-                                color: _muted,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          '${stats['totalProjects'] ?? 0} Projects · ${materials.length} Materials · ${stats['totalFollowers'] ?? 0} Followers',
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(fontSize: 13, color: _muted),
-                        ),
-                        if (_strings(p['mainServices']).isNotEmpty)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 6),
-                            child: Text(
-                              _strings(p['mainServices']).join(' · '),
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(
-                                fontSize: 13,
-                                color: _forest,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                        const SizedBox(height: 16),
-                      ],
-                    );
-                  },
-                ),
-                Wrap(
-                  alignment: WrapAlignment.center,
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    OutlinedButton.icon(
-                      onPressed: () async {
-                        const site = String.fromEnvironment(
-                          'EDEN_WEBSITE_URL',
-                          defaultValue: 'https://qualitycopilot.ca',
-                        );
-                        await Clipboard.setData(
-                          ClipboardData(
-                            text:
-                                '${site.replaceAll(RegExp(r'/+$'), '')}/${p['slug']}',
-                          ),
-                        );
-                        if (context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text('Profile link copied.'),
-                            ),
-                          );
-                        }
-                      },
-                      icon: const Icon(Icons.share_outlined, size: 16),
-                      label: const Text('Share'),
-                    ),
-                    if (_text(p['website']).isNotEmpty)
-                      OutlinedButton(
-                        onPressed: () => _open(_text(p['website'])),
-                        child: const Text('Website ↗'),
-                      ),
-                    if (_text(p['phone']).isNotEmpty)
-                      OutlinedButton(
-                        onPressed: () => _open('tel:${p['phone']}'),
-                        child: const Text('Call'),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 22),
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: [
-                      for (final section in sections.entries)
-                        Padding(
-                          padding: const EdgeInsets.only(right: 18),
-                          child: TextButton(
-                            onPressed: () {
-                              final target = _keys[section.key]?.currentContext;
-                              if (target != null) {
-                                Scrollable.ensureVisible(
-                                  target,
-                                  duration: const Duration(milliseconds: 300),
-                                );
-                              }
-                            },
-                            child: Text(
-                              section.value,
-                              style: const TextStyle(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w600,
-                                color: _muted,
-                              ),
-                            ),
-                          ),
-                        ),
-                    ],
+
+          child: CustomScrollView(
+            key: _qcViewportKey,
+            controller: _qcScrollController,
+            slivers: [
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                  child: QcProfileHeader(
+                    profile: p,
+                    logo: _logo(),
+                    image: (id) => _image(id),
+                    open: _open,
+                    customer: !widget.isOwner,
                   ),
                 ),
-                const Divider(height: 1, color: _line),
-                for (final video
-                    in _records(p['videos'])
-                        .where(
-                          (item) =>
-                              _text(p['mainVideoId']).isNotEmpty &&
-                              _text(item['id']) == _text(p['mainVideoId']) &&
-                              (_text(item['file']).isNotEmpty ||
-                                  _text(item['url']).isNotEmpty),
-                        )
-                        .take(1))
-                  _section('main-video', '', [
-                    AspectRatio(
-                      aspectRatio: 16 / 9,
-                      child: InkWell(
-                        onTap: () {
-                          final file = _text(video['file']);
-                          _open(
-                            file.isNotEmpty
-                                ? _videoUrl(file)
-                                : _text(video['url']),
-                          );
-                        },
-                        child: Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            const ColoredBox(color: Colors.black),
-                            if (_text(video['thumbnail']).isNotEmpty)
-                              Image.network(
-                                _media(_text(video['thumbnail'])),
-                                fit: BoxFit.cover,
-                                errorBuilder: (_, _, _) =>
-                                    const SizedBox.shrink(),
-                              ),
-                            const Center(
-                              child: CircleAvatar(
-                                radius: 28,
-                                backgroundColor: Colors.black54,
-                                child: Icon(
-                                  Icons.play_arrow_rounded,
-                                  color: Colors.white,
-                                  size: 36,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
+              ),
+              SliverPersistentHeader(
+                key: _qcTabsKey,
+                pinned: true,
+                delegate: _QcStickyTabsDelegate(
+                  child: Container(
+                    height: 53,
+                    decoration: const BoxDecoration(
+                      color: Colors.white,
+                      border: Border(
+                        top: BorderSide(color: Color(0xFFE5E5E5)),
+                        bottom: BorderSide(color: Color(0xFFE5E5E5)),
                       ),
                     ),
-                    const SizedBox(height: 10),
-                    Text(
-                      _text(video['title']),
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ]),
-                _section('projects', '', [
-                  Row(
-                    children: [
-                      ChoiceChip(
-                        label: Text(
-                          '${_records(p['projects']).length} Projects',
-                        ),
-                        selected: !_videos,
-                        onSelected: (_) => setState(() => _videos = false),
-                      ),
-                      const SizedBox(width: 8),
-                      ChoiceChip(
-                        label: Text('${_records(p['videos']).length} Videos'),
-                        selected: _videos,
-                        onSelected: (_) => setState(() => _videos = true),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  if (!_videos) _projectTags(),
-                  _cards(
-                    _records(p[_videos ? 'videos' : 'projects']),
-                    videos: _videos,
-                  ),
-                ]),
-                if (materials.isNotEmpty || p['materialsUnavailable'] == true)
-                  _section('materials', '${materials.length} Materials', [
-                    if (p['materialsUnavailable'] == true)
-                      const Text('Materials are temporarily unavailable.'),
-                    if (materials.isNotEmpty) _materialCards(materials),
-                  ]),
-                if (lists.isNotEmpty)
-                  _section('lists', 'Lists', [_collectionTabs(lists)]),
-                if (_text(p['about']).isNotEmpty)
-                  _section('about', '', [
-                    Text(
-                      _text(p['about']),
-                      maxLines: _expanded ? null : 3,
-                      overflow: _expanded ? null : TextOverflow.ellipsis,
-                    ),
-                    TextButton(
-                      onPressed: () => setState(() => _expanded = !_expanded),
-                      child: Text(_expanded ? 'Read less' : 'Read more'),
-                    ),
-                  ]),
-                _section('business', 'Business Details', [
-                  _detail('Business Name', name),
-                  _detail(
-                    'Followers',
-                    '${stats['totalFollowers'] ?? 0} Followers',
-                  ),
-                  if (_text(p['phone']).isNotEmpty)
-                    _detail(
-                      'Phone Number',
-                      p['phone'],
-                      url: 'tel:${p['phone']}',
-                    ),
-                  if (_records(p['socialLinks']).isNotEmpty)
-                    Wrap(
-                      spacing: 12,
-                      children: [
-                        for (final link in _records(p['socialLinks']))
-                          TextButton(
-                            onPressed: () => _open(_text(link['url'])),
-                            child: Text(_text(link['label'])),
-                          ),
-                      ],
-                    ),
-                  if (_text(p['website']).isNotEmpty)
-                    _detail('Website', p['website'], url: p['website']),
-                  if (_text(p['address']).isNotEmpty)
-                    _detail('Address', p['address']),
-                ]),
-                if (services.isNotEmpty)
-                  _section('services', 'Services Provided', [
-                    Wrap(
-                      spacing: 24,
-                      runSpacing: 8,
-                      children: services.map((s) => Text(s)).toList(),
-                    ),
-                  ]),
-                if (areas.isNotEmpty)
-                  _section('areas', 'Areas Served', [
-                    Wrap(
-                      spacing: 24,
-                      runSpacing: 8,
-                      children: areas.map((s) => Text(s)).toList(),
-                    ),
-                  ]),
-                if (credentials.isNotEmpty)
-                  _section('credentials', 'Credentials', [
-                    Text(
-                      '${credentials.length} Credentials',
-                      style: const TextStyle(color: _muted, fontSize: 13),
-                    ),
-                    for (final item in credentials)
-                      ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        leading: SizedBox(
-                          width: 42,
-                          height: 42,
-                          child: _text(item['badge']).isEmpty
-                              ? const Icon(
-                                  Icons.verified_outlined,
-                                  color: _forest,
-                                )
-                              : _image(item['badge']),
-                        ),
-                        title: Text(_text(item['name'])),
-                      ),
-                  ]),
-                _section('reviews', '${reviews.length} Reviews', [
-                  _ratingStars(averageRating),
-                  const SizedBox(height: 8),
-                  if (reviews.isEmpty)
-                    const Text(
-                      'No published reviews yet.',
-                      style: TextStyle(color: _muted),
-                    ),
-                  for (final review in reviews)
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.symmetric(vertical: 16),
-                      decoration: const BoxDecoration(
-                        border: Border(bottom: BorderSide(color: _line)),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
                         children: [
-                          Text(
-                            _text(review['reviewerName']),
-                            style: const TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          if (review['rating'] is num)
-                            _ratingStars(review['rating'] as num),
-                          const SizedBox(height: 8),
-                          Text(_text(review['message'])),
-                          if (_text(review['businessReply']).isNotEmpty)
-                            Container(
-                              width: double.infinity,
-                              margin: const EdgeInsets.only(top: 12),
-                              padding: const EdgeInsets.all(12),
-                              color: const Color(0xFFF7F8F6),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'Response from $name',
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w700,
+                          for (final section in sections.entries)
+                            InkWell(
+                              onTap: () => _qcNavigate(section.key),
+                              child: Container(
+                                alignment: Alignment.center,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 16,
+                                ),
+                                decoration: BoxDecoration(
+                                  border: Border(
+                                    bottom: BorderSide(
+                                      width: 3,
+                                      color: _qcActiveSection == section.key
+                                          ? Colors.black
+                                          : Colors.transparent,
                                     ),
                                   ),
-                                  Text(_text(review['businessReply'])),
-                                ],
+                                ),
+                                child: Text(
+                                  section.value,
+                                  style: TextStyle(
+                                    fontSize: 16,
+                                    color: Colors.black,
+                                    fontWeight: _qcActiveSection == section.key
+                                        ? FontWeight.w600
+                                        : FontWeight.w400,
+                                  ),
+                                ),
                               ),
                             ),
                         ],
                       ),
                     ),
-                ]),
-                if (books.isNotEmpty)
-                  _section('ideabooks', '${books.length} Ideabooks', [
-                    _cards(books, ideabooks: true),
-                  ]),
-              ],
-            ),
+                  ),
+                ),
+              ),
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _qcHighlight(),
+                      _section('projects', '', [
+                        Row(
+                          children: [
+                            ChoiceChip(
+                              label: Text(
+                                '${_records(p['projects']).length} Projects',
+                              ),
+                              selected: !_videos,
+                              onSelected: (_) =>
+                                  setState(() => _videos = false),
+                            ),
+                            const SizedBox(width: 8),
+                            ChoiceChip(
+                              label: Text(
+                                '${_records(p['videos']).length} Videos',
+                              ),
+                              selected: _videos,
+                              onSelected: (_) => setState(() => _videos = true),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        if (!_videos) _projectTags(),
+                        _cards(
+                          _records(p[_videos ? 'videos' : 'projects']),
+                          videos: _videos,
+                        ),
+                      ]),
+                      if (materials.isNotEmpty ||
+                          p['materialsUnavailable'] == true)
+                        _section('materials', '${materials.length} Materials', [
+                          if (p['materialsUnavailable'] == true)
+                            const Text(
+                              'Materials are temporarily unavailable.',
+                            ),
+                          if (materials.isNotEmpty) _materialCards(materials),
+                        ]),
+                      if (lists.isNotEmpty)
+                        _section('lists', 'Lists', [_collectionTabs(lists)]),
+                      if (_text(p['about']).isNotEmpty)
+                        _section('about', '', [
+                          Text(
+                            _text(p['about']),
+                            maxLines: _expanded ? null : 3,
+                            overflow: _expanded ? null : TextOverflow.ellipsis,
+                          ),
+                          TextButton(
+                            onPressed: () =>
+                                setState(() => _expanded = !_expanded),
+                            child: Text(_expanded ? 'Read less' : 'Read more'),
+                          ),
+                        ]),
+                      _section('business', 'Business Details', [
+                        if (_text(p['businessCategory']).isNotEmpty)
+                          _detail('Category', p['businessCategory']),
+
+                        if (_text(p['phone']).isNotEmpty)
+                          _detail(
+                            'Phone Number',
+                            p['phone'],
+                            url: 'tel:${p['phone']}',
+                          ),
+
+                        if (_text(p['website']).isNotEmpty)
+                          _detail('Website', p['website'], url: p['website']),
+                        if (_text(p['address']).isNotEmpty)
+                          _detail('Address', p['address']),
+                        if (_records(p['socialLinks']).isNotEmpty)
+                          Wrap(
+                            spacing: 12,
+                            runSpacing: 8,
+                            children: [
+                              for (final link in _records(p['socialLinks']))
+                                Tooltip(
+                                  message: _text(link['label']),
+                                  child: InkWell(
+                                    onTap: () => _open(_text(link['url'])),
+                                    borderRadius: BorderRadius.circular(20),
+                                    child: Container(
+                                      width: 34,
+                                      height: 34,
+                                      alignment: Alignment.center,
+                                      decoration: const BoxDecoration(
+                                        color: Color(0xFF777777),
+                                        shape: BoxShape.circle,
+                                      ),
+                                      child: Text(
+                                        _qcSocialSymbol(_text(link['label'])),
+                                        style: const TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                      ]),
+                      if (services.isNotEmpty)
+                        _section('services', 'Services Provided', [
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: services
+                                .map(
+                                  (s) => Padding(
+                                    padding: const EdgeInsets.only(bottom: 12),
+                                    child: Text(
+                                      s,
+                                      style: const TextStyle(
+                                        fontSize: 16,
+                                        height: 1.45,
+                                        color: Color(0xFF292929),
+                                      ),
+                                    ),
+                                  ),
+                                )
+                                .toList(),
+                          ),
+                        ]),
+                      if (areas.isNotEmpty)
+                        _section('areas', 'Areas Served', [
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: areas
+                                .map(
+                                  (s) => Padding(
+                                    padding: const EdgeInsets.only(bottom: 12),
+                                    child: Text(
+                                      s,
+                                      style: const TextStyle(
+                                        fontSize: 16,
+                                        height: 1.45,
+                                        color: Color(0xFF292929),
+                                      ),
+                                    ),
+                                  ),
+                                )
+                                .toList(),
+                          ),
+                        ]),
+                      if (awards.isNotEmpty)
+                        _section(
+                          'awards',
+                          '${awards.length} Quality Pro ${awards.length == 1 ? "Award" : "Awards"}',
+                          [
+                            SingleChildScrollView(
+                              scrollDirection: Axis.horizontal,
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  for (final award in awards)
+                                    Padding(
+                                      padding: const EdgeInsets.only(right: 16),
+                                      child: SizedBox(
+                                        width: 76,
+                                        child: Column(
+                                          children: [
+                                            SizedBox(
+                                              width: 64,
+                                              height: 64,
+                                              child:
+                                                  _text(award['image']).isEmpty
+                                                  ? const Icon(
+                                                      Icons
+                                                          .emoji_events_outlined,
+                                                      size: 40,
+                                                    )
+                                                  : _image(award['image']),
+                                            ),
+                                            const SizedBox(height: 6),
+                                            Text(
+                                              _text(award['name']),
+                                              textAlign: TextAlign.center,
+                                              style: const TextStyle(
+                                                fontSize: 12,
+                                                height: 1.3,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      if (credentials.isNotEmpty)
+                        _section('credentials', 'Credentials', [
+                          Text(
+                            '${credentials.length} Credentials',
+                            style: const TextStyle(color: _muted, fontSize: 13),
+                          ),
+                          for (final item in credentials)
+                            ListTile(
+                              contentPadding: EdgeInsets.zero,
+                              leading: SizedBox(
+                                width: 42,
+                                height: 42,
+                                child: _text(item['badge']).isEmpty
+                                    ? const Icon(
+                                        Icons.verified_outlined,
+                                        color: _forest,
+                                      )
+                                    : _image(item['badge']),
+                              ),
+                              title: Text(_text(item['name'])),
+                            ),
+                        ]),
+                      QcFindPros(
+                        onSearch: (area, service) {
+                          Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) =>
+                                  QcProsResults(area: area, service: service),
+                            ),
+                          );
+                        },
+                      ),
+
+                      _section(
+                        'reviews',
+                        '${reviews.length} Reviews for $name',
+                        [
+                          QcProfileReviews(
+                            slug: _text(p['slug']),
+                            businessName: name,
+                            reviews: reviews.cast<Map>(),
+                            isOwner: widget.isOwner,
+                          ),
+                        ],
+                      ),
+                      if (books.isNotEmpty)
+                        _section('ideabooks', '${books.length} Ideabooks', [
+                          _cards(books, ideabooks: true),
+                        ]),
+                    ],
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ),
     );
   }
+}
+
+class QcProfileHeader extends StatefulWidget {
+  const QcProfileHeader({
+    super.key,
+    required this.profile,
+    required this.logo,
+    required this.image,
+    required this.open,
+    required this.customer,
+  });
+
+  final Map<String, dynamic> profile;
+  final Widget logo;
+  final Widget Function(String) image;
+  final Future<void> Function(String) open;
+  final bool customer;
+
+  @override
+  State<QcProfileHeader> createState() => _QcProfileHeaderState();
+}
+
+class _QcProfileHeaderState extends State<QcProfileHeader> {
+  final PageController _coverController = PageController();
+  int _index = 0;
+  bool _saved = false;
+
+  Map<String, dynamic> get p => widget.profile;
+  String get slug => _text(p['slug']);
+  String get storageKey => 'qc-saved-professional:$slug';
+
+  String get profileUrl {
+    const site = String.fromEnvironment(
+      'EDEN_WEBSITE_URL',
+      defaultValue: 'https://qualitycopilot.ca',
+    );
+    return '${site.replaceAll(RegExp(r'/+$'), '')}/${Uri.encodeComponent(slug)}';
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _loadSaved();
+  }
+
+  Future<void> _loadSaved() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (mounted) setState(() => _saved = prefs.getBool(storageKey) ?? false);
+  }
+
+  Future<void> _save() async {
+    final prefs = await SharedPreferences.getInstance();
+    final next = !_saved;
+    await prefs.setBool(storageKey, next);
+    if (mounted) setState(() => _saved = next);
+  }
+
+  Future<void> _share() async {
+    await Clipboard.setData(ClipboardData(text: profileUrl));
+    if (mounted) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Profile link copied.')));
+    }
+  }
+
+  @override
+  void dispose() {
+    _coverController.dispose();
+    super.dispose();
+  }
+
+  Widget _action(IconData icon, String label, VoidCallback? tap) {
+    return Expanded(
+      child: InkWell(
+        onTap: tap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child: Column(
+            children: [
+              Icon(
+                icon,
+                size: 23,
+                color: tap == null ? Colors.black26 : Colors.black54,
+              ),
+              const SizedBox(height: 5),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 14,
+                  color: tap == null ? Colors.black26 : Colors.black54,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _move(int delta, int count) {
+    if (count < 2) return;
+    _coverController.animateToPage(
+      (_index + delta + count) % count,
+      duration: const Duration(milliseconds: 250),
+      curve: Curves.easeOut,
+    );
+  }
+
+  Widget _arrow(IconData icon, VoidCallback tap) {
+    return Material(
+      color: Colors.black38,
+      shape: const CircleBorder(),
+      child: InkWell(
+        customBorder: const CircleBorder(),
+        onTap: tap,
+        child: SizedBox(
+          width: 30,
+          height: 30,
+          child: Icon(icon, color: Colors.white, size: 22),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final covers = _strings(p['coverImages']);
+    final reviews = _records(p['reviews']);
+    final ratings = reviews
+        .map((r) => r['rating'])
+        .whereType<num>()
+        .where((r) => r >= 1 && r <= 5)
+        .toList();
+    final average = ratings.isEmpty
+        ? 0.0
+        : ratings.reduce((a, b) => a + b) / ratings.length;
+    final website = _text(p['website']);
+    final address = _text(p['address']);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final height =
+                (constraints.maxWidth + 32) / (covers.isEmpty ? 3 : 3.85);
+            return SizedBox(
+              height: height + 36,
+              child: Stack(
+                clipBehavior: Clip.none,
+                alignment: Alignment.topCenter,
+                children: [
+                  Positioned(
+                    left: -16,
+                    right: -16,
+                    top: 0,
+                    height: height,
+                    child: covers.isEmpty
+                        ? const ColoredBox(color: Color(0xFFF0F0F0))
+                        : PageView.builder(
+                            controller: _coverController,
+                            itemCount: covers.length,
+                            onPageChanged: (i) => setState(() => _index = i),
+                            itemBuilder: (_, i) => widget.image(covers[i]),
+                          ),
+                  ),
+                  if (covers.length > 1) ...[
+                    Positioned(
+                      left: 0,
+                      top: height / 2 - 15,
+                      child: _arrow(
+                        Icons.chevron_left,
+                        () => _move(-1, covers.length),
+                      ),
+                    ),
+                    Positioned(
+                      right: 0,
+                      top: height / 2 - 15,
+                      child: _arrow(
+                        Icons.chevron_right,
+                        () => _move(1, covers.length),
+                      ),
+                    ),
+                    Positioned(
+                      left: 0,
+                      top: height - 15,
+                      child: Row(
+                        children: List.generate(
+                          covers.length,
+                          (i) => Container(
+                            margin: const EdgeInsets.only(right: 4),
+                            width: 6,
+                            height: 6,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: i == _index
+                                  ? Colors.white
+                                  : Colors.white54,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                  Positioned(bottom: 0, child: widget.logo),
+                ],
+              ),
+            );
+          },
+        ),
+        const SizedBox(height: 16),
+        Text(
+          _text(p['businessName']),
+          textAlign: TextAlign.center,
+          style: const TextStyle(
+            fontSize: 20,
+            height: 1.35,
+            fontWeight: FontWeight.w600,
+            letterSpacing: -.35,
+            color: Color(0xFF222222),
+          ),
+        ),
+        const SizedBox(height: 5),
+        Wrap(
+          alignment: WrapAlignment.center,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 5,
+          children: [
+            if (ratings.isNotEmpty)
+              Text(
+                average.toStringAsFixed(1),
+                style: const TextStyle(color: Color(0xFFD6AD3C)),
+              ),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: List.generate(
+                5,
+                (i) => Icon(
+                  Icons.star,
+                  size: 16,
+                  color: i < average.round()
+                      ? const Color(0xFFE3B83D)
+                      : const Color(0xFFE8E2D3),
+                ),
+              ),
+            ),
+            Text(
+              '${reviews.length} ${reviews.length == 1 ? "Review" : "Reviews"}',
+              style: const TextStyle(fontSize: 14, color: Color(0xFF858585)),
+            ),
+          ],
+        ),
+        if (address.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          Text(
+            address,
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 14, color: Color(0xFF808080)),
+          ),
+        ],
+        const SizedBox(height: 17),
+        if (widget.customer)
+          SizedBox(
+            height: 40,
+            child: FilledButton.icon(
+              style: FilledButton.styleFrom(
+                backgroundColor: const Color(0xFF222222),
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(4),
+                ),
+              ),
+
+              onPressed: () {
+                qcSendMessage(
+                  context,
+                  slug,
+                  businessName: _text(p['businessName']),
+                );
+              },
+
+              icon: const Icon(Icons.mail_outline, size: 18),
+              label: const Text('Send Message', style: TextStyle(fontSize: 16)),
+            ),
+          ),
+        Row(
+          children: [
+            if (widget.customer)
+              _action(
+                _saved ? Icons.favorite : Icons.favorite_border,
+                _saved ? 'Saved' : 'Save',
+                _save,
+              ),
+            _action(Icons.ios_share, 'Share', _share),
+            _action(
+              Icons.language,
+              'Website',
+              website.isEmpty ? null : () => widget.open(website),
+            ),
+          ],
+        ),
+        const Divider(height: 1, color: Color(0xFFDDDDDD)),
+      ],
+    );
+  }
+}
+
+class _QcStickyTabsDelegate extends SliverPersistentHeaderDelegate {
+  const _QcStickyTabsDelegate({required this.child});
+
+  final Widget child;
+
+  @override
+  double get minExtent => 53;
+
+  @override
+  double get maxExtent => 53;
+
+  @override
+  Widget build(
+    BuildContext context,
+    double shrinkOffset,
+    bool overlapsContent,
+  ) {
+    return Material(
+      color: Colors.white,
+      elevation: overlapsContent ? 1 : 0,
+      child: SizedBox.expand(child: child),
+    );
+  }
+
+  @override
+  bool shouldRebuild(covariant _QcStickyTabsDelegate oldDelegate) {
+    return oldDelegate.child != child;
+  }
+}
+
+String _qcSocialSymbol(String label) {
+  final value = label.toLowerCase();
+  if (value.contains('facebook')) return 'f';
+  if (value.contains('linkedin')) return 'in';
+  if (value.contains('instagram')) return '◎';
+  if (value.contains('youtube')) return '▶';
+  if (value.contains('twitter') || value == 'x') return 'X';
+  return '↗';
 }

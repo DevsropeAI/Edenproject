@@ -7,6 +7,7 @@ import {
 } from '@/lib/contractor-source';
 import { MediaThumbnail, ShareButton, type GalleryCard, type LinkedVideo, type MediaItem } from './contractor-profile';
 import { ContractorListSearch } from './contractor-list-search';
+import {HighlightVideo} from './highlight-video';
 
 function youtubeVideoId(value: string) {
   if (!URL.canParse(value)) return null;
@@ -97,9 +98,21 @@ export function MainProfileVideo({contractor}:{contractor:ContractorProfile}){
     return null;
   }
 
+  const thumbnail=video.thumbnail?mediaUrl(contractor.slug,video.thumbnail):
+    youtubeId?'https://i.ytimg.com/vi/'+youtubeId+'/hqdefault.jpg':
+    contractor.coverImages[0]?mediaUrl(contractor.slug,contractor.coverImages[0]):drive?.thumbnail||'';
+  const source=video.file?mediaUrl(contractor.slug,video.file):
+    youtubeId?'https://www.youtube-nocookie.com/embed/'+youtubeId+'?autoplay=1&playsinline=1':
+    drive?.src||video.url;
+  const kind=video.file?'file':youtubeId?'youtube':drive?'drive':'external';
   return <section className="qc-main-profile-video" aria-label="Main profile video">
-    <div className="qc-main-video-player">{player}</div>
-    <h3>{video.title}</h3>
+    <div className="qc-desktop-highlight">
+      <div className="qc-main-video-player">{player}</div>
+      <h3>{video.title}</h3>
+    </div>
+    <div className="qc-mobile-highlight">
+      <HighlightVideo title={video.title} thumbnail={thumbnail} source={source} kind={kind}/>
+    </div>
   </section>;
 }
 

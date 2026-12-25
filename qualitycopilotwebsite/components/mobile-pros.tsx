@@ -1,9 +1,11 @@
 'use client';
 
 import Link from 'next/link';
+import { QcDirectoryPhotos } from './qc-directory-photos';
 import { useEffect, useRef, useState } from 'react';
 import type { Professional, Service } from '@/lib/discovery';
 import { Icon } from './icons';
+import './mobile-pros-v2.css';
 
 type Pro = Professional & { projects: { name: string; image: string; tags: string[] }[] };
 type Filters = { service: string; area: string; project: string; rating: string; sort: string };
@@ -26,7 +28,7 @@ function Catalogue({ services }: { services: Service[] | null }) {
   return <>
     <section className="mobile-pro-intro">
       <div className="mobile-pro-heading">
-        <h1>Find a pro</h1>
+        <h1>Find Quality Pros</h1>
         <Link href="/pros?view=results">All pros <span aria-hidden="true">›</span></Link>
       </div>
       <div className="mobile-pro-search-field">
@@ -47,9 +49,9 @@ function Catalogue({ services }: { services: Service[] | null }) {
   </>;
 }
 
-function Results({ services, professionals, initialService }: { services: Service[]; professionals: Pro[] | null; initialService: string }) {
+function Results({ services, professionals, initialService, initialArea }: { services: Service[]; professionals: Pro[] | null; initialService: string; initialArea: string }) {
   const [query, setQuery] = useState('');
-  const [filters, setFilters] = useState<Filters>({ service: initialService, area: '', project: '', rating: '', sort: 'name' });
+  const [filters, setFilters] = useState<Filters>({ service: initialService, area: initialArea, project: '', rating: '', sort: 'name' });
   const [draft, setDraft] = useState(filters);
   const [panel, setPanel] = useState('all');
   const [locating, setLocating] = useState(false);
@@ -57,6 +59,7 @@ function Results({ services, professionals, initialService }: { services: Servic
   const dialog = useRef<HTMLDialogElement>(null);
   const locationRequest = useRef(0);
   const titles = new Map(services.map(service => [service.id, service.title]));
+  const availableAreas = [...new Set((professionals ?? []).flatMap(pro => pro.areas))].sort();
   const projectTypes = [...new Set((professionals ?? []).flatMap(pro => pro.projects.flatMap(project => project.tags)))].sort();
   const found = professionals?.filter(pro =>
     (!filters.service || pro.serviceIds.includes(filters.service)) &&
@@ -73,13 +76,13 @@ function Results({ services, professionals, initialService }: { services: Servic
   useEffect(() => {
     const currentDialog = dialog.current;
     try {
-      if (!initialService || !currentDialog || sessionStorage.getItem('qc-pros-location-prompt')) return;
+      if (initialArea || !initialService || !currentDialog || sessionStorage.getItem('qc-pros-location-prompt')) return;
       sessionStorage.setItem('qc-pros-location-prompt', 'shown');
       setPanel('area');
       currentDialog.showModal();
     } catch { /* Location remains accessible through the filter button. */ }
     return () => { locationRequest.current++; };
-  }, [initialService]);
+  }, [initialService, initialArea]);
 
   function open(next: string) {
     setDraft(filters);
@@ -120,7 +123,7 @@ function Results({ services, professionals, initialService }: { services: Servic
 
   return <>
     <div className="mobile-pro-heading">
-      <h1>Professionals</h1>
+      <h1>{filters.service ? titles.get(filters.service) ?? "Quality Pros" : "Quality Pros"}</h1>
       <Link href="/pros">‹ Services</Link>
     </div>
     <div className="mobile-pro-search-field">
@@ -129,9 +132,9 @@ function Results({ services, professionals, initialService }: { services: Servic
     </div>
     <div className="mobile-pro-filters mobile-pro-filter-options" aria-label="Professional filters">
       <button onClick={() => open('all')}><Icon name="sliders" />All filters</button>
-      <button onClick={() => open('area')}>Location</button>
-      <button onClick={() => open('service')}>Pro category</button>
-      <button onClick={() => open('project')}>Project type</button>
+      <button onClick={() => open('area')}><Icon name="search" />{filters.area || "Location"} <span aria-hidden="true">⌄</span></button>
+      <button onClick={() => open('service')}>Pro category <span aria-hidden="true">⌄</span></button>
+      <button onClick={() => open('project')}>Project type <span aria-hidden="true">⌄</span></button>
     </div>
     <div className="mobile-pro-filters">
       {(['service', 'area', 'project', 'rating'] as const).map(key => filters[key] &&
@@ -146,17 +149,39 @@ function Results({ services, professionals, initialService }: { services: Servic
         const profile = `/${encodeURIComponent(pro.slug)}`;
         const images = [...new Set([pro.cover, ...pro.projects.map(project => project.image)])].filter((image): image is string => Boolean(image)).slice(0, 6);
         return <article key={pro.slug} className="mobile-pro-card">
-          {!!images.length && <div className="mobile-pro-photos" aria-label={`${pro.name} photos`}>
-            {images.map((image, index) => <Link key={image} href={profile} aria-label={`Open ${pro.name} profile, photo ${index + 1}`}><img src={image} alt="" loading="lazy" /></Link>)}
-          </div>}
+          <QcDirectoryPhotos images={images} profile={profile} name={pro.name} hasLogo={pro.hasLogo}/>
           <div className="mobile-pro-card-body">
             <div className="discovery-pro-name">
-              {pro.hasLogo && <img src={`${profile}/logo`} alt="" loading="lazy" />}
+
               <div><h2><Link href={profile}>{pro.name}</Link></h2>{pro.category && <p>{pro.category}</p>}</div>
             </div>
-            {typeof pro.rating === 'number' && <p>★ {pro.rating.toFixed(1)}{typeof pro.reviewCount === 'number' && ` · ${pro.reviewCount} reviews`}</p>}
-            {!!pro.areas.length && <p>Serves {pro.areas.join(', ')}</p>}
-            <Link className="btn outline" href={profile}>View profile</Link>
+            {typeof pro.rating === 'number' && <p className="qc-pro-rating">
+    <span aria-hidden="true">★</span> {pro.rating.toFixed(1)}
+    {typeof pro.reviewCount === 'number' && <span className="qc-pro-review-count"> ({pro.reviewCount} {pro.reviewCount === 1 ? 'review' : 'reviews'})</span>}
+  </p>}
+            {pro.description && <p className="qc-directory-detail">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+     <rect x="3" y="7" width="18" height="14" rx="2"/>
+     <path d="M8 7V4h8v3M3 13h18"/>
+    </svg>
+    <span>{pro.description}</span>
+   </p>}
+   {!!pro.areas.length && <p className="qc-directory-detail">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+     <path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/>
+     <circle cx="12" cy="10" r="2.5"/>
+    </svg>
+    <span>{pro.areas.join(', ')}</span>
+   </p>}
+            <div className="qc-pro-card-actions">
+   <Link className="btn dark" href={`${profile}?contact=1`}>
+    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+     <rect x="3" y="5" width="18" height="14" rx="2"/>
+     <path d="m3 6 9 7 9-7"/>
+    </svg>
+    Send Message
+   </Link>
+  </div>
           </div>
         </article>;
       })}
@@ -165,7 +190,8 @@ function Results({ services, professionals, initialService }: { services: Servic
       <form onSubmit={event => { event.preventDefault(); setFilters({ ...draft, area: draft.area.trim() }); dialog.current?.close(); }}>
         <h2 id="pros-filter-title">{panel === 'area' ? 'See local pros' : 'Filter professionals'}</h2>
         {(panel === 'all' || panel === 'area') && <>
-          <label>City or service area<input value={draft.area} maxLength={100} onChange={event => setDraft({ ...draft, area: event.target.value })} /></label>
+          <label>City or service area<input list="qc-pro-areas" placeholder="Enter your city" value={draft.area} maxLength={100} onChange={event => setDraft({ ...draft, area: event.target.value })} /></label>
+          <datalist id="qc-pro-areas">{availableAreas.map(area => <option key={area} value={area}/>)}</datalist>
           <button className="btn outline" type="button" disabled={locating} onClick={useLocation}>{locating ? 'Finding your city…' : 'Use my location'}</button>
           {locationError && <p role="status">{locationError}</p>}
         </>}
@@ -192,8 +218,8 @@ function Results({ services, professionals, initialService }: { services: Servic
   </>;
 }
 
-export function MobilePros({ services, professionals, results, initialService }: { services: Service[] | null; professionals: Pro[] | null; results: boolean; initialService: string }) {
+export function MobilePros({ services, professionals, results, initialService, initialArea = "" }: { services: Service[] | null; professionals: Pro[] | null; results: boolean; initialService: string; initialArea?: string }) {
   return <div className="mobile-pros">
-    {results ? <Results services={services ?? []} professionals={professionals} initialService={initialService} /> : <Catalogue services={services} />}
+    {results ? <Results services={services ?? []} professionals={professionals} initialService={initialService} initialArea={initialArea} /> : <Catalogue services={services} />}
   </div>;
 }

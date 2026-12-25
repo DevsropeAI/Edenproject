@@ -19,6 +19,7 @@ export type Professional = {
   cover?: string;
   rating?: number;
   reviewCount?: number;
+  description?: string;
 };
 type Directory = {
   professionals: Professional[];

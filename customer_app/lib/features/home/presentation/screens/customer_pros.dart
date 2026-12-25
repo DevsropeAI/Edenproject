@@ -1,3 +1,5 @@
+import 'qc_message_dialog.dart';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -107,7 +109,7 @@ class _ProsServicesScreenState extends ConsumerState<ProsServicesScreen> {
       }
     }
     return _ProsPage(
-      title: 'Find a professional',
+      title: 'Find Quality Pros',
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
         children: [
@@ -219,8 +221,13 @@ class _ProsServicesScreenState extends ConsumerState<ProsServicesScreen> {
 }
 
 class ProsResultsScreen extends ConsumerStatefulWidget {
-  const ProsResultsScreen({super.key, required this.initialService});
+  const ProsResultsScreen({
+    super.key,
+    required this.initialService,
+    this.initialArea = '',
+  });
   final String initialService;
+  final String initialArea;
 
   @override
   ConsumerState<ProsResultsScreen> createState() => _ProsResultsScreenState();
@@ -228,7 +235,8 @@ class ProsResultsScreen extends ConsumerStatefulWidget {
 
 class _ProsResultsScreenState extends ConsumerState<ProsResultsScreen> {
   late String _service = widget.initialService;
-  String _location = '', _project = '', _query = '', _sort = 'name';
+  late String _location = widget.initialArea;
+  String _project = '', _query = '', _sort = 'name';
   String _minimumRating = '';
   bool _locating = false;
 
@@ -237,6 +245,7 @@ class _ProsResultsScreenState extends ConsumerState<ProsResultsScreen> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted ||
+          widget.initialArea.isNotEmpty ||
           widget.initialService.isEmpty ||
           ref.read(_locationPromptSeen))
         return;
@@ -492,16 +501,16 @@ class _ProsResultsScreenState extends ConsumerState<ProsResultsScreen> {
                 .compareTo(_text(b['name']).toLowerCase());
     });
     return _ProsPage(
-      title: 'Professionals',
+      title: names[_service] ?? 'Quality Pros',
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
         children: [
           TextField(
             onChanged: (value) => setState(() => _query = value),
             decoration: const InputDecoration(
               prefixIcon: Icon(Icons.search),
               border: OutlineInputBorder(),
-              hintText: 'Search pros, services or projects',
+              hintText: 'Search professionals',
             ),
           ),
           const SizedBox(height: 12),
@@ -515,7 +524,7 @@ class _ProsResultsScreenState extends ConsumerState<ProsResultsScreen> {
                 onPressed: () => _filters(names, projectTypes),
               ),
               ActionChip(
-                label: const Text('Location'),
+                label: Text(_location.isEmpty ? 'Location' : _location),
                 onPressed: _locating ? null : _chooseLocation,
               ),
               ActionChip(
@@ -590,87 +599,238 @@ class _ProsResultsScreenState extends ConsumerState<ProsResultsScreen> {
   }
 }
 
-class _ProCard extends StatelessWidget {
+class _ProCard extends StatefulWidget {
   const _ProCard({super.key, required this.pro, required this.projects});
+
   final _Record pro;
   final List<_Record> projects;
 
   @override
+  State<_ProCard> createState() => _ProCardState();
+}
+
+class _ProCardState extends State<_ProCard> {
+  int _photoIndex = 0;
+
+  @override
   Widget build(BuildContext context) {
+    final pro = widget.pro;
     final slug = Uri.encodeComponent(_text(pro['slug']));
     final name = _text(pro['name']);
     final images = {
       _text(pro['cover']),
-      for (final project in projects) _text(project['image']),
+      for (final project in widget.projects) _text(project['image']),
     }.where((id) => id.isNotEmpty).take(6).toList();
+
     final areas = _values(pro['areas']);
     final rating = num.tryParse(_text(pro['rating']));
+    final category = _text(pro['category']);
+    final description = _text(pro['description']).trim();
+    final base = AppConfig.apiBaseUrl.replaceFirst(RegExp(r'/+$'), '');
+    final profile = '$base/public-contractors/$slug';
+
     void open() => context.push('/pros/profile/$slug');
 
-    return Card(
-      margin: const EdgeInsets.symmetric(vertical: 10),
+    return Container(
+      margin: const EdgeInsets.only(top: 12, bottom: 8),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        border: Border.all(color: const Color(0xFFDDDDDD)),
+        borderRadius: BorderRadius.circular(3),
+      ),
       clipBehavior: Clip.antiAlias,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (images.isNotEmpty)
-            AspectRatio(
-              aspectRatio: 2.1,
-              child: PageView.builder(
-                itemCount: images.length,
-                itemBuilder: (context, index) => GestureDetector(
-                  onTap: open,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      HomePicture(
-                        url:
-                            '${AppConfig.apiBaseUrl.replaceFirst(RegExp(r'/+$'), '')}/public-contractors/$slug/media/${Uri.encodeComponent(images[index])}',
-                        label: name,
+          Stack(
+            children: [
+              if (images.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 24),
+                  child: AspectRatio(
+                    aspectRatio: 2.1,
+                    child: PageView.builder(
+                      itemCount: images.length,
+                      onPageChanged: (index) =>
+                          setState(() => _photoIndex = index),
+                      itemBuilder: (context, index) => GestureDetector(
+                        onTap: open,
+                        child: HomePicture(
+                          url:
+                              '$profile/media/${Uri.encodeComponent(images[index])}',
+                          label: name,
+                        ),
                       ),
-                      if (images.length > 1)
-                        Positioned(
-                          right: 10,
-                          bottom: 10,
-                          child: Chip(
-                            label: Text('${index + 1} / ${images.length}'),
+                    ),
+                  ),
+                )
+              else
+                const SizedBox(height: 76),
+              if (images.length > 1)
+                Positioned(
+                  bottom: 36,
+                  left: 0,
+                  right: 0,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      for (var i = 0; i < images.length; i++)
+                        Container(
+                          width: 6,
+                          height: 6,
+                          margin: const EdgeInsets.symmetric(horizontal: 3),
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: i == _photoIndex
+                                ? Colors.white
+                                : Colors.white54,
                           ),
                         ),
                     ],
                   ),
                 ),
+              Positioned(
+                bottom: 0,
+                left: 16,
+                child: GestureDetector(
+                  onTap: open,
+                  child: Container(
+                    width: 54,
+                    height: 54,
+                    padding: const EdgeInsets.all(2),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: const Color(0xFFDDDDDD)),
+                    ),
+                    child: ClipOval(
+                      child: pro['hasLogo'] == true
+                          ? Image.network(
+                              '${const String.fromEnvironment('EDEN_WEBSITE_URL', defaultValue: 'https://qualitycopilot.ca')}/$slug/logo',
+                              fit: BoxFit.contain,
+                              errorBuilder: (_, error, stack) => const Icon(
+                                Icons.business,
+                                color: Colors.grey,
+                              ),
+                            )
+                          : const Icon(Icons.business, color: Colors.grey),
+                    ),
+                  ),
+                ),
               ),
-            ),
-          ListTile(
-            onTap: open,
-            title: Text(
-              name,
-              style: const TextStyle(fontWeight: FontWeight.bold),
-            ),
-            subtitle: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (_text(pro['category']).isNotEmpty)
-                  Text(_text(pro['category'])),
-                if (rating != null)
-                  Text(
-                    '★ ${rating.toStringAsFixed(1)} · ${_text(pro['reviewCount'])} reviews',
-                  ),
-                if (areas.isNotEmpty)
-                  Text(
-                    areas.join(', '),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-              ],
-            ),
-            trailing: const Icon(Icons.chevron_right),
+            ],
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-            child: FilledButton.tonal(
-              onPressed: open,
-              child: const Text('View profile'),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                InkWell(
+                  onTap: open,
+                  child: Text(
+                    name,
+                    style: const TextStyle(
+                      fontSize: 18,
+                      height: 1.3,
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xFF222222),
+                    ),
+                  ),
+                ),
+                if (category.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Text(category, style: const TextStyle(fontSize: 14)),
+                ],
+                if (rating != null && rating > 0) ...[
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 5,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      for (var i = 1; i <= 5; i++)
+                        Icon(
+                          rating >= i
+                              ? Icons.star
+                              : rating >= i - 0.5
+                              ? Icons.star_half
+                              : Icons.star_border,
+                          size: 16,
+                          color: const Color(0xFFB18B36),
+                        ),
+                      Text(
+                        '${rating.toStringAsFixed(1)} (${_text(pro['reviewCount'])} reviews)',
+                        style: const TextStyle(fontSize: 13),
+                      ),
+                    ],
+                  ),
+                ],
+                if (description.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Icon(
+                        Icons.work_outline,
+                        size: 18,
+                        color: Color(0xFF666666),
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          description,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 14, height: 1.5),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+                if (areas.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Icon(
+                        Icons.location_on_outlined,
+                        size: 18,
+                        color: Color(0xFF666666),
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          areas.join(', '),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 14, height: 1.5),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+                const SizedBox(height: 14),
+
+                FilledButton.icon(
+                  onPressed: () => qcSendMessage(
+                    context,
+                    _text(pro['slug']),
+                    businessName: _text(pro['name']),
+                  ),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: Colors.black,
+                    foregroundColor: Colors.white,
+                    minimumSize: const Size.fromHeight(42),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(3),
+                    ),
+                  ),
+                  icon: const Icon(Icons.mail_outline, size: 19),
+                  label: const Text(
+                    'Send Message',
+                    style: TextStyle(fontSize: 15),
+                  ),
+                ),
+              ],
             ),
           ),
         ],
