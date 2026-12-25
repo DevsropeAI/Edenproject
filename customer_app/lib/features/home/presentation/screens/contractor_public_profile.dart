@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'qc_ideas_collections.dart';
 import 'qc_profile_reviews.dart';
 import 'customer_pros.dart';
@@ -879,6 +880,7 @@ class _ProfilePageState extends State<_ProfilePage> {
                             ),
                         ]),
                       QcFindPros(
+                        serviceIds: _strings(p['serviceIds']),
                         onSearch: (area, service) {
                           Navigator.of(context).push(
                             MaterialPageRoute(
@@ -1101,6 +1103,8 @@ class QcProfileHeader extends StatefulWidget {
 class _QcProfileHeaderState extends State<QcProfileHeader> {
   final PageController _coverController = PageController();
   int _index = 0;
+  Timer? _coverTimer;
+  DateTime _lastCoverInteraction = DateTime.now();
   bool _saved = false;
 
   Map<String, dynamic> get p => widget.profile;
@@ -1119,6 +1123,17 @@ class _QcProfileHeaderState extends State<QcProfileHeader> {
   void initState() {
     super.initState();
     _loadSaved();
+    _coverTimer = Timer.periodic(const Duration(seconds: 5), (_) {
+      if (!mounted || !_coverController.hasClients) return;
+      if (!TickerMode.of(context)) return;
+      if (MediaQuery.of(context).disableAnimations) return;
+      if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) return;
+      if (ModalRoute.of(context)?.isCurrent == false) return;
+      if (_coverController.position.isScrollingNotifier.value) return;
+      if (DateTime.now().difference(_lastCoverInteraction).inSeconds < 5) return;
+      final count = _strings(p['coverImages']).length;
+      if (count > 1) _move(1, count);
+    });
   }
 
   Future<void> _loadSaved() async {
@@ -1143,6 +1158,7 @@ class _QcProfileHeaderState extends State<QcProfileHeader> {
 
   @override
   void dispose() {
+    _coverTimer?.cancel();
     _coverController.dispose();
     super.dispose();
   }
@@ -1176,7 +1192,8 @@ class _QcProfileHeaderState extends State<QcProfileHeader> {
   }
 
   void _move(int delta, int count) {
-    if (count < 2) return;
+    if (count < 2 || !_coverController.hasClients) return;
+    _lastCoverInteraction = DateTime.now();
     _coverController.animateToPage(
       (_index + delta + count) % count,
       duration: const Duration(milliseconds: 250),
@@ -1223,7 +1240,7 @@ class _QcProfileHeaderState extends State<QcProfileHeader> {
             final height =
                 (constraints.maxWidth + 32) / (covers.isEmpty ? 3 : 3.85);
             return SizedBox(
-              height: height + 36,
+              height: height + 46,
               child: Stack(
                 clipBehavior: Clip.none,
                 alignment: Alignment.topCenter,
@@ -1238,7 +1255,10 @@ class _QcProfileHeaderState extends State<QcProfileHeader> {
                         : PageView.builder(
                             controller: _coverController,
                             itemCount: covers.length,
-                            onPageChanged: (i) => setState(() => _index = i),
+                            onPageChanged: (i) {
+                              _lastCoverInteraction = DateTime.now();
+                              if (mounted) setState(() => _index = i);
+                            },
                             itemBuilder: (_, i) => widget.image(covers[i]),
                           ),
                   ),

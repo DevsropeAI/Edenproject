@@ -90,7 +90,7 @@ export function ContractorListSearch({lists}: {
 
 
 
-    {lists.map(item =>
+    {lists.slice(0, 1).map(item =>
       <div key={item.id}>{item.content}</div>
     )}
   </section>;

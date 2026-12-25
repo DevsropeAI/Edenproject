@@ -435,9 +435,11 @@ class _ReviewDialogState extends ConsumerState<_ReviewDialog> {
                                 });
                               },
                         icon: Icon(
-                          index < _rating ? Icons.star : Icons.star_border,
-                          color: const Color(0xFFF5B82E),
-                          size: 28,
+                          Icons.star_rounded,
+                          color: index < _rating
+                              ? const Color(0xFFFFBF24)
+                              : const Color(0xFFD5D5D5),
+                          size: 38,
                         ),
                       ),
                     ),

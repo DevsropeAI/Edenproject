@@ -37,7 +37,13 @@ String qcCover(Map pro) {
 }
 
 class QcFindPros extends ConsumerStatefulWidget {
-  const QcFindPros({super.key, required this.onSearch});
+  const QcFindPros({
+    super.key,
+    required this.onSearch,
+    required this.serviceIds,
+  });
+
+  final List<String> serviceIds;
   final void Function(String area, String service) onSearch;
 
   @override
@@ -118,14 +124,28 @@ class _QcFindProsState extends ConsumerState<QcFindPros> {
     final data = ref.watch(qcDiscoveryProvider);
     final pros = qcRecords(data.asData?.value['professionals']);
     final services = qcRecords(data.asData?.value['services']);
-    final areas = <String>{
-      for (final pro in pros)
-        if (pro['areas'] is List)
-          ...((pro['areas'] as List).whereType<String>()),
-    }.toList()..sort();
+    const areas = <String>[
+      'Toronto, ON',
+      'Vaughan, ON',
+      'Pickering, ON',
+      'Scarborough, ON',
+      'Mississauga, ON',
+      'Oakville, ON',
+      'Aurora, ON',
+      'Markham, ON',
+      'Brampton, ON',
+      'Richmond Hill, ON',
+      'Nobleton, ON',
+      'Woodbridge, ON',
+      'Etobicoke, ON',
+      'Kleinburg, ON',
+      'East York, ON',
+    ];
     final options = <String, String>{
       for (final item in services)
-        if (item['id'] != null && item['title'] != null)
+        if (item['id'] != null &&
+            item['title'] != null &&
+            widget.serviceIds.contains(item['id'].toString()))
           item['id'].toString(): item['title'].toString(),
     };
     final pictures = pros
@@ -198,29 +218,30 @@ class _QcFindProsState extends ConsumerState<QcFindPros> {
             style: TextStyle(color: Colors.white, fontSize: 13),
           ),
           const SizedBox(height: 6),
-          TextField(
-            controller: location,
-            style: const TextStyle(color: Colors.black87, fontSize: 15),
-            decoration:
-                decoration(
-                  'Enter your city',
-                  Icons.location_on_outlined,
-                ).copyWith(
-                  suffixIcon: PopupMenuButton<String>(
-                    icon: const Icon(
-                      Icons.keyboard_arrow_down,
-                      color: Colors.black54,
-                    ),
-                    enabled: areas.isNotEmpty,
-                    onSelected: (value) => location.text = value,
-                    itemBuilder: (_) => areas
-                        .map(
-                          (area) =>
-                              PopupMenuItem(value: area, child: Text(area)),
-                        )
-                        .toList(),
-                  ),
+          DropdownButtonFormField<String>(
+            initialValue: areas.contains(location.text)
+                ? location.text
+                : null,
+            isExpanded: true,
+            decoration: decoration(
+              'Enter your city',
+              Icons.location_on_outlined,
+            ),
+            dropdownColor: Colors.white,
+            style: const TextStyle(
+              color: Colors.black87,
+              fontSize: 15,
+            ),
+            items: [
+              for (final area in areas)
+                DropdownMenuItem<String>(
+                  value: area,
+                  child: Text(area),
                 ),
+            ],
+            onChanged: (value) {
+              setState(() => location.text = value ?? '');
+            },
           ),
           const SizedBox(height: 12),
           const Text(

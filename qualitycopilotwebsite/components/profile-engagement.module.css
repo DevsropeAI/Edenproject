@@ -86,3 +86,34 @@
   .content{padding:26px 20px}
   .content h2{font-size:21px}
 }
+/* QC119 rating picker: only the write-review stars */
+.rating .stars {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 4px;
+}
+.rating .stars > button {
+  appearance: none;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  border-radius: 0;
+  padding: 0;
+  width: 44px;
+  min-width: 0;
+  max-width: 44px;
+  height: 48px;
+  flex: 1 1 44px;
+  font-size: 40px;
+  line-height: 1;
+  color: #d5d5d5 !important;
+  cursor: pointer;
+}
+.rating .stars > button.selected {
+  color: #ffbf24 !important;
+}
+.rating .stars > button:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}

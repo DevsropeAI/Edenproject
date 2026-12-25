@@ -24,17 +24,45 @@ function PlayIcon() {
 export function CoverCarousel({ images, name }: { images: string[]; name: string }) {
   const [index, setIndex] = useState(0);
   const start = useRef<number | null>(null);
+  const interacting = useRef(false);
+  const lastInteraction = useRef(0);
+
+  useEffect(() => {
+    setIndex(i => i < images.length ? i : 0);
+    if (images.length < 2) return;
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const timer = window.setInterval(() => {
+      if (document.hidden || reducedMotion.matches ||
+          interacting.current || start.current !== null ||
+          Date.now() - lastInteraction.current < 5000) return;
+      setIndex(i => (i + 1) % images.length);
+    }, 5000);
+    return () => window.clearInterval(timer);
+  }, [images.length]);
   if (!images.length) return <div className="cp-cover cp-cover-empty" aria-hidden="true" />;
-  const go = (delta: number) => setIndex(i => (i + delta + images.length) % images.length);
+  const go = (delta: number) => {
+    lastInteraction.current = Date.now();
+    setIndex(i => (i + delta + images.length) % images.length);
+  };
   return (
     <div className="cp-cover" aria-roledescription="carousel" aria-label={`${name} cover photos`}
-      onTouchStart={e => { start.current = e.touches[0].clientX; }}
+      onMouseEnter={() => { interacting.current = true; }}
+      onMouseLeave={() => { interacting.current = false; }}
+      onFocusCapture={() => { interacting.current = true; }}
+      onBlurCapture={e => {
+        if (!e.currentTarget.contains(e.relatedTarget)) interacting.current = false;
+      }}
+      onTouchCancel={() => { start.current = null; }}
+      onTouchStart={e => {
+        lastInteraction.current = Date.now();
+        start.current = e.touches[0].clientX;
+      }}
       onTouchEnd={e => { if (start.current === null) return; const dx = e.changedTouches[0].clientX - start.current; if (Math.abs(dx) > 40) go(dx < 0 ? 1 : -1); start.current = null; }}>
       {images.map((src, i) => <img key={src} src={src} alt={`${name} cover photo ${i + 1}`} className={i === index ? 'active' : ''} loading={i === 0 ? 'eager' : 'lazy'} />)}
       {images.length > 1 && <>
         <button type="button" className="cp-arrow prev" aria-label="Previous photo" onClick={() => go(-1)}>‹</button>
         <button type="button" className="cp-arrow next" aria-label="Next photo" onClick={() => go(1)}>›</button>
-        <div className="cp-dots">{images.map((src, i) => <button key={src} type="button" aria-label={`Show photo ${i + 1}`} aria-current={i === index} onClick={() => setIndex(i)} />)}</div>
+        <div className="cp-dots">{images.map((src, i) => <button key={src} type="button" aria-label={`Show photo ${i + 1}`} aria-current={i === index} onClick={() => { lastInteraction.current = Date.now(); setIndex(i); }} />)}</div>
       </>}
     </div>
   );

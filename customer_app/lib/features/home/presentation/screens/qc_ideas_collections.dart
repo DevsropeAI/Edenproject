@@ -258,7 +258,7 @@ class _QcIdeasCollectionsState extends State<QcIdeasCollections> {
           ),
         const SizedBox(height: 24),
 
-        for (final category in widget.lists)
+        for (final category in widget.lists.take(1))
           Padding(
             padding: const EdgeInsets.only(bottom: 24),
             child: InkWell(

@@ -256,11 +256,27 @@ export function createContractorShowcase({db,enabled=false,reviewsEnabled=false,
     if(!listCategoriesEnabled)return [];
     const rows=await run(`SELECT id,name,project_ids AS projectIds,featured_keys AS featuredKeys
       FROM contractor_list_categories WHERE contractor_id=? ORDER BY created_at,id`,contractorId);
-    return rows.map(row=>({...row,projectIds:parseJson(row.projectIds),featuredKeys:parseJson(row.featuredKeys)}));
+    if(rows.length){
+      const selected=await run('SELECT category_id AS categoryId FROM contractor_featured_list_category WHERE contractor_id=?',contractorId);
+      const index=rows.findIndex(row=>row.id===selected[0]?.categoryId);
+      if(index>0)rows.unshift(...rows.splice(index,1));
+    }
+    return rows.map((row,index)=>({...row,isFeatured:index===0,projectIds:parseJson(row.projectIds),featuredKeys:parseJson(row.featuredKeys)}));
   }
 
   async function saveListCategory(contractorId,body,id=null){
     if(!listCategoriesEnabled)fail(503,'List categories require migration 026.');
+    if(body?.setFeatured===true){
+      if(!id)fail(400,'Choose an existing list category.');
+      uuid(id,'list category');
+      return transaction(contractorId,async ctx=>{
+        const categories=await listCategories(ctx.run,contractorId);
+        if(!categories.some(category=>category.id===id))fail(404,'List category unavailable.');
+        await ctx.run(`INSERT INTO contractor_featured_list_category (contractor_id,category_id)
+          VALUES (?,?) ON DUPLICATE KEY UPDATE category_id=VALUES(category_id)`,contractorId,id);
+        return {id,isFeatured:true};
+      });
+    }
     const name=text(body?.name,'list category name',120);
     const {projectIds,featuredKeys=[]}=body;
     if(!Array.isArray(projectIds)||!projectIds.length||projectIds.length>entities.projects.max||
@@ -302,6 +318,7 @@ export function createContractorShowcase({db,enabled=false,reviewsEnabled=false,
     if(!listCategoriesEnabled)fail(503,'List categories require migration 026.');
     return transaction(contractorId,async ctx=>{
       await ctx.run('DELETE FROM contractor_list_categories WHERE contractor_id=? AND id=?',contractorId,uuid(id));
+      await ctx.run('DELETE FROM contractor_featured_list_category WHERE contractor_id=? AND category_id=?',contractorId,id);
       return {deleted:true};
     });
   }

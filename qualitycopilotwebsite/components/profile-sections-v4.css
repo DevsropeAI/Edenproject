@@ -535,3 +535,14 @@
     order: 0 !important;
   }
 }
+
+
+/* QC121 horizontal spacing: preserve existing outer profile gutter. */
+@media (max-width: 767px) {
+  .cp.cp-profile > .cp-main > .cp-section,
+  .cp.cp-profile > .cp-main > #services.qc-compact-details,
+  .cp.cp-profile > .cp-main > #areas.qc-compact-details {
+    padding-left: 0 !important;
+    padding-right: 0 !important;
+  }
+}

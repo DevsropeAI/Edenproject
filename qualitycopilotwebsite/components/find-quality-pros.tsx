@@ -5,8 +5,8 @@ type Props = {
   services: { id: string; title: string }[];
 };
 
-export function FindQualityPros({areas,services}:Props){
-  const locations=[...new Set(areas.filter(Boolean))].sort();
+export function FindQualityPros({services}:Props){
+  const locations=["Toronto, ON","Vaughan, ON","Pickering, ON","Scarborough, ON","Mississauga, ON","Oakville, ON","Aurora, ON","Markham, ON","Brampton, ON","Richmond Hill, ON","Nobleton, ON","Woodbridge, ON","Etobicoke, ON","Kleinburg, ON","East York, ON"];
   return <section className="qc-find-pros" aria-labelledby="qc-find-pros-title">
     <div className="qc-find-illustration" aria-hidden="true">
       <div className="qc-find-mini qc-find-mini-left"><span>✓</span><i/><i/></div>
@@ -22,10 +22,10 @@ export function FindQualityPros({areas,services}:Props){
       <input type="hidden" name="view" value="results"/>
       <label>
         <span>Location</span>
-        <input name="area" list="qc-find-areas" placeholder="Enter your city" maxLength={150}/>
-        <datalist id="qc-find-areas">
-          {locations.map(area=><option key={area} value={area}/>)}
-        </datalist>
+        <select name="area" defaultValue="" required aria-label="Select your city">
+          <option value="" disabled>Enter your city</option>
+          {locations.map(area=><option key={area} value={area}>{area}</option>)}
+        </select>
       </label>
       <label>
         <span>Professional category</span>

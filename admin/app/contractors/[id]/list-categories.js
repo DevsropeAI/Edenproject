@@ -62,6 +62,13 @@ export default function ListCategories({data,contractorId,request,refresh,run,bu
       setMessage('List category saved.');
     });
   }
+  async function setFeatured(category){
+    await run(async()=>{
+      await request('save:list-categories',category.id,{setFeatured:true});
+      await refresh();
+      setMessage('Featured profile category updated.');
+    });
+  }
   async function remove(category){
     if(!window.confirm('Remove this list category? Its projects and media will still be available.'))return;
     await run(async()=>{
@@ -77,12 +84,15 @@ export default function ListCategories({data,contractorId,request,refresh,run,bu
       <span>{item.video?'▶ ':''}{item.project} · {item.label}</span></>;
   }
   return <section className={ui.panel}>
-    <header className={ui.panelHeader}><div><h2>List categories</h2><p>Group existing projects to show a photo and video preview below Projects.</p></div>
+    <header className={ui.panelHeader}><div><h2>List categories</h2><p>Create multiple categories. Only the featured category appears on the profile. All categories remain available through search.</p></div>
       <button type="button" className="button-primary" disabled={busy||!data.projects.length} onClick={()=>open()}>Create list category</button>
     </header>
     {!data.projects.length&&<p>Add a project before creating a list category.</p>}
     {categories.map(category=><div key={category.id} className={ui.listCategoryRow}>
-      <strong>{category.name}</strong>
+      <strong>{category.name}{category.isFeatured?' — Featured':''}</strong>
+      <button type="button" disabled={busy||category.isFeatured} onClick={()=>setFeatured(category)}>
+        {category.isFeatured?'Featured on profile':'Set as Featured'}
+      </button>
       <button type="button" disabled={busy} onClick={()=>open(category)}>Edit</button>
       <button type="button" disabled={busy} onClick={()=>remove(category)}>Remove</button>
     </div>)}

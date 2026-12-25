@@ -56,7 +56,7 @@ export default async function ContractorProfilePage({ params, searchParams }: Pr
     searchParams,
   ]);
   const discoveryAreas = [...c.areas, ...(discoveryDirectory?.professionals ?? []).flatMap(pro => pro.areas)];
-  const discoveryServices = discoveryCatalogue ?? [];
+  const discoveryServices = (discoveryCatalogue ?? []).filter(service => c.serviceIds.includes(service.id));
   const openContact = profileQuery.contact === '1';
 
   const [catalogue, supplierMaterials] = await Promise.all([c.serviceIds.length ? getServices() : null, getMaterials(slug)]);
