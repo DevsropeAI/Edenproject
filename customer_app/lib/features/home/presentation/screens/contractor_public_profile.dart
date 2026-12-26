@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'qc_ideas_collections.dart';
 import 'qc_profile_reviews.dart';
 import 'customer_pros.dart';
@@ -7,6 +8,10 @@ import 'qc_find_pros.dart';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+
+import 'qc_profile_video.dart';
+import 'qc_media_viewer.dart';
+
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -207,7 +212,10 @@ class _ProfilePageState extends State<_ProfilePage> {
   }
 
   bool _expanded = false;
-  bool _videos = false;
+  bool? _qcTabSelection;
+  bool _tagsExpanded = false;
+  int _qcProjectLimit = 6;
+  int _qcVideoLimit = 6;
   Map<String, dynamic> get p => widget.profile;
   String get name => _text(p['businessName']);
   String _media(String id) =>
@@ -287,37 +295,696 @@ class _ProfilePageState extends State<_ProfilePage> {
     String title,
     List<String> images,
     List<String> videos,
-  ) => showDialog<void>(
-    context: context,
-    builder: (context) => Dialog.fullscreen(
-      backgroundColor: Colors.white,
-      child: Column(
+  ) async {
+    if (images.isEmpty && videos.isEmpty) return;
+
+    await showDialog<void>(
+      context: context,
+      builder: (context) => QcMediaViewer(
+        title: title,
+        images: images.map(_media).toList(),
+        videos: videos.map((value) {
+          final uri = Uri.tryParse(value);
+
+          return uri != null && uri.scheme == 'https' && uri.host.isNotEmpty
+              ? value
+              : _media(value);
+        }).toList(),
+      ),
+    );
+  }
+
+  Widget _projectTags() {
+    final tags = <String, String>{};
+
+    for (final project in _records(p['projects'])) {
+      for (final value in _strings(project['tags'])) {
+        final tag = value.trim();
+
+        if (tag.isNotEmpty) {
+          tags.putIfAbsent(tag.toLowerCase(), () => tag);
+        }
+      }
+    }
+
+    if (tags.isEmpty) return const SizedBox.shrink();
+
+    final visible = _tagsExpanded ? tags.values : tags.values.take(4);
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          AppBar(
-            title: Text(title),
-            automaticallyImplyLeading: false,
-            actions: [CloseButton(onPressed: () => Navigator.pop(context))],
-          ),
-          Expanded(
-            child: PageView(
-              children: [
-                for (final id in images)
-                  InteractiveViewer(child: _image(id, fit: BoxFit.contain)),
-                for (final id in videos)
-                  Center(
-                    child: TextButton.icon(
-                      onPressed: () => _open(_media(id)),
-                      icon: const Icon(Icons.play_circle),
-                      label: const Text('Play video'),
+          for (final tag in visible)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              decoration: BoxDecoration(
+                color: const Color(0xfff7f8f6),
+                border: Border.all(color: const Color(0xffe6e9e3)),
+                borderRadius: BorderRadius.circular(6),
+              ),
+              child: Text(tag, style: const TextStyle(fontSize: 13)),
+            ),
+          if (tags.length > 4)
+            TextButton(
+              onPressed: () => setState(() => _tagsExpanded = !_tagsExpanded),
+              child: Text(_tagsExpanded ? 'Show less' : 'Read more'),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _projectGallery(
+    String title,
+    List<String> images,
+    List<String> videos, {
+    Map<String, dynamic> photoTitles = const {},
+  }) async {
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => Dialog.fullscreen(
+        backgroundColor: Colors.white,
+        child: SafeArea(
+          child: Column(
+            children: [
+              AppBar(
+                title: Text(title),
+                backgroundColor: Colors.white,
+                foregroundColor: const Color(0xff222222),
+                automaticallyImplyLeading: false,
+                actions: [
+                  CloseButton(onPressed: () => Navigator.pop(dialogContext)),
+                ],
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    '${images.length} ${images.length == 1 ? "photo" : "photos"}',
+                    style: const TextStyle(
+                      color: Color(0xff777777),
+                      fontSize: 14,
                     ),
+                  ),
+                ),
+              ),
+              Expanded(
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final mobile = constraints.maxWidth <= 640;
+
+                    final gap = mobile ? 10.0 : 14.0;
+
+                    return GridView.builder(
+                      padding: const EdgeInsets.all(16),
+                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: mobile ? 2 : 3,
+                        mainAxisSpacing: gap,
+                        crossAxisSpacing: gap,
+                        childAspectRatio: 1.12,
+                      ),
+                      itemCount: images.length + videos.length,
+                      itemBuilder: (context, index) {
+                        final isVideo = index >= images.length;
+
+                        final value = isVideo
+                            ? videos[index - images.length]
+                            : images[index];
+
+                        final linkedPoster = isVideo
+                            ? _qcLinkedPoster(value)
+                            : '';
+                        final preview = linkedPoster.isNotEmpty
+                            ? linkedPoster
+                            : images.isNotEmpty
+                            ? _media(images.first)
+                            : '';
+                        final caption = isVideo
+                            ? ''
+                            : _text(photoTitles[value]);
+
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                              child: Material(
+                                color: const Color(0xfff5f5f5),
+                                borderRadius: BorderRadius.circular(6),
+                                clipBehavior: Clip.antiAlias,
+                                child: InkWell(
+                                  onTap: () {
+                                    showDialog<void>(
+                                      context: dialogContext,
+                                      builder: (_) => QcMediaViewer(
+                                        title: title,
+                                        initialIndex: index,
+                                        imageCaptions: [
+                                          for (final image in images)
+                                            _text(photoTitles[image]),
+                                        ],
+                                        images: images.map(_media).toList(),
+                                        videos: videos.map((item) {
+                                          final uri = Uri.tryParse(item);
+
+                                          return uri != null &&
+                                                  uri.scheme == 'https' &&
+                                                  uri.host.isNotEmpty
+                                              ? item
+                                              : _media(item);
+                                        }).toList(),
+                                      ),
+                                    );
+                                  },
+                                  child: Stack(
+                                    fit: StackFit.expand,
+                                    children: [
+                                      if (!isVideo)
+                                        _image(value)
+                                      else if (preview.isNotEmpty)
+                                        Image.network(
+                                          preview,
+                                          fit: BoxFit.cover,
+                                          errorBuilder: (_, _, _) =>
+                                              const SizedBox.shrink(),
+                                        ),
+                                      if (isVideo)
+                                        const Center(
+                                          child: Icon(
+                                            Icons.play_circle_fill,
+                                            color: Color(0xff555555),
+                                            size: 48,
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                            if (caption.isNotEmpty)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 6),
+                                child: Text(
+                                  caption,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        );
+                      },
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  String _qcLinkedPoster(String value) {
+    final id = qcYoutubeId(value);
+    if (id != null) {
+      return 'https://i.ytimg.com/vi/$id/hqdefault.jpg';
+    }
+    final preview = qcDrivePreview(value);
+    if (preview == null) return '';
+    final uri = Uri.parse(preview);
+    if (uri.pathSegments.length < 3) return '';
+    final key = uri.queryParameters['resourcekey'];
+    return Uri.https('drive.google.com', '/thumbnail', {
+      'id': uri.pathSegments[2],
+      'sz': 'w800',
+      if (key != null) 'resourcekey': key,
+    }).toString();
+  }
+
+  List<String> _qcValidLinkedVideos(Map project) => _linkedVideos(project)
+      .where(
+        (value) => qcYoutubeId(value) != null || qcDrivePreview(value) != null,
+      )
+      .toList();
+
+  List<Map> _qcAllVideoCards() {
+    final result = <Map>[..._records(p['videos'])];
+
+    for (final project in _records(p['projects'])) {
+      final name = _text(project['name']);
+      final cover = _text(project['cover']);
+      final images = _strings(project['images']);
+
+      final poster = cover.isNotEmpty
+          ? cover
+          : images.isNotEmpty
+          ? images.first
+          : '';
+
+      final files = <String>{..._strings(project['videos'])}.toList();
+
+      for (var i = 0; i < files.length; i++) {
+        result.add({
+          'title': files.length == 1 ? name : '$name · video ${i + 1}',
+          'file': files[i],
+          'thumbnail': poster,
+        });
+      }
+
+      final linked = _qcValidLinkedVideos(project);
+
+      for (var i = 0; i < linked.length; i++) {
+        result.add({
+          'title': linked.length == 1
+              ? '$name · Video'
+              : '$name · Video ${i + 1}',
+          'url': linked[i],
+          'thumbnail': '',
+        });
+      }
+    }
+
+    return result;
+  }
+
+  Widget _qcProjectsAndVideos() {
+    final projects = _records(p['projects']);
+    final videos = _qcAllVideoCards();
+
+    final showVideos =
+        _qcTabSelection ?? (projects.isEmpty && videos.isNotEmpty);
+
+    Widget tab(bool videoTab, int count, String singular) {
+      final selected = showVideos == videoTab;
+
+      return Semantics(
+        selected: selected,
+        button: true,
+        child: Material(
+          color: selected ? const Color(0xff222222) : Colors.transparent,
+          borderRadius: BorderRadius.circular(999),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(999),
+            onTap: () {
+              if (selected) return;
+
+              setState(() {
+                _qcTabSelection = videoTab;
+                _qcProjectLimit = 6;
+                _qcVideoLimit = 6;
+              });
+            },
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              child: Text(
+                '$count ${count == 1 ? singular : "${singular}s"}',
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: selected ? Colors.white : const Color(0xff777777),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            tab(false, projects.length, 'Project'),
+            const SizedBox(width: 4),
+            tab(true, videos.length, 'Video'),
+          ],
+        ),
+        const SizedBox(height: 18),
+        if (!showVideos) _projectTags(),
+        _qcMediaCards(showVideos ? videos : projects, videos: showVideos),
+      ],
+    );
+  }
+
+  Widget _qcMediaCards(List<Map> cards, {required bool videos}) {
+    if (cards.isEmpty) {
+      return Text(
+        videos ? 'No videos yet.' : 'No projects to display.',
+        style: const TextStyle(color: Color(0xff858585)),
+      );
+    }
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final mobile = constraints.maxWidth <= 640;
+        final gap = mobile ? 10.0 : 16.0;
+        final width = (constraints.maxWidth - gap) / 2;
+        final limit = videos ? _qcVideoLimit : _qcProjectLimit;
+        final visible = cards.take(limit).toList();
+        final remaining = cards.length - visible.length;
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Wrap(
+              spacing: gap,
+              runSpacing: mobile ? 14 : 20,
+              children: [
+                for (final card in visible)
+                  SizedBox(
+                    width: width,
+                    child: _qcMediaCard(card, videos, mobile),
                   ),
               ],
             ),
-          ),
-        ],
+            if (remaining > 0)
+              Padding(
+                padding: const EdgeInsets.only(top: 22),
+                child: Center(
+                  child: OutlinedButton(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: const Color(0xff222222),
+                      side: const BorderSide(color: Color(0xff222222)),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 20,
+                        vertical: 12,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                    ),
+                    onPressed: () => setState(() {
+                      if (videos) {
+                        _qcVideoLimit += 6;
+                      } else {
+                        _qcProjectLimit += 6;
+                      }
+                    }),
+                    child: Text(
+                      'Load Next ${remaining < 6 ? remaining : 6} ${videos ? "Videos" : "Projects"}',
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _qcMediaCard(Map card, bool videos, bool mobile) {
+    final cover = _text(card[videos ? 'thumbnail' : 'cover']);
+    final images = <String>{
+      if (!videos && cover.isNotEmpty) cover,
+      ..._strings(card['images']),
+    }.toList();
+    final title = _text(card[videos ? 'title' : 'name']);
+    final count = images.length;
+    final source = _text(card['url']);
+    String poster = cover.isNotEmpty ? _media(cover) : '';
+
+    if (poster.isEmpty && images.isNotEmpty) {
+      poster = _media(images.first);
+    }
+
+    final linked = videos ? <String>[source] : _qcValidLinkedVideos(card);
+
+    final videoCount = videos
+        ? 0
+        : _strings(card['videos']).length + linked.length;
+
+    if (videos || poster.isEmpty) {
+      for (final value in linked) {
+        final candidate = _qcLinkedPoster(value);
+        if (candidate.isNotEmpty) {
+          poster = candidate;
+          break;
+        }
+      }
+    }
+
+    final photoLabel = '$count ${count == 1 ? "photo" : "photos"}';
+    final caption = videoCount == 0
+        ? photoLabel
+        : '$photoLabel · $videoCount ${videoCount == 1 ? "video" : "videos"}';
+
+    return Material(
+      color: Colors.white,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(videos ? 12 : 8),
+        side: videos
+            ? BorderSide.none
+            : const BorderSide(color: Color(0xffe6e9e3)),
       ),
-    ),
-  );
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => _qcOpenMediaCard(card, videos),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            AspectRatio(
+              aspectRatio: videos ? 1.4 : 1.56,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  const ColoredBox(color: Color(0xfff5f5f5)),
+                  if (poster.isNotEmpty)
+                    Image.network(
+                      poster,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, _, _) =>
+                          const Center(child: Icon(Icons.image_outlined)),
+                    )
+                  else
+                    Center(
+                      child: Text(
+                        title.isEmpty ? '' : title.characters.first,
+                        style: const TextStyle(fontSize: 28),
+                      ),
+                    ),
+                  if (videos)
+                    Center(
+                      child: Container(
+                        width: 52,
+                        height: 52,
+                        decoration: const BoxDecoration(
+                          color: Color(0xaa000000),
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(
+                          Icons.play_arrow,
+                          color: Colors.white,
+                          size: 30,
+                        ),
+                      ),
+                    ),
+                  if (!videos && !mobile && count > 0 && videoCount == 0)
+                    Positioned(
+                      left: 10,
+                      bottom: 10,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xcc14200a),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              Icons.photo_camera_outlined,
+                              color: Colors.white,
+                              size: 14,
+                            ),
+                            const SizedBox(width: 5),
+                            Text(
+                              '$count',
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                videos ? 0 : (mobile ? 10 : 16),
+                videos ? 8 : (mobile ? 10 : 14),
+                videos ? 0 : (mobile ? 10 : 16),
+                videos ? 0 : (mobile ? 4 : 14),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Text(
+                      title,
+                      style: TextStyle(
+                        color: const Color(0xff222222),
+                        fontSize: videos || mobile ? 14 : 16,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  if (!videos)
+                    const Icon(
+                      Icons.north_east,
+                      size: 16,
+                      color: Color(0xff203b16),
+                    ),
+                ],
+              ),
+            ),
+            if (!videos && (mobile || videoCount > 0))
+              Padding(
+                padding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
+                child: Text(
+                  caption,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: Color(0xff858585),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  List<String> _linkedVideos(Map project) {
+    final result = <String>{};
+
+    final youtubeIds = project['youtubeIds'];
+
+    if (youtubeIds is List) {
+      for (final item in youtubeIds) {
+        final id = item.toString();
+
+        if (RegExp(r'^[A-Za-z0-9_-]{11}$').hasMatch(id)) {
+          result.add('https://www.youtube.com/watch?v=$id');
+        }
+      }
+    }
+
+    final driveUrls = project['driveVideoUrls'];
+
+    if (driveUrls is List) {
+      for (final item in driveUrls) {
+        final value = item.toString();
+        final uri = Uri.tryParse(value);
+
+        if (uri != null &&
+            uri.scheme == 'https' &&
+            uri.host == 'drive.google.com' &&
+            uri.port == 443 &&
+            uri.userInfo.isEmpty) {
+          result.add(value);
+        }
+      }
+    }
+
+    return result.toList();
+  }
+
+  void _qcOpenMediaCard(Map card, bool videos) {
+    final title = _text(card[videos ? 'title' : 'name']);
+    final cover = _text(card['cover']);
+    final images = <String>{
+      if (cover.isNotEmpty) cover,
+      ..._strings(card['images']),
+    }.toList();
+
+    final files = <String>[
+      if (_text(card['file']).isNotEmpty) _text(card['file']),
+      ..._strings(card['videos']),
+      ..._qcValidLinkedVideos(card),
+    ];
+
+    if (videos) {
+      final file = _text(card['file']);
+      final url = _text(card['url']);
+      final media = file.isNotEmpty
+          ? _media(file)
+          : url.isNotEmpty
+          ? url
+          : files.isNotEmpty
+          ? (files.first.startsWith('https://')
+                ? files.first
+                : _media(files.first))
+          : '';
+
+      if (media.isEmpty) return;
+
+      showDialog<void>(
+        context: context,
+        builder: (dialogContext) => Dialog(
+          insetPadding: const EdgeInsets.all(12),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 900),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: Text(title),
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: () => Navigator.of(dialogContext).pop(),
+                      icon: const Icon(Icons.close),
+                    ),
+                  ],
+                ),
+                QcProfileVideo(
+                  source: media,
+                  uploaded:
+                      file.isNotEmpty ||
+                      (url.isEmpty &&
+                          files.isNotEmpty &&
+                          !files.first.startsWith('https://')),
+                  initiallyPlaying: true,
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      return;
+    }
+
+    if (images.isEmpty && files.isEmpty) return;
+
+    _projectGallery(
+      title,
+      images,
+      files,
+      photoTitles: card['photoTitles'] is Map
+          ? Map<String, dynamic>.from(card['photoTitles'] as Map)
+          : const {},
+    );
+  }
 
   Widget _cards(
     List<Map> cards, {
@@ -454,99 +1121,70 @@ class _ProfilePageState extends State<_ProfilePage> {
   Widget _qcHighlight() {
     final videos = _records(p['videos']);
     final selected = _text(p['mainVideoId']);
+
     final matches = videos.where(
       (v) => selected.isNotEmpty && _text(v['id']) == selected,
     );
-    if (matches.isEmpty) return const SizedBox.shrink();
+
+    if (matches.isEmpty) {
+      return const SizedBox.shrink();
+    }
 
     final video = matches.first;
     final file = _text(video['file']);
     final url = _text(video['url']);
     final source = file.isNotEmpty ? _media(file) : url;
-    if (source.isEmpty) return const SizedBox.shrink();
+
+    final uri = Uri.tryParse(source);
+
+    if (uri == null ||
+        uri.scheme != 'https' ||
+        uri.host.isEmpty ||
+        uri.userInfo.isNotEmpty) {
+      return const SizedBox.shrink();
+    }
 
     final thumbnail = _text(video['thumbnail']);
     final covers = _strings(p['coverImages']);
+    final youtubeId = qcYoutubeId(url);
+
     String poster = thumbnail.isNotEmpty ? _media(thumbnail) : '';
 
+    if (poster.isEmpty && youtubeId != null) {
+      poster = 'https://i.ytimg.com/vi/$youtubeId/hqdefault.jpg';
+    }
+
+    if (poster.isEmpty && covers.isNotEmpty) {
+      poster = _media(covers.first);
+    }
+
     if (poster.isEmpty) {
-      final uri = Uri.tryParse(url);
-      if (uri != null) {
-        String? id;
-        if (uri.host == 'youtu.be' && uri.pathSegments.isNotEmpty) {
-          id = uri.pathSegments.first;
-        } else if ([
-          'youtube.com',
-          'www.youtube.com',
-          'm.youtube.com',
-        ].contains(uri.host)) {
-          id = uri.queryParameters['v'];
-          if (id == null &&
-              uri.pathSegments.length > 1 &&
-              ['shorts', 'embed', 'live'].contains(uri.pathSegments.first)) {
-            id = uri.pathSegments[1];
-          }
-        }
-        if (id != null && RegExp(r'^[A-Za-z0-9_-]{11}$').hasMatch(id)) {
-          poster = 'https://i.ytimg.com/vi/$id/hqdefault.jpg';
+      final preview = qcDrivePreview(url);
+
+      if (preview != null) {
+        final drive = Uri.parse(preview);
+        final segments = drive.pathSegments;
+
+        if (segments.length >= 3) {
+          final resourceKey = drive.queryParameters['resourcekey'];
+
+          poster = Uri.https('drive.google.com', '/thumbnail', {
+            'id': segments[2],
+            'sz': 'w800',
+            if (resourceKey != null) 'resourcekey': resourceKey,
+          }).toString();
         }
       }
     }
 
-    if (poster.isEmpty && covers.isNotEmpty) poster = _media(covers.first);
-
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 12),
-      child: AspectRatio(
-        aspectRatio: 16 / 9,
-        child: Material(
-          color: const Color(0xFF222222),
-          child: InkWell(
-            onTap: () => _open(source),
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                if (poster.isNotEmpty)
-                  Image.network(
-                    poster,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, _, _) => const SizedBox.shrink(),
-                  ),
-                const ColoredBox(color: Color(0x44000000)),
-                Center(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Container(
-                        width: 60,
-                        height: 60,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: Colors.black26,
-                          border: Border.all(color: Colors.white, width: 2),
-                        ),
-                        child: const Icon(
-                          Icons.play_arrow,
-                          size: 36,
-                          color: Colors.white,
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      const Text(
-                        'Watch my Highlight Video',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 17,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
+      padding: const EdgeInsets.only(bottom: 16),
+      child: QcProfileVideo(
+        key: ValueKey(source),
+        source: source,
+        thumbnail: poster,
+        uploaded: file.isNotEmpty,
+        highlight: true,
       ),
     );
   }
@@ -654,35 +1292,22 @@ class _ProfilePageState extends State<_ProfilePage> {
                 ),
               ),
               SliverToBoxAdapter(
+                child: LayoutBuilder(
+                  builder: (context, constraints) => Padding(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: constraints.maxWidth <= 767 ? 0 : 16,
+                    ),
+                    child: _qcHighlight(),
+                  ),
+                ),
+              ),
+              SliverToBoxAdapter(
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      _qcHighlight(),
-                      _section('projects', '', [
-                        Row(
-                          children: [
-                            ChoiceChip(
-                              label: const Text('Projects'),
-                              selected: !_videos,
-                              onSelected: (_) =>
-                                  setState(() => _videos = false),
-                            ),
-                            const SizedBox(width: 8),
-                            ChoiceChip(
-                              label: const Text('Videos'),
-                              selected: _videos,
-                              onSelected: (_) => setState(() => _videos = true),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 18),
-                        _cards(
-                          _records(p[_videos ? 'videos' : 'projects']),
-                          videos: _videos,
-                        ),
-                      ]),
+                      _section('projects', '', [_qcProjectsAndVideos()]),
                       if (_text(p['about']).isNotEmpty)
                         _section('about', '', [
                           Text(
@@ -1127,10 +1752,12 @@ class _QcProfileHeaderState extends State<QcProfileHeader> {
       if (!mounted || !_coverController.hasClients) return;
       if (!TickerMode.of(context)) return;
       if (MediaQuery.of(context).disableAnimations) return;
-      if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) return;
+      if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed)
+        return;
       if (ModalRoute.of(context)?.isCurrent == false) return;
       if (_coverController.position.isScrollingNotifier.value) return;
-      if (DateTime.now().difference(_lastCoverInteraction).inSeconds < 5) return;
+      if (DateTime.now().difference(_lastCoverInteraction).inSeconds < 5)
+        return;
       final count = _strings(p['coverImages']).length;
       if (count > 1) _move(1, count);
     });
