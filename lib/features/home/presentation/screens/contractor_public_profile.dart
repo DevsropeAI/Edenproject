@@ -1995,7 +1995,9 @@ class _QcProfileHeaderState extends State<QcProfileHeader> {
 
   @override
   Widget build(BuildContext context) {
-    final covers = _strings(p['coverImages']);
+    final sliderMode = _text(p['coverMode']) == 'slider';
+    final allCovers = _strings(p['coverImages']);
+    final covers = sliderMode ? allCovers : allCovers.take(1).toList();
     final reviews = _records(p['reviews']);
     final ratings = reviews
         .map((r) => r['rating'])
@@ -2014,17 +2016,20 @@ class _QcProfileHeaderState extends State<QcProfileHeader> {
         LayoutBuilder(
           builder: (context, constraints) {
             final height =
-                (constraints.maxWidth + 32) / (covers.isEmpty ? 3 : 3.85);
+                (constraints.maxWidth + 32) /
+                (sliderMode && covers.isNotEmpty
+                    ? 2.1
+                    : (covers.isEmpty ? 3 : 3.85));
             return SizedBox(
-              height: height + 46,
+              height: height + (sliderMode ? 66 : 46),
               child: Stack(
                 clipBehavior: Clip.none,
                 alignment: Alignment.topCenter,
                 children: [
                   Positioned(
-                    left: -16,
-                    right: -16,
-                    top: 0,
+                    left: sliderMode ? 0 : -16,
+                    right: sliderMode ? 0 : -16,
+                    top: sliderMode ? 10 : 0,
                     height: height,
                     child: covers.isEmpty
                         ? const ColoredBox(color: Color(0xFFF0F0F0))
@@ -2041,7 +2046,7 @@ class _QcProfileHeaderState extends State<QcProfileHeader> {
                   if (covers.length > 1) ...[
                     Positioned(
                       left: 0,
-                      top: height / 2 - 15,
+                      top: height / 2 - 15 + (sliderMode ? 10 : 0),
                       child: _arrow(
                         Icons.chevron_left,
                         () => _move(-1, covers.length),
@@ -2049,7 +2054,7 @@ class _QcProfileHeaderState extends State<QcProfileHeader> {
                     ),
                     Positioned(
                       right: 0,
-                      top: height / 2 - 15,
+                      top: height / 2 - 15 + (sliderMode ? 10 : 0),
                       child: _arrow(
                         Icons.chevron_right,
                         () => _move(1, covers.length),
@@ -2057,7 +2062,7 @@ class _QcProfileHeaderState extends State<QcProfileHeader> {
                     ),
                     Positioned(
                       left: 0,
-                      top: height - 15,
+                      top: height - 15 + (sliderMode ? 10 : 0),
                       child: Row(
                         children: List.generate(
                           covers.length,
@@ -2076,7 +2081,12 @@ class _QcProfileHeaderState extends State<QcProfileHeader> {
                       ),
                     ),
                   ],
-                  Positioned(bottom: 0, child: widget.logo),
+                  Positioned(
+                    bottom: 0,
+                    child: sliderMode
+                        ? SizedBox(width: 92, height: 92, child: widget.logo)
+                        : widget.logo,
+                  ),
                 ],
               ),
             );

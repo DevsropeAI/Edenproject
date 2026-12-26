@@ -23,6 +23,7 @@ export type ContractorProfile = {
   website: string;
   socialLinks: { label: string; url: string }[];
   hasLogo: boolean;
+  coverMode: 'photo' | 'slider';
   coverImages: string[];
   projects: ContractorProject[];
   listCategories: ContractorListCategory[];
@@ -82,6 +83,7 @@ export async function getContractor(slug: string): Promise<ContractorProfile | n
     website: text(raw.website),
     socialLinks: list(raw.socialLinks).map(item => ({ label: text(item?.label), url: text(item?.url) })).filter(item => item.url),
     hasLogo: typeof raw.logo === 'string' && raw.logo.length > 0,
+    coverMode: raw.coverMode === 'slider' ? 'slider' : 'photo',
     coverImages: ids(raw.coverImages),
     listCategories: list(raw.listCategories).map(item => ({
       id: text(item?.id), name: text(item?.name), projectIds: ids(item?.projectIds), featuredKeys: strings(item?.featuredKeys),

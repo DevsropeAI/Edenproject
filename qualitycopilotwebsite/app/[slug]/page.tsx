@@ -6,6 +6,7 @@ import '@/components/profile-refinement.css';
 import '@/components/profile-header-v2.css';
 import '@/components/profile-sections-v3.css';
 import '@/components/profile-sections-v4.css';
+import '@/components/qc-slider-layout.css';
 import {ProfileHeaderActions} from '@/components/profile-header-actions';
 import {ProfileSectionTabs} from '@/components/profile-section-tabs';
 import { MainProfileVideo } from '@/components/contractor-collections';
@@ -83,10 +84,12 @@ export default async function ContractorProfilePage({ params, searchParams }: Pr
     ['materials', 'Materials', materials.length > 0],
   ].filter(([, , show]) => show) as [string, string, boolean][];
 
-  return <div className="cp cp-mobile-page cp-profile">
+  return <div className={`cp cp-mobile-page cp-profile${c.coverMode === "slider" ? " qc-slider-layout" : ""}`}>
     <div className="cp-main">
       <div className="cp-mobile-only cp-profile-back"><Link href="/professionals">← Professionals</Link></div>
-      <CoverCarousel images={c.coverImages.map(url)} name={c.businessName} />
+      <div className={c.coverMode === 'slider' ? 'qc-slider-cover' : 'qc-default-cover'} style={c.coverMode === 'photo' ? {display:'contents'} : undefined}>
+        <CoverCarousel images={(c.coverMode === 'slider' ? c.coverImages : c.coverImages.slice(0,1)).map(url)} name={c.businessName} />
+      </div>
 
       <div className="cp-identity">
         {c.hasLogo

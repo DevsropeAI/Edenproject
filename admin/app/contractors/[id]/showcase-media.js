@@ -48,7 +48,7 @@ function encode(file){
 }
 
 export async function uploadShowcaseFile({request,item,ownerType,ownerId=null,replacementId=null,keepExistingLogo=false}){
-  const projectPhoto=ownerType==='project_image'||ownerType==='project_cover';
+  const projectPhoto=ownerType==='project_image'||ownerType==='project_cover'||ownerType==='cover_photo';
   if(projectPhoto&&!item.compressedProjectFile){
     item.compressedProjectFile=await compressProjectImage(item.file);
   }
@@ -105,7 +105,7 @@ export async function commitMedia({request,contractorId,ownerType,ownerId,origin
 
 export function MediaField({
   label,hint,kind='image',single=false,items,onChange,disabled,
-  removable=true,onError,max=50,photoTitles=false
+  removable=true,onError,max=50,photoTitles=false,compressImages=false
 }){
   const rule=rules[kind];
 
@@ -114,8 +114,8 @@ export function MediaField({
     event.target.value='';
     if(!files.length)return;
     if(files.some(file=>!rule.types.includes(file.type)||!file.size||
-      (!(photoTitles&&kind==='image')&&file.size>rule.max))){
-      onError?.(photoTitles&&kind==='image'?'Choose a valid JPEG, PNG or WebP photo.':rule.error);
+      (!((photoTitles||compressImages)&&kind==='image')&&file.size>rule.max))){
+      onError?.((photoTitles||compressImages)&&kind==='image'?'Choose a valid JPEG, PNG or WebP photo.':rule.error);
       return;
     }
     if(!single&&items.length+files.length>max){
@@ -177,7 +177,7 @@ export function MediaField({
           <label className={ui.uploadTile}>
             <strong>+</strong>
             <span>{single&&items.length?'Replace':(single?'Choose ':'Add ')+(kind==='video'?'video':'image')+(single?'':'s')}</span>
-            <small>{kind==='video'?'MP4, MOV or WebM · 10 MB':photoTitles?'JPEG, PNG or WebP · Automatically optimized to 250 KB on save':'JPEG, PNG or WebP · 2 MB'}{!single&&' · Select multiple files'}</small>
+            <small>{kind==='video'?'MP4, MOV or WebM · 10 MB':(photoTitles||compressImages)?'JPEG, PNG or WebP · Automatically optimized on save':'JPEG, PNG or WebP · 2 MB'}{!single&&' · Select multiple files'}</small>
             <input type="file" accept={rule.accept} multiple={!single} onChange={add}/>
           </label>
         )}
@@ -207,8 +207,8 @@ export function CoverSettings({mode,onModeChange,items,onChange,disabled,onError
           onChange={event=>onModeChange(event.target.value)}
           style={{display:'block',width:'100%',marginTop:8,padding:10}}
         >
-          <option value="photo">Cover Photo - Single static image</option>
-          <option value="slider">Cover Slider - Multiple rotating images</option>
+          <option value="photo">Default - Cover Photo + Existing Logo Layout</option>
+          <option value="slider">Photo Slider + Centered Logo</option>
         </select>
       </label>
 
@@ -232,9 +232,10 @@ export function CoverSettings({mode,onModeChange,items,onChange,disabled,onError
 
       <MediaField
         label={selected==='photo'?'Cover photo library':'Cover slider images'}
+        compressImages
         hint={selected==='photo'
           ?'Only the first selected photo is displayed. Other images are preserved for the slider.'
-          :'Upload multiple images. Use the arrows to arrange their order. Slides rotate every 5 seconds.'}
+          :'Upload multiple images. Photos are automatically compressed. The slider rotates every 5 seconds with a stationary centered logo below it.'}
         items={items}
         onChange={onChange}
         disabled={disabled}
