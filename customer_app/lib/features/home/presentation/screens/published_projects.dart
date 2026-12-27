@@ -360,78 +360,124 @@ class PublishedProjectFeedSliver extends ConsumerWidget {
 }
 
 class ProjectPost extends StatelessWidget {
-  const ProjectPost({super.key, required this.project});
+  const ProjectPost({
+    super.key,
+    required this.project,
+    this.feedLayout = false,
+  });
   final Map<String, dynamic> project;
+  final bool feedLayout;
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 28),
-    child: Card(
-      color: Colors.white,
-      elevation: 0,
-      margin: EdgeInsets.zero,
-      clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: const BorderSide(color: Color(0xFFE4E8E1)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 18, 16, 14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  project['title'].toString(),
-                  style: const TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w700,
+  Widget build(BuildContext context) => feedLayout
+      ? Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: Text(
+                project['title'].toString(),
+                style: const TextStyle(
+                  fontSize: 19,
+                  height: 1.3,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            ProjectPhotoSlider(project: project, feedLayout: true),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+              child: InkWell(
+                onTap: () => context.push('/projects/${project['id']}'),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Text(
+                    (project['categoryName'] ?? 'View project').toString(),
+                    style: const TextStyle(fontSize: 14),
                   ),
                 ),
-                if ((project['categoryName'] ?? '').toString().isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 5),
-                    child: Text(
-                      project['categoryName'].toString(),
-                      style: const TextStyle(
-                        fontSize: 13,
-                        color: Color(0xFF667160),
+              ),
+            ),
+            const SizedBox(
+              height: 16,
+              child: ColoredBox(color: Color(0xFFF1F2EF)),
+            ),
+          ],
+        )
+      : Padding(
+          padding: const EdgeInsets.only(bottom: 28),
+          child: Card(
+            color: Colors.white,
+            elevation: 0,
+            margin: EdgeInsets.zero,
+            clipBehavior: Clip.antiAlias,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+              side: const BorderSide(color: Color(0xFFE4E8E1)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 18, 16, 14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        project['title'].toString(),
+                        style: const TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
-                    ),
+                      if ((project['categoryName'] ?? '').toString().isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 5),
+                          child: Text(
+                            project['categoryName'].toString(),
+                            style: const TextStyle(
+                              fontSize: 13,
+                              color: Color(0xFF667160),
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
-              ],
-            ),
-          ),
-          ProjectPhotoSlider(project: project),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if ((project['description'] ?? '').toString().isNotEmpty)
-                  Text(
-                    project['description'].toString(),
-                    maxLines: 3,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(height: 1.6, fontSize: 14),
+                ),
+                ProjectPhotoSlider(project: project),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if ((project['description'] ?? '').toString().isNotEmpty)
+                        Text(
+                          project['description'].toString(),
+                          maxLines: 3,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(height: 1.6, fontSize: 14),
+                        ),
+                      TextButton(
+                        onPressed: () =>
+                            context.push('/projects/${project['id']}'),
+                        child: const Text('View project →'),
+                      ),
+                    ],
                   ),
-                TextButton(
-                  onPressed: () => context.push('/projects/${project['id']}'),
-                  child: const Text('View project →'),
                 ),
               ],
             ),
           ),
-        ],
-      ),
-    ),
-  );
+        );
 }
 
 class ProjectPhotoSlider extends StatefulWidget {
-  const ProjectPhotoSlider({super.key, required this.project});
+  const ProjectPhotoSlider({
+    super.key,
+    required this.project,
+    this.feedLayout = false,
+  });
   final Map<String, dynamic> project;
+  final bool feedLayout;
   @override
   State<ProjectPhotoSlider> createState() => _ProjectPhotoSliderState();
 }
@@ -513,7 +559,7 @@ class _ProjectPhotoSliderState extends State<ProjectPhotoSlider> {
                     ),
                   ),
                 ),
-                if (photos.length > 1) ...[
+                if (photos.length > 1 && !widget.feedLayout) ...[
                   Positioned(
                     left: 8,
                     top: 0,

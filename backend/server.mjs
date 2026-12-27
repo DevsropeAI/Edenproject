@@ -544,7 +544,7 @@ export function createApi({
       if(path==='/api/admin/backups'){
         if(!databaseBackups)fail(503,'Database backups are unavailable.');
         if(method==='GET')return databaseBackups.list();
-        if(method==='POST'){const body=await readJson(req);if(body?.confirm!==true)fail(400,'Confirm creating a database backup.');return databaseBackups.create();}
+        if(method==='POST'){const body=await readJson(req);if(body?.confirm!==true)fail(400,'Confirm creating a backup.');return body.mode==='incremental'?databaseBackups.createFull():databaseBackups.create();}
         fail(405,'Method not allowed.');
       }
       if(walking&&(path.startsWith('/api/admin/walking/')||path.endsWith('/door-to-door'))){
@@ -1178,6 +1178,7 @@ export function createApi({
   }
 
   const server = createServer(async (req, res) => {
+    let finishMutation;
     const origin = req.headers.origin;
     res.setHeader('Vary', 'Origin');
     res.setHeader('Cache-Control', 'no-store');
@@ -1192,13 +1193,17 @@ export function createApi({
     }
     try {
       const path=new URL(req.url,'http://localhost').pathname;
+      if(databaseBackups?.enterMutation&&!['GET','HEAD','OPTIONS'].includes(req.method)&&path!=='/api/admin/backups'){
+        finishMutation=await databaseBackups.enterMutation();
+      }
       const backupDownload=/^\/api\/admin\/backups\/([a-f0-9-]{36})\/download$/.exec(path);
       if(backupDownload&&req.method==='GET'){
         const authorization=req.headers.authorization??'';
         if(!adminKey||!timingSafeEqual(Buffer.from(digest(authorization)),Buffer.from(digest('Bearer '+adminKey))))fail(401,'Admin authentication required.');
         if(!databaseBackups)fail(503,'Database backups are unavailable.');
-        const file=await databaseBackups.download(backupDownload[1]);
-        res.writeHead(200,{'Content-Type':'application/sql','Content-Disposition':'attachment; filename="'+file.filename+'"','Content-Length':file.bytes,'X-Content-Type-Options':'nosniff','Cache-Control':'private, no-store'});
+        const file=await databaseBackups.download(backupDownload[1],req.headers.range);
+        res.writeHead(file.status??200,{'Content-Type':file.type||'application/sql','Content-Disposition':'attachment; filename="'+file.filename+'"','Content-Length':file.bytes,'X-Content-Type-Options':'nosniff','Cache-Control':'private, no-store',
+          'Accept-Ranges':'bytes',...(file.status===206?{'Content-Range':`bytes ${file.start}-${file.end}/${file.totalBytes}`}:{})});
         await pipeline(file.stream,res);return;
       }
       const unsubscribe=/^\/api\/email\/unsubscribe\/([a-f0-9]{64})$/.exec(path);
@@ -1247,7 +1252,7 @@ export function createApi({
       if (!error.status) console.error(error);
       res.writeHead(error.status ?? 500, { 'Content-Type': 'application/json' })
         .end(JSON.stringify({ message: error.status ? error.message : 'Something went wrong.' }));
-    }
+    } finally {await finishMutation?.();}
   });
 
   return server;

@@ -9,6 +9,7 @@ import 'customer_inspiration_home.dart';
 import 'marketplace_screens.dart' show CustomerNavigation;
 import 'notification_inbox.dart';
 import 'published_projects.dart';
+import 'customer_feed.dart';
 
 /// Public discovery uses only the published content and service catalogue APIs.
 class CustomerDiscovery extends ConsumerStatefulWidget {
@@ -24,6 +25,7 @@ class _CustomerDiscoveryState extends ConsumerState<CustomerDiscovery> {
   String query = '';
   @override
   Widget build(BuildContext context) {
+    if (widget.section == 'Home') return const CustomerFeed();
     final feed = widget.section == 'Home'
         ? const AsyncData<List<Map<String, dynamic>>>([])
         : ref.watch(homeContentProvider);

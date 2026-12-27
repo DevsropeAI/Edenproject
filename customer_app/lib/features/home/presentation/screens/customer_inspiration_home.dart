@@ -382,8 +382,13 @@ class _HomeSaveButtonState extends ConsumerState<HomeSaveButton> {
 }
 
 class HomePhotoCollection extends StatefulWidget {
-  const HomePhotoCollection({super.key, required this.item});
+  const HomePhotoCollection({
+    super.key,
+    required this.item,
+    this.feedLayout = false,
+  });
   final Map<String, dynamic> item;
+  final bool feedLayout;
   @override
   State<HomePhotoCollection> createState() => _HomePhotoCollectionState();
 }
@@ -406,18 +411,24 @@ class _HomePhotoCollectionState extends State<HomePhotoCollection> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.only(bottom: 16),
+          padding: widget.feedLayout
+              ? const EdgeInsets.fromLTRB(16, 16, 16, 16)
+              : const EdgeInsets.only(bottom: 16),
           child: Text(
             widget.item['title'] as String,
-            style: Theme.of(context).textTheme.titleLarge
-                ?.copyWith(fontWeight: FontWeight.w700),
+            style: Theme.of(context).textTheme.titleLarge?.copyWith(
+              fontWeight: FontWeight.w700,
+              fontSize: widget.feedLayout ? 18 : null,
+            ),
           ),
         ),
         LayoutBuilder(
           builder: (context, size) => ClipRRect(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(widget.feedLayout ? 0 : 12),
             child: SizedBox(
-              height: (size.maxWidth * 1.05).clamp(280, 540).toDouble(),
+              height: (size.maxWidth * (widget.feedLayout ? 1 : 1.05))
+                  .clamp(280, 540)
+                  .toDouble(),
               child: Stack(
                 children: [
                   PageView.builder(
@@ -518,9 +529,14 @@ class _HomePhotoCollectionState extends State<HomePhotoCollection> {
           ],
         ),
         const SizedBox(height: 12),
-        Text(
-          photos[current]['caption'] as String? ?? '',
-          style: Theme.of(context).textTheme.bodyMedium,
+        Padding(
+          padding: widget.feedLayout
+              ? const EdgeInsets.fromLTRB(16, 0, 16, 16)
+              : EdgeInsets.zero,
+          child: Text(
+            photos[current]['caption'] as String? ?? '',
+            style: Theme.of(context).textTheme.bodyMedium,
+          ),
         ),
         if ((widget.item['caption'] as String? ?? '').isNotEmpty)
           Padding(
@@ -536,12 +552,13 @@ class _HomePhotoCollectionState extends State<HomePhotoCollection> {
 }
 
 class HomeBlogCard extends StatelessWidget {
-  const HomeBlogCard({super.key, required this.item});
+  const HomeBlogCard({super.key, required this.item, this.feedLayout = false});
   final Map<String, dynamic> item;
+  final bool feedLayout;
   @override
   Widget build(BuildContext context) => Material(
     color: Theme.of(context).colorScheme.surface,
-    borderRadius: BorderRadius.circular(12),
+    borderRadius: BorderRadius.circular(feedLayout ? 0 : 12),
     clipBehavior: Clip.antiAlias,
     child: InkWell(
       onTap: () => context.push('/home-post/${item['id']}'),
@@ -574,8 +591,10 @@ class HomeBlogCard extends StatelessWidget {
               children: [
                 Text(
                   item['title'] as String,
-                  style: Theme.of(context).textTheme.titleLarge
-                      ?.copyWith(fontWeight: FontWeight.w700),
+                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    fontSize: feedLayout ? 16 : null,
+                  ),
                 ),
                 const SizedBox(height: 10),
                 Text(item['caption'] as String? ?? ''),

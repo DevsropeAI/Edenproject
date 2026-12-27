@@ -23,6 +23,7 @@ import 'package:flutter/material.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 
@@ -66,40 +67,115 @@ String bookingDateLabel(Booking booking) =>
     ? _date.format(booking.date)
     : DateFormat('EEE, MMM d, yyyy').format(booking.serviceDay);
 
-class CustomerNavigation extends StatelessWidget {
+class CustomerNavigation extends ConsumerWidget {
   const CustomerNavigation({super.key, required this.index});
   final int index;
 
   @override
-  Widget build(BuildContext context) => Center(
+  Widget build(BuildContext context, WidgetRef ref) => Center(
     heightFactor: 1,
     child: ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: EdenSpacing.content),
-      child: GlassBottomNav(
-        selectedIndex: index,
-        onSelected: (selected) => context.go(
-          [
-            '/customer-home',
-            '/notifications',
-            '/saved-ideas',
-            '/profile',
-          ][selected],
+      child: NavigationBarTheme(
+        data: NavigationBarThemeData(
+          labelTextStyle: WidgetStateProperty.resolveWith(
+            (states) => TextStyle(
+              fontFamily: 'NunitoSans',
+              fontSize: 11,
+              color: states.contains(WidgetState.selected)
+                  ? const Color(0xFF254529)
+                  : const Color(0xFF737873),
+            ),
+          ),
+          iconTheme: WidgetStateProperty.resolveWith(
+            (states) => IconThemeData(
+              size: 25,
+              color: states.contains(WidgetState.selected)
+                  ? const Color(0xFF254529)
+                  : const Color(0xFF737873),
+            ),
+          ),
         ),
-        destinations: const [
-          NavigationDestination(icon: Icon(Icons.home_outlined), label: 'Home'),
-          NavigationDestination(
-            icon: Icon(Icons.notifications_outlined),
-            label: 'Notifications',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.favorite_border),
-            label: 'Ideabooks',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.person_outline),
-            label: 'Profile',
-          ),
-        ],
+        child: NavigationBar(
+          height: 64,
+          backgroundColor: Colors.white,
+          surfaceTintColor: Colors.transparent,
+          elevation: 0,
+          indicatorColor: Colors.transparent,
+          selectedIndex: index < 2 ? index : index + 1,
+          onDestinationSelected: (selected) async {
+            if (selected == 2) {
+              const proUrl = String.fromEnvironment(
+                'QC_CONTRACTOR_APP_URL',
+                defaultValue:
+                    'https://app.qualitycopilot.ca/register/contractor',
+              );
+              try {
+                if (!await launchUrl(Uri.parse(proUrl))) {
+                  throw StateError('Unavailable');
+                }
+              } catch (_) {
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text(
+                        'Could not open professional registration. Please try again.',
+                      ),
+                    ),
+                  );
+                }
+              }
+              return;
+            }
+            context.go(
+              [
+                '/customer-home',
+                '/notifications',
+                '/bookings',
+                '/saved-ideas',
+                '/profile',
+              ][selected],
+            );
+          },
+          destinations: [
+            const NavigationDestination(
+              icon: Icon(Icons.home_outlined),
+              selectedIcon: Icon(Icons.home),
+              label: 'Home',
+            ),
+            NavigationDestination(
+              icon: Badge.count(
+                count:
+                    ref
+                        .watch(notificationInboxProvider)
+                        .value
+                        ?.where((item) => item['readAt'] == null)
+                        .length ??
+                    0,
+                isLabelVisible:
+                    ref
+                        .watch(notificationInboxProvider)
+                        .value
+                        ?.any((item) => item['readAt'] == null) ??
+                    false,
+                child: const Icon(Icons.notifications_outlined),
+              ),
+              label: 'Notifications',
+            ),
+            const NavigationDestination(
+              icon: Icon(Icons.receipt_long_outlined),
+              label: 'For Pros',
+            ),
+            const NavigationDestination(
+              icon: Icon(Icons.favorite_border),
+              label: 'Ideabooks',
+            ),
+            const NavigationDestination(
+              icon: Icon(Icons.person_outline),
+              label: 'Profile',
+            ),
+          ],
+        ),
       ),
     ),
   );

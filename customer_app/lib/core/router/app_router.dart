@@ -1,4 +1,5 @@
 import '../../features/home/presentation/screens/customer_discovery.dart';
+import '../../features/home/presentation/screens/customer_shop.dart';
 import '../../features/home/presentation/screens/customer_pros.dart';
 import '../../features/home/presentation/screens/contractor_public_profile.dart';
 import '../../features/home/presentation/screens/published_projects.dart';
@@ -56,6 +57,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             '/customer-home',
             '/ideas',
             '/stories',
+            '/shop',
+            '/training',
             '/projects',
             '/service-search',
             '/pros',
@@ -65,6 +68,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           path.startsWith('/home-post/') ||
           path.startsWith('/ideas/') ||
           path.startsWith('/projects/') ||
+          path.startsWith('/shop/') ||
           path.startsWith('/pros/profile/');
       final role = ref
           .read(authProvider)
@@ -96,6 +100,13 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     },
     initialLocation: '/customer-home',
     routes: [
+      GoRoute(path: '/shop', builder: (_, _) => const CustomerShop()),
+      GoRoute(
+        path: '/shop/:id',
+        builder: (_, state) =>
+            CustomerMaterialDetails(id: state.pathParameters['id']!),
+      ),
+      GoRoute(path: '/training', builder: (_, _) => const CustomerTraining()),
       GoRoute(
         path: '/projects',
         builder: (_, _) => const PublishedProjectsScreen(),

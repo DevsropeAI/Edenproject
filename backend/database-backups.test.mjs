@@ -66,7 +66,7 @@ function dumpProcess({failure=false,hold}={}){
 async function fixture(t,settings={}){
   const directory=await mkdtemp(join(tmpdir(),'eden-backups-'));t.after(()=>rm(directory,{recursive:true,force:true}));
   const db=fakeDatabase(settings),process=dumpProcess(settings);
-  const service=createDatabaseBackups({db,databaseUrl:'mysql://test:secret@localhost/eden',directory,env:{PATH:'test'},spawnProcess:process.spawn});
+  const service=createDatabaseBackups({db,databaseUrl:'mysql://test:secret@localhost/eden',directory,env:{PATH:'test'},spawnProcess:process.spawn,assetRoots:settings.assetRoots});
   return {directory,db,service,process};
 }
 test('dump credentials stay out of arguments and exports include routines, events and triggers',()=>{
@@ -75,6 +75,24 @@ test('dump credentials stay out of arguments and exports include routines, event
   assert.ok(!c.args.some(s=>s.includes('p@ss')));
   for(const flag of ['--single-transaction','--routines','--events','--triggers','--no-tablespaces'])assert.ok(c.args.includes(flag));
   assert.throws(()=>dumpConfiguration('mysql://worker:p@localhost/--oops',{}));
+});
+
+test('full backups finish in the background and support resumable archive downloads',async t=>{
+  const {service}=await fixture(t,{assetRoots:[]});
+  const {backup}=await service.createFull();
+  let completed;
+  for(let i=0;i<100;i++){
+    completed=(await service.list()).backups.find(item=>item.id===backup.id);
+    if(completed.status!=='creating')break;
+    await new Promise(resolve=>setTimeout(resolve,30));
+  }
+  assert.equal(completed.status,'completed');
+  assert.deepEqual(completed.parts,[backup.id]);
+  const partial=await service.download(backup.id,'bytes=0-9');
+  assert.equal(partial.status,206);assert.equal(partial.bytes,10);
+  let size=0;for await(const bytes of partial.stream)size+=bytes.length;
+  assert.equal(size,10);assert.match(partial.filename,/\.tar\.gz$/);
+  await assert.rejects(service.download(backup.id,'bytes=99999999-'),{status:416});
 });
 test('successful snapshot is downloadable SQL; incomplete exports cannot be downloaded',async t=>{
   const f=await fixture(t);let go;const held=new Promise(r=>go=r),process=dumpProcess({hold:held});

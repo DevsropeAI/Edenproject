@@ -148,8 +148,9 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Find Professionals'), findsNothing);
-      expect(find.text('Find services'), findsOneWidget);
+      expect(find.text('Find professionals'), findsOneWidget);
+      expect(find.text('Shop'), findsOneWidget);
+      expect(find.text('Training'), findsOneWidget);
       expect(find.text('Pros'), findsOneWidget);
       await tester.tap(find.text('Pros'));
       await tester.pumpAndSettle();
@@ -178,7 +179,7 @@ void main() {
       expect(find.text('Winter Pros'), findsNothing);
       await tester.enterText(find.byType(TextField), 'winter');
       await tester.pumpAndSettle();
-      await tester.tap(find.text('View profile'));
+      await tester.tap(find.text('Winter Pros').last);
       await tester.pumpAndSettle();
       expect(find.text('Professional profile'), findsOneWidget);
       expect(find.text('Published snow removal profile.'), findsOneWidget);
@@ -187,24 +188,22 @@ void main() {
       router.pop();
       router.pop();
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Snow Removal').last);
+      router.push('/request-service/snow');
       await tester.pumpAndSettle();
       expect(find.text('Welcome to Quality Copilot'), findsOneWidget);
       router.go('/customer-home');
       await tester.pumpAndSettle();
-      await tester.drag(
-        find.byType(CustomScrollView).last,
-        const Offset(0, -350),
-      );
+      await tester.scrollUntilVisible(find.byType(ProjectPost), 300,
+        scrollable: find.byType(Scrollable).first);
       await tester.pumpAndSettle();
       expect(find.byType(ProjectPost), findsOneWidget);
-      expect(find.text('1/2'), findsOneWidget);
+      expect(find.text('1/2'), findsWidgets);
       expect(
         Theme.of(tester.element(find.byType(Scaffold).last))
             .scaffoldBackgroundColor,
         Colors.white,
       );
-      expect(find.text('Sign in'), findsOneWidget);
+      expect(find.text('Profile'), findsOneWidget);
       expect(api.calls, isNot(contains('/home-saved')));
       await tester.ensureVisible(find.text('Ideas'));
       await tester.pumpAndSettle();

@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'customer_recent_pros.dart';
+
 import 'qc_ideas_collections.dart';
 import 'qc_profile_reviews.dart';
 import 'customer_pros.dart';
@@ -36,7 +38,11 @@ final publishedContractorProfileProvider = FutureProvider.autoDispose
       final response = await ref
           .watch(apiClientProvider)
           .get('/public-contractors/${Uri.encodeComponent(slug)}');
-      return Map<String, dynamic>.from(response.data as Map);
+      final profile = Map<String, dynamic>.from(response.data as Map);
+      if (ref.mounted) {
+        ref.read(recentCustomerProsProvider.notifier).remember(profile);
+      }
+      return profile;
     });
 
 class PublishedContractorProfile extends ConsumerWidget {
