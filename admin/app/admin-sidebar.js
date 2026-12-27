@@ -28,10 +28,12 @@ function decorate(children){return Children.map(children,child=>{
 });}
 export default function AdminSidebar({children}){
   const [collapsed,setCollapsed]=useState(false);
+  const [menuOpen,setMenuOpen]=useState(false);
+  const primary=[['/','Overview'],['/operations?view=projects','Projects'],['/operations?view=leads','Leads'],['/operations?view=tasks','Tasks'],['/operations?view=schedule','Schedule'],['/email','Email'],['/time-clock','Time clock']];
   return <aside className={'admin-sidebar'+(collapsed?' admin-sidebar--collapsed':'')}>
     <div className="admin-sidebar-brand"><a href="/" aria-label="Quality Copilot admin home"><span className="admin-brand-mark">Q</span><span className="admin-brand-name">Quality Copilot<small>Operations workspace</small></span></a><button type="button" onClick={()=>setCollapsed(!collapsed)} aria-label={collapsed?'Expand navigation':'Collapse navigation'} aria-expanded={!collapsed}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d={collapsed?'m9 6 6 6-6 6':'m15 6-6 6 6 6'}/></svg></button></div>
-    <span className="admin-nav-caption">MAIN NAVIGATION</span>
-    <div className="admin-sidebar-links">{decorate(children)}{decorate(<nav><a href="/team">Team Members</a><a href="/subcontractor-applications">Subcontractor Applications</a><a href="/backups">Backups</a><a href="/security">Change password</a><a href="/sales-funnel">Sales Funnel</a><a href="/resources?kind=library">Library</a><a href="/resources?kind=training">Training</a></nav>)}</div>
+    <nav className="admin-primary-rail" aria-label="Main navigation">{primary.map(([href,label])=><a key={href} href={href} title={label}><AdminIcon href={href} name={label}/><span>{label}</span></a>)}<button type="button" aria-expanded={menuOpen} aria-controls="admin-all-tools" onClick={()=>setMenuOpen(!menuOpen)}><AdminIcon name="company"/><span>{menuOpen?'Close menu':'All tools'}</span></button></nav>
+    <div id="admin-all-tools" className={'admin-sidebar-links'+(menuOpen?' admin-sidebar-links--open':'')}>{decorate(children)}{decorate(<nav><a href="/team">Team Members</a><a href="/subcontractor-applications">Subcontractor Applications</a><a href="/backups">Backups</a><a href="/security">Change password</a><a href="/sales-funnel">Sales Funnel</a><a href="/resources?kind=library">Library</a><a href="/resources?kind=training">Training</a></nav>)}</div>
     <div className="admin-sidebar-account"><span className="admin-avatar">A</span><span className="admin-nav-label"><strong>Administrator</strong><small>Admin access</small></span></div>
   </aside>;
 }
