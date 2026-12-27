@@ -47,12 +47,12 @@ export function createAdminOperations(db){
           address:d.property?.address??'',contractorId:row.contractor_id||row.assigned_contractor_id||null,
           contractorName:row.subcontractor_name||null,contractorEmail:row.subcontractor_email||null,dispatchStatus:row.dispatch_status,
           quotationStatus:d.customerQuotation?.status??null,
-          convertedAt:workflow.convertedAt??null,tasks:workflow.tasks??[]};
+          convertedAt:workflow.convertedAt??null,tasks:workflow.tasks??[],notes:workflow.notes??[],callLogs:workflow.callLogs??[]};
       })};
     },
     async mutate(id,body){
       if(!Number.isSafeInteger(body.version)||body.version<0)fail(400,'Refresh the record and try again.');
-      if(!['convert','saveTask','setStatus'].includes(body.action))fail(400,'Unknown workflow action.');
+      if(!['convert','saveTask','setStatus','addNote','addCallLog'].includes(body.action))fail(400,'Unknown workflow action.');
       const c=await db.getConnection();
       try{
         await c.beginTransaction();
@@ -62,12 +62,25 @@ export function createAdminOperations(db){
         const details=parse(row.details);
         if(details.customerDeleted)fail(409,'This customer request was deleted.');
         const contractorId=row.contractor_id||row.assigned_contractor_id;
-        if(!contractorId&&body.action!=='setStatus')fail(409,'Assign a subcontractor before converting or scheduling work.');
+        if(!contractorId&&['convert','saveTask'].includes(body.action))fail(409,'Assign a subcontractor before converting or scheduling work.');
         const [[contractor]]=contractorId?await c.execute('SELECT id FROM users WHERE id=? AND contractor=1 AND blocked=0 FOR UPDATE',[contractorId]):[[true]];
         if(!contractor)fail(409,'The assigned subcontractor is unavailable.');
         const workflow={...(details.adminWorkflow??{})};
         const previousTask=(workflow.tasks??[]).find(t=>t.id===body.taskId);
-        if(body.action==='setStatus'){
+        if(['addNote','addCallLog'].includes(body.action)){
+          const key=body.action==='addNote'?'notes':'callLogs';
+          const entries=[...(workflow[key]??[])];
+          if(entries.length>=1000)fail(400,'This record has reached its activity limit.');
+          if(typeof body.content!=='string'||!body.content.trim()||body.content.length>10000)fail(400,'Enter text of up to 10,000 characters.');
+          const entry={id:randomUUID(),content:body.content.trim(),createdAt:new Date().toISOString(),author:'Admin'};
+          if(key==='callLogs'){
+            if(!['incoming','outgoing'].includes(body.direction)||!['answered','no_answer','voicemail','busy'].includes(body.outcome))fail(400,'Choose a call direction and outcome.');
+            if(typeof body.calledAt!=='string'||!Number.isFinite(Date.parse(body.calledAt)))fail(400,'Choose a valid call time.');
+            if(!Number.isInteger(body.durationMinutes)||body.durationMinutes<0||body.durationMinutes>1440)fail(400,'Duration must be between 0 and 1440 minutes.');
+            Object.assign(entry,{direction:body.direction,outcome:body.outcome,calledAt:new Date(body.calledAt).toISOString(),durationMinutes:body.durationMinutes,contact:text(body.contact??'',200)});
+          }
+          entries.push(entry);workflow[key]=entries;
+        }else if(body.action==='setStatus'){
           workflow.status=text(body.status,60,true);
           if(typeof body.color!=='string'||!/^#[0-9a-fA-F]{6}$/.test(body.color))fail(400,'Choose a status color.');
           workflow.statusColor=body.color;workflow.statusOptions=[...new Set([...(workflow.statusOptions??[]),workflow.status])].slice(-50);

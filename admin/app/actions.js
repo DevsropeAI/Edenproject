@@ -169,6 +169,20 @@ export async function saveHomeContent(id,value){
   try{const result=await adminRequest('/home-content'+(id?'/'+id:''),{method:'POST',body:JSON.stringify(value)});revalidatePath('/content');return {ok:true,...result};}
   catch(error){return {ok:false,message:error.message||'Could not save content.'};}
 }
+export async function searchHomeProjects(query='',page=0,ids=[]){
+  if(!validSession((await cookies()).get(sessionCookie)?.value))return {ok:false,message:'Admin sign-in required.'};
+  try{
+    const params=new URLSearchParams({q:query,page:String(page),...(ids.length?{ids:ids.join(',')}:{})});
+    return {ok:true,...await adminRequest('/home-content/project-catalog?'+params)};
+  }catch(error){return {ok:false,message:error.message||'Could not search projects.'};}
+}
+export async function saveHomeProjectPosts(projects){
+  if(!validSession((await cookies()).get(sessionCookie)?.value))return {ok:false,message:'Admin sign-in required.'};
+  try{
+    const result=await adminRequest('/home-content/project-posts',{method:'POST',body:JSON.stringify({projects})});
+    revalidatePath('/content/ideas');return {ok:true,...result};
+  }catch(error){return {ok:false,message:error.message||'Could not save project posts.'};}
+}
 export async function uploadHomePhoto(form){
   if(!validSession((await cookies()).get(sessionCookie)?.value))return {ok:false,message:'Admin sign-in required.'};
   try{

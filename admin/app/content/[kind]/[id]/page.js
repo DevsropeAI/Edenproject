@@ -3,6 +3,7 @@ import {redirect,notFound} from 'next/navigation';
 import {sessionCookie,validSession} from '../../../../admin-auth';
 import {adminRequest} from '../../../admin-api';
 import ContentEditor from '../../content-editor';
+import ProjectFeedEditor from '../../project-feed-editor';
 export const dynamic='force-dynamic';
 export default async function EditContent({params}){
   if(!validSession((await cookies()).get(sessionCookie)?.value))redirect('/login');
@@ -11,5 +12,5 @@ export default async function EditContent({params}){
   try{if(id!=='new')initial=await adminRequest('/home-content/'+id);}
   catch(error){return <main><a href={'/content/'+kind}>← Back</a><p role="alert">{error.message}</p></main>;}
   if(initial.kind!==(kind==='ideas'?'idea':'blog'))notFound();
-  return <main className="content-manager"><a href={'/content/'+kind}>← Back to {kind==='ideas'?'photo posts':'blogs'}</a><section className="records"><h1>{id==='new'?'Create':'Edit'} {kind==='ideas'?'photo post':'blog'}</h1><ContentEditor initial={initial}/></section></main>;
+  return <main className="content-manager"><a href={'/content/'+kind}>← Back to {kind==='ideas'?'project posts':'blogs'}</a><section className="records"><h1>{id==='new'?'Create':'Edit'} {kind==='ideas'?'project posts':'blog'}</h1>{kind==='ideas'?<ProjectFeedEditor initial={initial}/>:<ContentEditor initial={initial}/>}</section></main>;
 }

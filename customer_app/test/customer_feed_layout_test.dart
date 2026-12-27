@@ -3,9 +3,12 @@ import 'package:eden_frontend/features/auth/domain/auth_state.dart';
 import 'package:eden_frontend/features/auth/providers/auth_provider.dart';
 import 'package:eden_frontend/features/home/marketplace.dart';
 import 'package:eden_frontend/features/home/presentation/screens/customer_inspiration_home.dart';
+import 'package:eden_frontend/features/home/presentation/screens/customer_project_feed.dart';
+import 'package:eden_frontend/features/home/presentation/screens/contractor_public_profile.dart';
+import 'package:eden_frontend/features/home/presentation/screens/qc_find_pros.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:eden_frontend/features/home/presentation/screens/customer_shop.dart';
 import 'package:eden_frontend/features/home/presentation/screens/notification_inbox.dart';
-import 'package:eden_frontend/features/home/presentation/screens/published_projects.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -16,9 +19,30 @@ class _Guest extends AuthNotifier {
 }
 
 void main() {
+  const post = {
+    'id': 1,
+    'kind': 'idea',
+    'title': 'Winter gardens',
+    'caption': '',
+    'media': [
+      {'id': 'two', 'url': '', 'caption': 'Second garden'},
+      {'id': 'one', 'url': '', 'caption': 'First garden'},
+    ],
+    'project': {
+      'id': 'project-one',
+      'name': 'Garden project',
+      'contractor': {'slug': 'garden-pro', 'name': 'Garden Pro'},
+      'photos': [
+        {'id': 'one', 'url': '', 'caption': 'First garden'},
+        {'id': 'two', 'url': '', 'caption': 'Second garden'},
+        {'id': 'three', 'url': '', 'caption': 'Third garden'},
+      ],
+    },
+  };
   testWidgets(
     'customer home swipes full width collections and opens Shop and Training',
     (tester) async {
+      SharedPreferences.setMockInitialValues({});
       tester.view.physicalSize = const Size(390, 844);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
@@ -26,6 +50,7 @@ void main() {
       final container = ProviderContainer(
         overrides: [
           authProvider.overrideWith(_Guest.new),
+          qcDiscoveryProvider.overrideWith((_) async => {'professionals': [], 'services': []}),
           notificationInboxProvider.overrideWith((_) async => []),
           savedHomeProvider.overrideWith((_) async => []),
           serviceDetailsProvider.overrideWith(
@@ -33,20 +58,19 @@ void main() {
               {'id': 'snow', 'title': 'Snow Removal', 'imageUrl': ''},
             ],
           ),
-          publishedProjectsProvider.overrideWith((_) async => []),
-          homeContentProvider.overrideWith(
-            (_) async => [
-              {
-                'id': 1,
-                'kind': 'idea',
-                'title': 'Winter gardens',
-                'caption': '',
-                'media': [
-                  {'id': 'one', 'url': '', 'caption': 'First garden'},
-                  {'id': 'two', 'url': '', 'caption': 'Second garden'},
-                ],
-              },
-            ],
+          customerProjectFeedProvider.overrideWith(
+            (_) async => {
+              'items': [post],
+              'hasMore': false,
+            },
+          ),
+          customerFeaturedProjectProvider.overrideWith((ref, id) async => post),
+          publishedContractorProfileProvider.overrideWith(
+            (ref, slug) async => {
+              'slug': slug,
+              'businessName': 'Garden Pro',
+              'about': 'Garden specialists',
+            },
           ),
           customerMaterialsProvider.overrideWith(
             (_) async => [
@@ -84,6 +108,23 @@ void main() {
       await tester.drag(pageView, const Offset(-340, 0));
       await tester.pumpAndSettle();
       expect(find.text('2/2'), findsOneWidget);
+      await tester.tap(pageView);
+      await tester.pumpAndSettle();
+      expect(find.byType(CustomerFeaturedProject), findsOneWidget);
+      expect(find.text('1/3'), findsOneWidget);
+      await tester.tap(find.byTooltip('Project details and all photos'));
+      await tester.pumpAndSettle();
+      expect(find.text('All 3 project photos'), findsOneWidget);
+      await tester.tap(find.text('Third garden'));
+      await tester.pumpAndSettle();
+      expect(find.text('3/3'), findsOneWidget);
+      await tester.tap(find.text('Garden Pro'));
+      await tester.pumpAndSettle();
+      expect(find.byType(PublishedContractorProfile), findsOneWidget);
+      router.pop();
+      await tester.pumpAndSettle();
+      router.pop();
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Shop'));
       await tester.pumpAndSettle();
       expect(find.byType(CustomerShop), findsOneWidget);

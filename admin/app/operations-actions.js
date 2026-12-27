@@ -15,7 +15,7 @@ export async function saveOperation(id,body){
       result=await adminRequest('/operations/'+id,{method:'POST',body:JSON.stringify(body)});
     }
     revalidatePath('/');revalidatePath('/operations');
-    return {ok:true,version:result.version,message:body.action==='assign'?'Lead assigned. Assignment email: '+(result.emailStatus??'unavailable')+'.':body.action==='convert'?'Lead converted to a project.':'Task saved.'};
+    return {ok:true,version:result.version,message:body.action==='assign'?'Lead assigned. Assignment email: '+(result.emailStatus??'unavailable')+'.':body.action==='convert'?'Lead converted to a project.':body.action==='addNote'?'Note saved.':body.action==='addCallLog'?'Call log saved.':'Changes saved.'};
   }catch(error){return {ok:false,message:error.message||'Could not save. Refresh and try again.'};}
 }
 

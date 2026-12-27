@@ -24,7 +24,7 @@ export default function OperationsWorkspace({records,contractors,services,view,s
   const [page,setPage]=useState(1),[pageSize,setPageSize]=useState(10);
   const selected=records.find(r=>r.id===selectedId);
   const taskView=['tasks','schedule'].includes(view);
-  const activeTab=['overview','tasks','board','schedule','estimates'].includes(selectedTab)?selectedTab:taskView?(view==='tasks'?'tasks':'schedule'):'overview';
+  const activeTab=['overview','tasks','board','schedule','estimates','notes','calls'].includes(selectedTab)?selectedTab:taskView?(view==='tasks'?'tasks':'schedule'):'overview';
   const matches=r=>[r.title,r.customerName,r.contractorName,r.address,'#'+r.id].filter(Boolean).join(' ').toLowerCase().includes(search.toLowerCase());
   const visible=records.filter(r=>matches(r)&&(view==='leads'?r.stage==='lead':r.stage==='project')&&(filter==='all'||(filter==='unassigned'?!r.contractorId:filter==='assigned'?!!r.contractorId:closed(r))));
   const tasks=records.flatMap(record=>(record.tasks??[]).map(task=>({record,task}))).filter(({record,task})=>(matches(record)||task.title.toLowerCase().includes(search.toLowerCase()))&&(filter==='all'||task.status===filter)).sort((a,b)=>(assignedDate(a.task)||'9999-99-99').localeCompare(assignedDate(b.task)||'9999-99-99'));
@@ -33,7 +33,7 @@ export default function OperationsWorkspace({records,contractors,services,view,s
   const displayed=results.slice((currentPage-1)*pageSize,currentPage*pageSize);
   const filters=taskView?{all:'All tasks',...statusLabels}:{all:'All',assigned:'Assigned',unassigned:'Unassigned',closed:'Completed / cancelled'};
   return <div className="shell">
-    <AdminSidebar>{selected?<nav aria-label="Project navigation"><a href={'/operations?view='+view}>← All {views[view].toLowerCase()}</a>{Object.entries({overview:'Overview',tasks:'Tasks',board:'Task board',schedule:'Schedule',estimates:'Estimates'}).map(([key,label])=><a key={key} href={'/operations?'+new URLSearchParams({view,id:selected.id,tab:key})} aria-current={activeTab===key?'page':undefined}>{label}</a>)}<a href={'/?'+new URLSearchParams({section:selected.contractorId?'Orders':'ServiceRequests',search:'#'+selected.id})}>Request & quotation ↗</a></nav>:<nav aria-label="Operations"><a href="/">Dashboard</a><a href="/?section=ServiceRequests">Customer requests</a>
+    <AdminSidebar>{selected?<nav aria-label="Project navigation"><a href={'/operations?view='+view}>← All {views[view].toLowerCase()}</a>{Object.entries({overview:'Overview',tasks:'Tasks',board:'Task board',schedule:'Schedule',estimates:'Estimates',notes:'Notes',calls:'Call logs'}).map(([key,label])=><a key={key} href={'/operations?'+new URLSearchParams({view,id:selected.id,tab:key})} aria-current={activeTab===key?'page':undefined}>{label}</a>)}<a href={'/?'+new URLSearchParams({section:selected.contractorId?'Orders':'ServiceRequests',search:'#'+selected.id})}>Request & quotation ↗</a></nav>:<nav aria-label="Operations"><a href="/">Dashboard</a><a href="/?section=ServiceRequests">Customer requests</a>
       {Object.entries(views).map(([key,label])=><a key={key} href={'/operations?view='+key} aria-current={view===key?'page':undefined}>{label}</a>)}
       <a href="/time-clock">Time Clock</a><a href="/email">Email</a><a href="/?section=Quotations">Quotations</a><a href="/?section=Contractors">Subcontractors</a><a href="/?section=Orders">Orders</a>
     </nav>}</AdminSidebar>

@@ -18,6 +18,7 @@ import {participantNotifications} from './participant-notifications.mjs';
 import {createDecisionEmails} from './decision-emails.mjs';
 import {customerRequestLocation} from './request-location.mjs';
 import {createHomeContent} from './home-content.mjs';
+import {createProjectHomeFeed} from './project-home-feed.mjs';
 import {createContractorResources} from './contractor-resources.mjs';
 import {questionSchema,saveQuestions,defaultQuestions} from './service-questions.mjs';
 import {saveServiceImage,readServiceImage} from './service-images.mjs';
@@ -152,7 +153,8 @@ export function createApi({
   const addressStore = structuredAddresses ? createAddressStore(run, first) : null;
   const pricing = servicesPricing ? createPricing(db) : null;
   const requestStore=createRequestStore(db,servicesPricing);
-  const homeContent=createHomeContent(run);
+  const projectHomeFeed=createProjectHomeFeed({db,photoTitles:contractorProjectPhotoTitles,projectTags:contractorProjectTags});
+  const homeContent=createHomeContent(run,{hydrate:projectHomeFeed.hydrate});
   const contractorResources=createContractorResources(run);
   const bookingUpdates=createAdminBookingUpdates(db);
   const quotations=createCustomerQuotations(db,sendBookingQuotation);
@@ -552,6 +554,8 @@ export function createApi({
         if(result!==undefined)return result;
       }
       if(path==='/api/admin/contractor-resources'||path.startsWith('/api/admin/contractor-resources/'))return contractorResources.route({path,method,admin:true,read:()=>readJson(req,65536)});
+      if(path==='/api/admin/home-content/project-catalog'&&method==='GET')return projectHomeFeed.catalogue(new URL(req.url,'http://localhost').searchParams);
+      if(path==='/api/admin/home-content/project-posts'&&method==='POST')return projectHomeFeed.save(await readJson(req,300000));
       if(path.startsWith('/api/admin/home-content'))return homeContent.route({path,method,admin:true,read:()=>readJson(req,300000)});
       const questionAdmin=/^\/api\/admin\/services\/([A-Za-z0-9]{1,20})\/questions$/.exec(path);
       if(questionAdmin&&method==='GET')return {...await questionSchema(run,questionAdmin[1]),defaults:defaultQuestions};
@@ -908,6 +912,7 @@ export function createApi({
       fail(404, 'Endpoint not found.');
     }
 
+    if(method==='GET'&&path==='/api/home-content/project-feed')return projectHomeFeed.feed(new URL(req.url,'http://localhost').searchParams);
     if(method==='GET'&&/^\/api\/home-content(?:\/[1-9]\d{0,9})?$/.test(path))return homeContent.route({path,method,publicRead:true});
     const session = digest(authorization.startsWith('Bearer ') ? authorization.slice(7) : '');
     const user = await first(`

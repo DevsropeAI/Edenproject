@@ -1,5 +1,6 @@
 import '../../features/home/presentation/screens/customer_discovery.dart';
 import '../../features/home/presentation/screens/customer_shop.dart';
+import '../../features/home/presentation/screens/customer_project_feed.dart';
 import '../../features/home/presentation/screens/customer_pros.dart';
 import '../../features/home/presentation/screens/contractor_public_profile.dart';
 import '../../features/home/presentation/screens/published_projects.dart';
@@ -69,6 +70,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           path.startsWith('/ideas/') ||
           path.startsWith('/projects/') ||
           path.startsWith('/shop/') ||
+          path.startsWith('/feed-project/') ||
           path.startsWith('/pros/profile/');
       final role = ref
           .read(authProvider)
@@ -100,6 +102,13 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     },
     initialLocation: '/customer-home',
     routes: [
+      GoRoute(
+        path: '/feed-project/:id',
+        builder: (_, state) => CustomerFeaturedProject(
+          postId: int.tryParse(state.pathParameters['id']!) ?? 0,
+          photoId: state.uri.queryParameters['photo'],
+        ),
+      ),
       GoRoute(path: '/shop', builder: (_, _) => const CustomerShop()),
       GoRoute(
         path: '/shop/:id',

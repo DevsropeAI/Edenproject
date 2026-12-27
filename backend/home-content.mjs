@@ -22,7 +22,7 @@ export function validateHomeContent(input){
   return {kind:input.kind,title:text('title',180,true),caption:text('caption',500),coverUrl:input.coverUrl??'',media,body,active:input.active,sortOrder:input.sortOrder};
 }
 const output=row=>({id:row.id,kind:row.kind,title:row.title,caption:row.caption,coverUrl:row.cover_url,media:parse(row.media),body:parse(row.body),active:!!row.active,sortOrder:row.sort_order,createdAt:row.created_at,updatedAt:row.updated_at});
-export function createHomeContent(run){
+export function createHomeContent(run,{hydrate=async posts=>posts}={}){
   async function ready(){
     const rows=await run("SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('home_content','home_saved_content')");
     return rows.length===2;
@@ -36,7 +36,8 @@ export function createHomeContent(run){
     if(path===savedPath){
       if(method==='GET'){
         const rows=await run('SELECT c.*,s.media_id FROM home_saved_content s JOIN home_content c ON c.id=s.content_id WHERE s.user_id=? AND c.active=1 ORDER BY s.created_at DESC LIMIT 200',user.id);
-        return rows.filter(row=>row.kind==='blog'||parse(row.media).some(photo=>photo.id===row.media_id)).map(row=>({...output(row),body:[],mediaId:row.media_id}));
+        return hydrate(rows.filter(row=>row.kind==='blog'||parse(row.media)?.[0]?.source==='contractor-project'||parse(row.media).some(photo=>photo.id===row.media_id))
+          .map(row=>({...output(row),body:[],mediaId:row.media_id})));
       }
       if(!['POST','DELETE'].includes(method))fail(405,'Method not allowed.');
       const b=await read();
@@ -45,7 +46,10 @@ export function createHomeContent(run){
       if(saving){
         const [row]=await run('SELECT * FROM home_content WHERE id=? AND active=1',b.contentId);
         if(!row)fail(404,'This post is no longer available.');
-        if(row.kind==='blog'?b.mediaId!=='article':!parse(row.media).some(photo=>photo.id===b.mediaId))fail(400,'Choose a valid picture.');
+        const [post]=await hydrate([output(row)]);
+        if(!post)fail(404,'This project is no longer available.');
+        const allowed=post.project?.photos??post.media;
+        if(row.kind==='blog'?b.mediaId!=='article':!allowed.some(photo=>photo.id===b.mediaId))fail(400,'Choose a valid picture.');
         await run('INSERT IGNORE INTO home_saved_content (user_id,content_id,media_id) VALUES (?,?,?)',user.id,b.contentId,b.mediaId);
       }else await run('DELETE FROM home_saved_content WHERE user_id=? AND content_id=? AND media_id=?',user.id,b.contentId,b.mediaId);
       return {saved:saving};
@@ -56,7 +60,10 @@ export function createHomeContent(run){
     if(method==='GET'){
       const rows=id?await run('SELECT * FROM home_content WHERE id=?'+(admin?'':' AND active=1'),id):await run('SELECT * FROM home_content'+(admin?'':' WHERE active=1')+' ORDER BY sort_order,id DESC LIMIT 100');
       if(id&&!rows.length)fail(404,'Content unavailable.');
-      return id?output(rows[0]):rows.map(row=>({...output(row),body:[]}));
+      if(admin)return id?output(rows[0]):rows.map(row=>({...output(row),body:[]}));
+      const posts=await hydrate(rows.map(row=>id?output(row):({...output(row),body:[]})));
+      if(id&&!posts.length)fail(404,'Content unavailable.');
+      return id?posts[0]:posts;
     }
     if(!admin||method!=='POST')fail(405,'Method not allowed.');
     const b=validateHomeContent(await read());

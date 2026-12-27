@@ -6,6 +6,7 @@ import 'package:eden_frontend/features/auth/data/models/user.dart';
 import 'package:eden_frontend/features/auth/providers/auth_provider.dart';
 import 'package:eden_frontend/features/home/marketplace.dart';
 import 'package:eden_frontend/features/home/presentation/screens/customer_inspiration_home.dart';
+import 'package:eden_frontend/features/home/presentation/screens/customer_project_feed.dart';
 import 'package:eden_frontend/features/home/presentation/screens/customer_pros.dart';
 import 'package:eden_frontend/features/home/presentation/screens/published_projects.dart';
 import 'package:flutter/material.dart';
@@ -98,6 +99,12 @@ void main() {
           authProvider.overrideWith(GuestAuth.new),
           apiClientProvider.overrideWithValue(api),
           homeContentProvider.overrideWith((_) async => [idea]),
+          customerProjectFeedProvider.overrideWith(
+            (_) async => {
+              'items': [idea],
+              'hasMore': false,
+            },
+          ),
           publishedCatalogProvider.overrideWith(
             (_) async => {
               'categories': [
@@ -193,11 +200,14 @@ void main() {
       expect(find.text('Welcome to Quality Copilot'), findsOneWidget);
       router.go('/customer-home');
       await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(find.byType(ProjectPost), 300,
-        scrollable: find.byType(Scrollable).first);
+      await tester.scrollUntilVisible(
+        find.byType(HomePhotoCollection),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
       await tester.pumpAndSettle();
-      expect(find.byType(ProjectPost), findsOneWidget);
-      expect(find.text('1/2'), findsWidgets);
+      expect(find.byType(HomePhotoCollection), findsOneWidget);
+      expect(find.text('1/1'), findsWidgets);
       expect(
         Theme.of(tester.element(find.byType(Scaffold).last))
             .scaffoldBackgroundColor,

@@ -5,7 +5,8 @@ import 'package:go_router/go_router.dart';
 import '../../marketplace.dart';
 import 'customer_inspiration_home.dart';
 import 'marketplace_screens.dart' show CustomerNavigation;
-import 'published_projects.dart';
+import 'customer_project_feed.dart';
+import '../../../../core/network/api_client.dart';
 import 'customer_recent_pros.dart';
 
 const customerFeedInk = Color(0xFF222824);
@@ -43,19 +44,97 @@ class CustomerFeed extends ConsumerStatefulWidget {
 
 class _CustomerFeedState extends ConsumerState<CustomerFeed> {
   String query = '';
+  final _scroll = ScrollController();
+  final List<Map<String, dynamic>> _extra = [];
+  Map<String, dynamic>? _base;
+  int _nextPage = 1, _generation = 0;
+  bool _more = false, _loadingMore = false;
+  String? _moreError;
+
+  @override
+  void initState() {
+    super.initState();
+    _scroll.addListener(() {
+      if (_scroll.position.extentAfter < 450 && _moreError == null) _loadMore();
+    });
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadMore() async {
+    if (!_more || _loadingMore) return;
+    final generation = _generation;
+    setState(() {
+      _loadingMore = true;
+      _moreError = null;
+    });
+    try {
+      final response = await ref
+          .read(apiClientProvider)
+          .get(
+            '/home-content/project-feed',
+            queryParameters: {'page': _nextPage},
+          );
+      if (!mounted || generation != _generation) return;
+      final page = Map<String, dynamic>.from(response.data as Map);
+      setState(() {
+        _extra.addAll(
+          (page['items'] as List? ?? []).whereType<Map>().map(
+            (row) => Map<String, dynamic>.from(row),
+          ),
+        );
+        _nextPage++;
+        _more = page['hasMore'] == true;
+        _loadingMore = false;
+      });
+    } catch (_) {
+      if (mounted && generation == _generation)
+        setState(() {
+          _moreError = 'Could not load more projects. Tap to retry.';
+          _loadingMore = false;
+        });
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    final feed = ref.watch(homeContentProvider);
-    final projects = ref.watch(publishedProjectsProvider);
+    final feed = ref.watch(customerProjectFeedProvider);
+    if (feed.hasValue && !identical(feed.value, _base)) {
+      _base = feed.value;
+      _generation++;
+      _extra.clear();
+      _nextPage = 1;
+      _more = feed.value?['hasMore'] == true;
+      _loadingMore = false;
+      _moreError = null;
+    }
     final services = ref.watch(serviceDetailsProvider);
     final recent = ref.watch(recentCustomerProsProvider);
-    bool matches(Map item) =>
-        '${item['title']} ${item['caption']} ${item['categoryName']}'
-            .toLowerCase()
-            .contains(query.trim().toLowerCase());
-    final posts = (feed.value ?? []).where(matches).toList();
-    final work = (projects.value ?? []).where(matches).toList();
+    bool matches(Map item) {
+      final project = item['project'] as Map?;
+      final contractor = project?['contractor'] as Map?;
+      return [
+            item['title'],
+            item['caption'],
+            project?['name'],
+            contractor?['name'],
+          ]
+          .whereType<String>()
+          .join(' ')
+          .toLowerCase()
+          .contains(query.trim().toLowerCase());
+    }
+
+    final posts = [
+      ...(feed.value?['items'] as List? ?? []).whereType<Map>().map(
+        (row) => Map<String, dynamic>.from(row),
+      ),
+      ..._extra,
+    ].where(matches).toList();
     return Theme(
       data: customerFeedTheme(),
       child: Scaffold(
@@ -65,22 +144,24 @@ class _CustomerFeedState extends ConsumerState<CustomerFeed> {
           bottom: false,
           child: RefreshIndicator(
             onRefresh: () async {
-              ref.invalidate(homeContentProvider);
+              _generation++;
+              _extra.clear();
+              _base = null;
+              _more = false;
+              _loadingMore = false;
+              ref.invalidate(customerProjectFeedProvider);
               ref.invalidate(serviceDetailsProvider);
-              ref.invalidate(publishedCatalogProvider);
               await Future.wait([
                 ref
-                    .read(homeContentProvider.future)
+                    .read(customerProjectFeedProvider.future)
                     .then((_) {}, onError: (_) {}),
                 ref
                     .read(serviceDetailsProvider.future)
                     .then((_) {}, onError: (_) {}),
-                ref
-                    .read(publishedCatalogProvider.future)
-                    .then((_) {}, onError: (_) {}),
               ]);
             },
             child: CustomScrollView(
+              controller: _scroll,
               physics: const AlwaysScrollableScrollPhysics(),
               slivers: [
                 SliverAppBar(
@@ -237,21 +318,7 @@ class _CustomerFeedState extends ConsumerState<CustomerFeed> {
                     ],
                   ),
                 ),
-                SliverList.builder(
-                  itemCount: work.length,
-                  itemBuilder: (_, index) => Column(
-                    children: [
-                      ProjectPost(
-                        key: ValueKey(work[index]['id']),
-                        project: work[index],
-                        feedLayout: true,
-                      ),
-                      if (index == 0 && posts.isEmpty && recent.isNotEmpty)
-                        _recentPros(recent),
-                    ],
-                  ),
-                ),
-                if (feed.isLoading || projects.isLoading)
+                if (feed.isLoading)
                   const SliverToBoxAdapter(
                     child: Padding(
                       padding: EdgeInsets.all(24),
@@ -263,23 +330,22 @@ class _CustomerFeedState extends ConsumerState<CustomerFeed> {
                     child: _status(
                       feed,
                       'photo collections',
-                      () => ref.invalidate(homeContentProvider),
+                      () => ref.invalidate(customerProjectFeedProvider),
                     ),
                   ),
-                if (projects.hasError)
+                if (_more)
                   SliverToBoxAdapter(
-                    child: _status(
-                      projects,
-                      'projects',
-                      () => ref.invalidate(publishedCatalogProvider),
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: _loadingMore
+                          ? const Center(child: CircularProgressIndicator())
+                          : TextButton(
+                              onPressed: _loadMore,
+                              child: Text(_moreError ?? 'Load more projects'),
+                            ),
                     ),
                   ),
-                if (!feed.isLoading &&
-                    !projects.isLoading &&
-                    !feed.hasError &&
-                    !projects.hasError &&
-                    posts.isEmpty &&
-                    work.isEmpty)
+                if (!feed.isLoading && !feed.hasError && posts.isEmpty)
                   SliverToBoxAdapter(
                     child: Padding(
                       padding: const EdgeInsets.all(24),

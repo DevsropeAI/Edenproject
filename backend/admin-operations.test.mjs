@@ -185,3 +185,16 @@ test('admin mutations retain notification history for conversion and every task 
  await f.api.mutate(12,{action:'saveTask',version:6,...schedule,taskId:task.id,startsAt:'2026-12-21T14:00:00.000Z',endsAt:'2026-12-21T18:00:00.000Z',status:'completed'});
  const events=f.row.details.contractorEvents;assert.equal(events.length,4);assert.equal(new Set(events.map(e=>e.id)).size,4);assert.deepEqual(events.map(e=>e.category),['projects','schedules','schedules','tasks']);assert.ok(events.every(e=>e.contractorId===contractor));
 });
+
+test('unassigned lead retains internal notes and calls through assignment and conversion',async()=>{
+  const f=fixture({assigned_contractor_id:null});
+  await f.api.mutate(12,{action:'addNote',version:3,content:'Customer prefers afternoon calls.'});
+  assert.equal(f.row.details.adminWorkflow.notes[0].content,'Customer prefers afternoon calls.');
+  await f.api.mutate(12,{action:'addCallLog',version:4,content:'Left callback details',direction:'outgoing',outcome:'voicemail',calledAt:'2026-12-20T14:00:00Z',durationMinutes:2,contact:'Customer'});
+  assert.equal(f.row.details.adminWorkflow.callLogs[0].durationMinutes,2);
+  assert.equal(f.row.details.notes,'Customer notes');
+  await assert.rejects(f.api.mutate(12,{action:'addNote',version:4,content:'stale'}),{status:409});
+  await assert.rejects(f.api.mutate(12,{action:'addNote',version:5,content:'  '}),{status:400});
+  await assert.rejects(f.api.mutate(12,{action:'addCallLog',version:5,content:'bad',direction:'outgoing',outcome:'answered',calledAt:'invalid',durationMinutes:-1}),{status:400});
+  assert.equal(f.row.version,5);
+});

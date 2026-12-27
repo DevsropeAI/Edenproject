@@ -436,8 +436,11 @@ class _HomePhotoCollectionState extends State<HomePhotoCollection> {
                     itemCount: photos.length,
                     onPageChanged: (value) => setState(() => index = value),
                     itemBuilder: (context, i) => InkWell(
-                      onTap: () =>
-                          context.push('/home-post/${widget.item['id']}'),
+                      onTap: () => context.push(
+                        widget.item['project'] is Map
+                            ? '/feed-project/${widget.item['id']}?photo=${Uri.encodeComponent(photos[i]['id'].toString())}'
+                            : '/home-post/${widget.item['id']}',
+                      ),
                       child: HomePicture(
                         url: photos[i]['url'] as String,
                         label:
@@ -544,6 +547,23 @@ class _HomePhotoCollectionState extends State<HomePhotoCollection> {
             child: Text(
               widget.item['caption'] as String,
               style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ),
+        if (widget.item['project'] is Map)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                icon: const Icon(Icons.business_outlined, size: 19),
+                onPressed: () => context.push(
+                  '/pros/profile/${Uri.encodeComponent(widget.item['project']['contractor']['slug'].toString())}',
+                ),
+                label: Text(
+                  widget.item['project']['contractor']['name'].toString(),
+                  style: const TextStyle(fontSize: 13),
+                ),
+              ),
             ),
           ),
       ],
@@ -811,7 +831,11 @@ class SavedHomeScreen extends ConsumerWidget {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   InkWell(
-                    onTap: () => context.push('/home-post/${item['id']}'),
+                    onTap: () => context.push(
+                      item['project'] is Map
+                          ? '/feed-project/${item['id']}?photo=${Uri.encodeComponent(item['mediaId'].toString())}'
+                          : '/home-post/${item['id']}',
+                    ),
                     child: AspectRatio(
                       aspectRatio: 1.4,
                       child: HomePicture(
