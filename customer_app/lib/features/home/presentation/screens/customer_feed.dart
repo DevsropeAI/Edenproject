@@ -218,7 +218,7 @@ class _CustomerFeedState extends ConsumerState<CustomerFeed> {
                         CustomerFeedTitle(
                           title: 'Find professionals',
                           action: 'See all',
-                          onTap: () => context.push('/pros'),
+                          onTap: () => context.push('/explore-services'),
                         ),
                         if (services.hasValue && services.value!.isNotEmpty)
                           SizedBox(
@@ -241,12 +241,7 @@ class _CustomerFeedState extends ConsumerState<CustomerFeed> {
                                     color: const Color(0xFFF6F7F4),
                                     child: InkWell(
                                       onTap: () => context.push(
-                                        Uri(
-                                          path: '/pros/results',
-                                          queryParameters: {
-                                            'service': service['id'].toString(),
-                                          },
-                                        ).toString(),
+                                        '/request-service/${Uri.encodeComponent(service['id'].toString())}',
                                       ),
                                       child: Column(
                                         crossAxisAlignment:

@@ -1878,7 +1878,8 @@ class _QcProfileHeaderState extends State<QcProfileHeader> {
                     ? 2.1
                     : (covers.isEmpty ? 3 : 3.85));
             return SizedBox(
-              height: height + (sliderMode ? 66 : 46),
+              // Slider mode keeps the 92px logo below the cover with a 12px gap.
+              height: height + (sliderMode ? 114 : 46),
               child: Stack(
                 clipBehavior: Clip.none,
                 alignment: Alignment.topCenter,

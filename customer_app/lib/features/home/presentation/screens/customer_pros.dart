@@ -505,6 +505,27 @@ class _ProsResultsScreenState extends ConsumerState<ProsResultsScreen> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
         children: [
+          if (_service.isNotEmpty) ...[
+            FilledButton.icon(
+              onPressed: () => context.push(
+                '/request-service/${Uri.encodeComponent(_service)}',
+              ),
+              icon: const Icon(Icons.assignment_outlined),
+              label: const Text('Tell us about your project'),
+            ),
+            const Padding(
+              padding: EdgeInsets.only(top: 6, bottom: 16),
+              child: Text(
+                'Answer the service questions and send your request to Quality Copilot.',
+              ),
+            ),
+          ] else ...[
+            FilledButton(
+              onPressed: () => context.push('/explore-services'),
+              child: const Text('Select a service and request a quote'),
+            ),
+            const SizedBox(height: 16),
+          ],
           TextField(
             onChanged: (value) => setState(() => _query = value),
             decoration: const InputDecoration(
@@ -586,13 +607,6 @@ class _ProsResultsScreenState extends ConsumerState<ProsResultsScreen> {
                 projects: projects[_text(pro['slug'])] ?? const [],
               ),
           ],
-          if (names.containsKey(_service))
-            OutlinedButton(
-              onPressed: () => context.push(
-                '/request-service/${Uri.encodeComponent(_service)}',
-              ),
-              child: const Text('Request this service through Quality Copilot'),
-            ),
         ],
       ),
     );
