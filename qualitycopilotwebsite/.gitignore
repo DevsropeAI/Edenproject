@@ -5,6 +5,7 @@ node_modules/
 
 # Next.js and generated build output
 .next/
+.next-design-check/
 /out/
 /build/
 /dist/

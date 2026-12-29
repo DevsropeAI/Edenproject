@@ -6,6 +6,7 @@ import { DiscoverySection, ProfessionalCards, SearchBox, ServiceCards } from '@/
 import { IdeaGrid } from '@/components/idea-grid';
 import { getDirectory, getIdeas, getServices, servicePreviewImage } from '@/lib/discovery';
 import { Icon } from '@/components/icons';
+import { MarketHome } from '@/components/market-home';
 
 export default async function Home() {
   const [projects, services, directory, ideas] = await Promise.all([getProjects(), getServices(), getDirectory(), getIdeas()]);
@@ -14,6 +15,8 @@ export default async function Home() {
     .sort((a, b) => Number(Boolean(servicePreviewImage(b))) - Number(Boolean(servicePreviewImage(a))))
     .slice(0, 8);
   return <>
+    <MarketHome services={services??[]} ideas={ideas} professionals={directory?.professionals??[]}/>
+    <div className="legacy-home">
     <div className="discovery home-discovery">
       <div className="mobile-home-discovery">
         <form className="mobile-home-search" action="/search" role="search">
@@ -61,5 +64,6 @@ export default async function Home() {
     <section className="section"><SectionHead title="Before & After" description="See how design ideas can transform a space." href="/before-after" label="Explore Transformations →" /><TransformationSlider projects={projects} /><p className="notice">Illustrative renovation concepts for this website preview.</p></section>
     <section className="section"><TrainingPanel /><div style={{ marginTop: 32 }}><h3>Your Journey from Learning to Business</h3><Steps /></div></section>
     <section className="section"><FranchisePanel /></section>
+    </div>
   </>;
 }

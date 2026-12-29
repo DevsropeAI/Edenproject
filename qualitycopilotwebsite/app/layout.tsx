@@ -4,6 +4,7 @@ import { getCatalog } from '@/lib/project-source';
 import './globals.css';
 import './discovery.css';
 import './mobile-home.css';
+import './market-home.css';
 
 export const metadata: Metadata = {
   title: { default: 'QualityCopilot — Home services, ideas and professionals', template: '%s | QualityCopilot' },
