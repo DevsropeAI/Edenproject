@@ -33,7 +33,7 @@ const entityConfigs={
   projects:{
     singular:'project',
     intro:'Each project has a name, a cover image, a photo gallery and optional videos.',
-    fields:[['name','Project name','text',180,true],['tags','Tags','tags',500,false],
+    fields:[['name','Project name','text',180,true],['tags','Tags','tags',1050,false],
       ['youtubeUrls','YouTube links','textarea',2400,false],
       ['driveVideoUrls','Google Drive video links','textarea',6000,false]],
     media:[
@@ -232,7 +232,7 @@ function EntitySection({kind,title,data,contractorId,request,refresh,run,busy,se
     };
     if(type==='tags')return <label key={key} className={ui.full}>Tags (optional)
       <input type="text" placeholder="Driveway, Walkway, Interlocking" {...props}/>
-      <small className={ui.hint}>Separate up to 12 tags with commas.</small>
+      <small className={ui.hint}>Separate up to 25 tags with commas (40 characters per tag).</small>
     </label>;
     if(type==='textarea'){
       return <label key={key} className={ui.full}>{label}{!required&&' (optional)'}

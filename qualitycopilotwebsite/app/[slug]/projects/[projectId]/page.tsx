@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import {absoluteUrl} from '@/lib/service-seo';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ProjectMediaGrid, ShareButton } from '@/components/contractor-profile';
@@ -18,7 +19,7 @@ async function findProject({ slug, projectId }: Awaited<Props['params']>) {
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const result = await findProject(await params);
-  return { title: result ? `${result.project.name} · ${result.contractor.businessName}` : 'Project unavailable' };
+  return { title: result ? `${result.project.name} · ${result.contractor.businessName}` : 'Project unavailable',...(result?{description:`View ${result.project.name} photos and videos by ${result.contractor.businessName}.`,alternates:{canonical:absoluteUrl(contractorProjectUrl(result.contractor.slug,result.project.id))}}:{}) };
 }
 
 export default async function ContractorProjectPage({ params, searchParams }: Props) {

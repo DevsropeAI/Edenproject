@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { type Idea, type Professional, type Service, serviceImage, servicePreviewImage, serviceUrl } from '@/lib/discovery';
 import { Icon } from './icons';
+import {contractorServiceUrl} from '@/lib/service-seo';
 
 export function SearchBox({ action = '/search', query = '', label = 'Search services, ideas or professionals' }: { action?: string; query?: string; label?: string }) {
   return <form className="discovery-search" action={action} role="search">
@@ -29,7 +30,7 @@ export function ServiceCards({ services, compact = false, preview = false }: { s
   </div>;
 }
 
-export function ProfessionalCards({ professionals, ideas, services }: { professionals: Professional[]; ideas: Idea[]; services: Service[] }) {
+export function ProfessionalCards({ professionals, ideas, services, selectedService }: { professionals: Professional[]; ideas: Idea[]; services: Service[]; selectedService?:Service }) {
   const covers = new Map<string, string>();
   for (const idea of ideas) {
     const slug = idea.professional?.slug;
@@ -48,7 +49,7 @@ export function ProfessionalCards({ professionals, ideas, services }: { professi
         </div>
         {pro.areas.length > 0 && <p>Serves {pro.areas.slice(0, 3).join(', ')}</p>}
         {offerings.length > 0 && <p>{offerings.slice(0, 4).join(' · ')}</p>}
-        <Link className="btn outline" href={`/${pro.slug}`}>View profile</Link>
+        <Link className="btn outline" href={selectedService?contractorServiceUrl(pro.slug,selectedService):`/${pro.slug}`}>{selectedService?'View service & portfolio':'View profile'}</Link>
       </div>
     </article>;
   })}</div>;

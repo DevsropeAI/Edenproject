@@ -105,7 +105,7 @@ export default function ShowcaseImport({contractorId,data,request,refreshImporte
       </label>
       <details className={ui.full}>
         <summary>ZIP folder structure</summary>
-<p>Project images can have any filename. Add an optional UTF-8 tags.txt inside each project folder, with one tag per line (up to 12 tags, 40 characters each). Imported photos have no automatic titles.</p>
+<p>Project images can have any filename. Add an optional UTF-8 tags.txt inside each project folder, with one tag per line (up to 25 tags, 40 characters each). Imported photos have no automatic titles.</p>
         <p><code>logo.webp</code> · <code>Cover-photos/photo.webp</code> · <code>Projects/Project name/photo.webp</code> · <code>Projects/Project name/tags.txt</code> · <code>Ideabooks/Collection name/photo.webp</code></p>
       </details>
       {batch&&<>

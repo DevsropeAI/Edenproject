@@ -22,7 +22,7 @@ export default async function Professionals({ searchParams }: { searchParams: Pr
       <button type="submit" className="btn dark">Search</button>
     </form>
     <div className="discovery-section">
-      {results?.length ? <ProfessionalCards professionals={results} services={services} ideas={ideas} /> : <p className="discovery-empty">{directory ? 'No matching professionals found.' : 'Professionals could not load. Please try again shortly.'}</p>}
+      {results?.length ? <ProfessionalCards professionals={results} services={services} ideas={ideas} selectedService={services.find(s=>s.id===serviceId)} /> : <p className="discovery-empty">{directory ? 'No matching professionals found.' : 'Professionals could not load. Please try again shortly.'}</p>}
     </div>
   </div>;
 }

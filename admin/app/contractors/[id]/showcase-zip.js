@@ -71,7 +71,7 @@ export async function readShowcaseZip(file){
         seen.add(tag.toLowerCase());
         tags.push(tag);
       }
-      if(tags.length>12)throw Error(name+': use up to 12 unique tags.');
+      if(tags.length>25)throw Error(name+': use up to 25 unique tags.');
       projectTags.set(key,tags);
       delete extracted[filePath];
       continue;

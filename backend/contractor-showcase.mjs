@@ -764,7 +764,7 @@ export function createContractorShowcase({db,enabled=false,reviewsEnabled=false,
     const value=config.validate(body);
     const importId=id===null&&body?.importId!=null?uuid(body.importId,'import'):null;
     if(kind==='projects'&&body?.tags!==undefined){
-      if(!Array.isArray(body.tags)||body.tags.length>12)fail(400,'Enter up to 12 project tags.');
+      if(!Array.isArray(body.tags)||body.tags.length>25)fail(400,'Enter up to 25 project tags.');
       const names=body.tags.map(tag=>text(tag,'project tag',40,false).replace(/\s+/gu,' '));
       const tags=validateNames({names},'tags');
       if(projectTagsEnabled)value.tags=JSON.stringify(tags);

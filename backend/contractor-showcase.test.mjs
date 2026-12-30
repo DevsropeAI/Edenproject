@@ -154,6 +154,10 @@ test('project tags and Drive videos round-trip and survive edits from older call
   assert.deepEqual((await showcase.publicProfile('example')).projects[0].tags,['Driveway','Front Entry']);
   assert.deepEqual((await showcase.publicProfile('example')).projects[0].driveVideoUrls,[drive]);
   await assert.rejects(showcase.saveEntity(id,'projects',{name:'Driveway',tags:['x'.repeat(41)]},uuid),{status:400});
+  const twentyFiveTags=Array.from({length:25},(_,i)=>'Tag '+i);
+  await showcase.saveEntity(id,'projects',{name:'Driveway',tags:twentyFiveTags},uuid);
+  assert.deepEqual((await showcase.publicProfile('example')).projects[0].tags,twentyFiveTags);
+  await assert.rejects(showcase.saveEntity(id,'projects',{name:'Driveway',tags:[...twentyFiveTags,'Tag 26']},uuid),{status:400});
   await showcase.saveEntity(id,'projects',{name:'Driveway & walkway',tags:[]},uuid);
   assert.deepEqual((await showcase.publicProfile('example')).projects[0].tags,[]);
   await showcase.saveEntity(id,'projects',{name:'Driveway & walkway',driveVideoUrls:[]},uuid);

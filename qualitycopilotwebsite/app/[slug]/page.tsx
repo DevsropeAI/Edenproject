@@ -1,4 +1,5 @@
 import {QcReviewLike} from '@/components/qc-review-like';
+import {absoluteUrl,contractorServiceUrl,jsonLd,relevantProjects} from '@/lib/service-seo';
 import {QcReplyLogo} from '../../components/qc-reply-logo';
 import {QcReviewText} from '../../components/qc-review-text';
 import type { Metadata } from 'next';
@@ -28,9 +29,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
   const contractor = await getContractor(slug);
   if (!contractor) return { title: 'Profile not found' };
+  const catalogue=await getServices();
+  const offerings=[...new Set([...(catalogue??[]).filter(s=>contractor.serviceIds.includes(s.id)).map(s=>s.title),...contractor.services])];
+  const description=`${contractor.businessName}${offerings.length?' — '+offerings.join(', '):''}${contractor.areas.length?'. Serving '+contractor.areas.join(', '):''}. View projects, photos and contact details.`;
   return {
-    title: contractor.businessName,
-    description: contractor.about.slice(0, 160) || `${contractor.businessName} on Quality Copilot.`,
+    title: contractor.businessName+(offerings.length?' · '+offerings.slice(0,2).join(' & '):''),
+    description: description.slice(0,300),
+    alternates: {canonical:absoluteUrl('/'+contractor.slug)},
   };
 }
 
@@ -85,6 +90,7 @@ export default async function ContractorProfilePage({ params, searchParams }: Pr
   ].filter(([, , show]) => show) as [string, string, boolean][];
 
   return <div className={`cp cp-mobile-page cp-profile${c.coverMode === "slider" ? " qc-slider-layout" : ""}`}>
+    <script type="application/ld+json" dangerouslySetInnerHTML={{__html:jsonLd({'@context':'https://schema.org','@type':'LocalBusiness','@id':absoluteUrl('/'+c.slug)+'#business',name:c.businessName,url:absoluteUrl('/'+c.slug),...(c.about?{description:c.about}:{}),...(c.phone?{telephone:c.phone}:{}),...(c.hasLogo?{logo:absoluteUrl('/'+c.slug+'/logo')}:{}),...(c.areas.length?{areaServed:c.areas}:{}),hasOfferCatalog:{'@type':'OfferCatalog',name:'Services provided',itemListElement:services.map(s=>({'@type':'Offer',itemOffered:{'@type':'Service',name:s.title,url:absoluteUrl(contractorServiceUrl(c.slug,s))}}))}})}}/>
     <div className="cp-main">
       <div className="cp-mobile-only cp-profile-back"><Link href="/professionals">← Professionals</Link></div>
       <div className={c.coverMode === 'slider' ? 'qc-slider-cover' : 'qc-default-cover'} style={c.coverMode === 'photo' ? {display:'contents'} : undefined}>
@@ -168,7 +174,7 @@ export default async function ContractorProfilePage({ params, searchParams }: Pr
       {(c.services.length > 0 || services.length > 0) && <section id="services" className="cp-section qc-compact-details">
         <h2>Services Provided</h2>
         <ul className="cp-list">
-          {services.map(service => <li key={service.id}>{service.title}</li>)}
+          {services.map(service => <li id={'service-'+service.id} key={service.id} style={{scrollMarginTop:110}}><strong>{service.title}</strong>{relevantProjects(c,service).length>0&&<ul aria-label={service.title+' projects'}>{relevantProjects(c,service).map(project=><li key={project.id}><Link href={`/${c.slug}/projects/${project.id}`}>{project.name} — view project →</Link></li>)}</ul>}</li>)}
           {c.services.filter(name => !services.some(service => service.title.toLowerCase() === name.toLowerCase())).map(name => <li key={name}>{name}</li>)}
         </ul>
       </section>}
