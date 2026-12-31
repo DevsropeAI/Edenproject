@@ -1,4 +1,6 @@
 # Miscellaneous
+# Local recovery packages contain customer data/assets, not application source.
+/recovery/
 *.class
 *.log
 *.pyc

@@ -654,6 +654,7 @@ export function createContractorShowcase({db,enabled=false,reviewsEnabled=false,
         saved:Boolean(row),
         hasRegistration:Object.keys(ctx.registration).length>0,
         supportsZipImport:true,
+        supportsAddOnlyImport:true,
         supportsListCategories:listCategoriesEnabled,
         supportsSlugEditing:slugHistoryEnabled,
         ...(section==='profile'?{account:{name:ctx.user.name,email:ctx.user.email,phone:ctx.user.phone}}:{}),
@@ -759,6 +760,7 @@ export function createContractorShowcase({db,enabled=false,reviewsEnabled=false,
   }
 
   async function saveEntity(contractorId,kind,body,id=null){
+    if(body?.addOnly===true&&id!==null)fail(400,'Add-only imports cannot edit an existing project or gallery.');
     const config=entities[kind];
     if(!config)fail(404,'Showcase endpoint unavailable.');
     const value=config.validate(body);
@@ -861,6 +863,7 @@ export function createContractorShowcase({db,enabled=false,reviewsEnabled=false,
     const ownerId=rule.entity?uuid(body?.ownerId,'media owner'):null;
     const requestId=body?.uploadId==null?null:uuid(body.uploadId,'upload');
     const replacementId=body?.replacementId==null?null:uuid(body.replacementId,'replacement file');
+    if(body?.addOnly===true&&(replacementId||rule.single))fail(400,'Add-only imports cannot replace media.');
     const file=rule.kind==='video'?decodeVideo(body?.data):decodeImage(body?.data);
     const photoTitle=projectPhotoTitlesEnabled&&ownerType==='project_image'&&body?.photoTitle!==undefined
       ?text(body.photoTitle,'photo title',160,false):null;
@@ -1042,8 +1045,8 @@ export function createContractorShowcase({db,enabled=false,reviewsEnabled=false,
     return transaction(contractorId,async(ctx)=>{
       await ctx.run(
         "INSERT INTO account_images (user_id,kind,data) VALUES (?,'profile',?) ON DUPLICATE KEY UPDATE "+
-          (body.keepExistingLogo===true?'data=data':'data=?'),
-        contractorId,data,...(body.keepExistingLogo===true?[]:[data])
+          (body.keepExistingLogo===true||body.addOnly===true?'data=data':'data=?'),
+        contractorId,data,...(body.keepExistingLogo===true||body.addOnly===true?[]:[data])
       );
       return {saved:true};
     });

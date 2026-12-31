@@ -9,6 +9,7 @@ export default function ShowcaseImport({contractorId,data,request,refreshImporte
   const [batch,setBatch]=useState(null);
   const [targets,setTargets]=useState({});
   const [reading,setReading]=useState(false);
+  const addOnlyRequest=(action,id,body)=>request(action,id,{...body,addOnly:true});
 
   async function select(event){
     const file=event.target.files?.[0];
@@ -36,6 +37,7 @@ export default function ShowcaseImport({contractorId,data,request,refreshImporte
       try{
         const current=await request('get');
         if(!current.supportsZipImport)throw Error('The backend needs the portfolio ZIP import update.');
+        if(!current.supportsAddOnlyImport)throw Error('Update the backend before importing: add-only protection is required.');
         const savedMedia=new Set(current.media.map(item=>item.id));
         const galleries=[...batch.projects,...batch.ideabooks];
         const selected=galleries.map(gallery=>targets[gallery.key]).filter(Boolean);
@@ -66,14 +68,14 @@ export default function ShowcaseImport({contractorId,data,request,refreshImporte
         let done=0;
         async function upload(item,ownerType,ownerId=null){
           setMessage('Importing image '+(++done)+' of '+uploads+'…');
-          const result=await uploadShowcaseFile({request,item,ownerType,ownerId,keepExistingLogo:ownerType==='logo'});
+          const result=await uploadShowcaseFile({request:addOnlyRequest,item,ownerType,ownerId,keepExistingLogo:ownerType==='logo'});
           if(ownerType==='logo'?!result?.saved:result?.id!==item.uploadId)throw Error('The server did not confirm '+item.file.name+'.');
         }
         if(useLogo)await upload({file:batch.logo},'logo');
         for(const item of newCovers)await upload(item,'cover_photo');
         for(const {gallery,existing,ownerId,ownerType,missing} of planned){
           if(!existing){
-            const result=await request('save:'+gallery.type,null,{
+            const result=await addOnlyRequest('save:'+gallery.type,null,{
               name:gallery.name,importId:ownerId,
               ...(gallery.type==='projects'&&gallery.tags!==undefined?{tags:gallery.tags}:{})
             });
@@ -96,7 +98,7 @@ export default function ShowcaseImport({contractorId,data,request,refreshImporte
   return <section className={ui.panel}>
     <header className={ui.panelHeader}><div>
       <h2>Import portfolio ZIP</h2>
-      <p>Add projects, ideabooks, cover photos and a logo in one import.</p>
+      <p>Add-only import: existing projects, names, tags, photos and videos are kept. ZIP imports never replace or delete previous content.</p>
     </div></header>
     <fieldset disabled={busy||reading} className={ui.form}>
       <label className={ui.full}>Portfolio ZIP
