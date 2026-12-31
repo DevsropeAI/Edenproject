@@ -3,7 +3,9 @@
 const MAX_BYTES = 250 * 1024;
 const MAX_DIMENSION = 1600;
 
-export async function compressProjectImage(file) {
+export async function compressProjectImage(file,options={}) {
+  const MAX_BYTES=options.maxBytes??250*1024;
+  const MAX_DIMENSION=options.maxDimension??1600;
   if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
     throw new Error('Unsupported project image format.');
   }
