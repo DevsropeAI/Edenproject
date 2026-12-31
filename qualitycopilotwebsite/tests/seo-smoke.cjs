@@ -14,6 +14,8 @@ const fixture=createServer((req,res)=>{
   const path=new URL(req.url,'http://localhost').pathname;
   let value;
   if(path==='/api/services')value=[snow,lawn];
+  else if(path==='/api/public-site-assets')value={logo:null,flyers:[{id:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',title:'Winter Special',mimeType:'application/pdf',contractorSlug:'',active:true}]};
+  else if(path==='/api/public-site-assets/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'){res.setHeader('Content-Type','application/pdf');res.end('%PDF-1.4\nfixture');return;}
   else if(path==='/api/public-contractors')value={professionals:[{slug:profile.slug,name:profile.businessName,serviceIds:['S01'],areas:['Toronto'],category:'Snow',hasLogo:false}],projects:[{id,slug:profile.slug,name:'Driveway snow removal',image:photo,tags:['Snow Removal']}]};
   else if(['/api/public-contractors/winter-pro','/api/public-contractors/old-business'].includes(path))value=profile;
   else if(path==='/api/website-projects')value={categories:[],projects:[]};
@@ -48,6 +50,8 @@ const fixture=createServer((req,res)=>{
     assert.equal((await fetch(base+'/sitemaps/0')).status,404);
     assert.ok(!(await (await fetch(base+'/robots.txt')).text()).includes('Sitemap:'));
     await page.goto(base+'/services/S01');assert.ok(await page.locator('a[href="/winter-pro#service-S01"]').count()>0);
+    await page.goto(base+'/');assert.ok(await page.locator('.topbar img[alt="Quality Materials"]').count()>0);assert.ok(await page.getByText('Winter Special',{exact:true}).count()>0);
+    const flyer=await fetch(base+'/site-assets/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa');assert.equal(flyer.headers.get('content-type'),'application/pdf');assert.ok(flyer.headers.get('content-disposition').includes('attachment'));
     unavailable=true;assert.equal((await fetch(base+'/sitemap.xml')).status,404);
     console.log('PASS: service assignment, public SSR, canonical metadata, relevant portfolio, mobile sizing, profile link, structured data, 404s, slug redirects, sitemap and catalogue outage.');
   }finally{await browser?.close();child.kill();await new Promise(resolve=>fixture.close(resolve));}

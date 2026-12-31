@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import {SiteFlyers} from '@/components/site-flyers';
 import { TransformationSlider } from '@/components/projects';
 import { getProjects } from '@/lib/project-source';
 import { CategoryCards, FranchisePanel, SectionHead, Steps, TrainingPanel } from '@/components/shared';
@@ -21,9 +22,9 @@ export default async function Home() {
       <div className="mobile-home-discovery">
         <form className="mobile-home-search" action="/search" role="search">
           <button type="submit" aria-label="Search"><Icon name="search" /></button>
-          <input type="search" name="q" aria-label="Search QualityCopilot" placeholder="Search QualityCopilot" maxLength={150} />
+          <input type="search" name="q" aria-label="Search Quality Materials" placeholder="Search Quality Materials" maxLength={150} />
         </form>
-        <nav aria-label="Explore QualityCopilot">
+        <nav aria-label="Explore Quality Materials">
           <Link href="/ideas"><Icon name="photo" />Ideas</Link>
           <Link href="/pros"><Icon name="brief" />Pros</Link>
           <Link href="/shop"><Icon name="shop" />Shop</Link>
@@ -31,7 +32,7 @@ export default async function Home() {
         </nav>
         <Link href="/join" className="mobile-home-promotion">
           <img src="/images/contractor-promotion.svg" alt="Contractor business tools" />
-          <p>Manage your projects, client communications and grow your business with QualityCopilot.</p>
+          <p>Manage your projects, client communications and grow your business with Quality Materials.</p>
         </Link>
         <section className="mobile-home-services">
           <div className="discovery-heading"><h1>Find Professionals</h1><Link href="/pros">See All <span aria-hidden="true">›</span></Link></div>
@@ -65,5 +66,6 @@ export default async function Home() {
     <section className="section"><TrainingPanel /><div style={{ marginTop: 32 }}><h3>Your Journey from Learning to Business</h3><Steps /></div></section>
     <section className="section"><FranchisePanel /></section>
     </div>
+    <SiteFlyers/>
   </>;
 }

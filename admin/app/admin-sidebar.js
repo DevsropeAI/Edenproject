@@ -29,7 +29,7 @@ function decorate(children){return Children.map(children,child=>{
 export default function AdminSidebar({children}){
   const [collapsed,setCollapsed]=useState(false);
   const [menuOpen,setMenuOpen]=useState(false);
-  const primary=[['/','Overview'],['/operations?view=projects','Projects'],['/operations?view=leads','Leads'],['/operations?view=tasks','Tasks'],['/operations?view=schedule','Schedule'],['/email','Email'],['/time-clock','Time clock']];
+  const primary=[['/','Overview'],['/operations?view=projects','Projects'],['/operations?view=leads','Leads'],['/operations?view=tasks','Tasks'],['/operations?view=schedule','Schedule'],['/email','Email'],['/time-clock','Time clock'],['/branding','Logo & flyers']];
   return <aside className={'admin-sidebar'+(collapsed?' admin-sidebar--collapsed':'')}>
     <div className="admin-sidebar-brand"><a href="/" aria-label="Quality Copilot admin home"><span className="admin-brand-mark">Q</span><span className="admin-brand-name">Quality Copilot<small>Operations workspace</small></span></a><button type="button" onClick={()=>setCollapsed(!collapsed)} aria-label={collapsed?'Expand navigation':'Collapse navigation'} aria-expanded={!collapsed}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d={collapsed?'m9 6 6 6-6 6':'m15 6-6 6 6 6'}/></svg></button></div>
     <nav className="admin-primary-rail" aria-label="Main navigation">{primary.map(([href,label])=><a key={href} href={href} title={label}><AdminIcon href={href} name={label}/><span>{label}</span></a>)}<button type="button" aria-expanded={menuOpen} aria-controls="admin-all-tools" onClick={()=>setMenuOpen(!menuOpen)}><AdminIcon name="company"/><span>{menuOpen?'Close menu':'All tools'}</span></button></nav>

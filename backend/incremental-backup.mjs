@@ -12,6 +12,7 @@ export function backupRoots(env=process.env){
   return [
     {name:'code',path:project,required:true},
     {name:'showcase',path:env.QC_SHOWCASE_MEDIA_DIR||join(privateMedia,'showcase')},
+    {name:'site-assets',path:env.QC_SITE_ASSET_DIR||join(privateMedia,'site-assets')},
     {name:'portfolio',path:env.QC_PORTFOLIO_MEDIA_DIR||join(privateMedia,'portfolio')},
     {name:'website-projects',path:env.QC_PROJECT_MEDIA_DIR||join(privateMedia,'website-projects')},
     {name:'admin-credentials',path:env.EDEN_ADMIN_CREDENTIAL_FILE||join(homedir(),'.qualitycopilot-admin','credential.json')},

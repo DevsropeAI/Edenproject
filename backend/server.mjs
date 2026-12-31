@@ -20,6 +20,7 @@ import {customerRequestLocation} from './request-location.mjs';
 import {createHomeContent} from './home-content.mjs';
 import {createProjectHomeFeed} from './project-home-feed.mjs';
 import {createContractorResources} from './contractor-resources.mjs';
+import {createSiteAssets} from './site-assets.mjs';
 import {questionSchema,saveQuestions,defaultQuestions} from './service-questions.mjs';
 import {saveServiceImage,readServiceImage} from './service-images.mjs';
 import {browserMapConfig} from './browser-map-config.mjs';
@@ -156,6 +157,7 @@ export function createApi({
   const projectHomeFeed=createProjectHomeFeed({db,photoTitles:contractorProjectPhotoTitles,projectTags:contractorProjectTags});
   const homeContent=createHomeContent(run,{hydrate:projectHomeFeed.hydrate});
   const contractorResources=createContractorResources(run);
+  const siteAssets=createSiteAssets();
   const bookingUpdates=createAdminBookingUpdates(db);
   const quotations=createCustomerQuotations(db,sendBookingQuotation);
   const assignmentEmails=createAssignmentEmails(db,sendContractorAssignment);
@@ -477,6 +479,7 @@ export function createApi({
     }
 
     const authorization = req.headers.authorization ?? '';
+    if(path==='/api/public-site-assets'&&method==='GET')return siteAssets.list();
     if (path.startsWith('/api/admin/')) {
       if (!adminKey || !timingSafeEqual(Buffer.from(digest(authorization)), Buffer.from(digest('Bearer ' + adminKey)))) {
         fail(401, 'Admin authentication required.');
@@ -490,6 +493,10 @@ export function createApi({
         if(method==='POST'&&(kind==='items'||create==='items'))return materials.save(owner,id,await readJson(req));
         if(method==='POST'&&kind==='orders')return materials.updateOrder(owner,id,(await readJson(req))?.status);
       }
+      if(path==='/api/admin/site-assets'&&method==='GET')return siteAssets.list(true);
+      const siteAsset=/^\/api\/admin\/site-assets(?:\/(logo|[a-f0-9-]{36}))?(\/file)?$/.exec(path);
+      if(siteAsset&&method==='POST'&&!siteAsset[2])return siteAssets.save(siteAsset[1]??null,await readJson(req,14_500_000));
+      if(siteAsset&&method==='GET'&&siteAsset[1]&&siteAsset[2]){const f=await siteAssets.file(siteAsset[1],true);return {mimeType:f.mimeType,data:f.bytes.toString('base64')};}
       if(path==='/api/admin/sales-funnel'){
         if(method==='GET')return {config:await salesFunnel.settings(),leads:await salesFunnel.leads()};
         if(method==='POST'){
@@ -1237,6 +1244,8 @@ export function createApi({
         return;
       }
       // Public showcase images and videos are sent as files, not JSON.
+      const siteAssetFile=req.method==='GET'&&/^\/api\/public-site-assets\/(logo|[a-f0-9-]{36})$/.exec(path);
+      if(siteAssetFile){const file=await siteAssets.file(siteAssetFile[1]);res.writeHead(200,{'Content-Type':file.mimeType,'Content-Length':file.bytes.length,'X-Content-Type-Options':'nosniff','Content-Disposition':file.mimeType==='application/pdf'?'attachment; filename="flyer.pdf"':'inline','Cache-Control':'no-store'}).end(file.bytes);return;}
       const publicFile=req.method==='GET'&&contractorShowcase&&
         /^\/api\/public-contractors\/([a-z0-9-]{1,160})\/media\/([a-f0-9-]{36})$/.exec(path);
       if(publicFile){

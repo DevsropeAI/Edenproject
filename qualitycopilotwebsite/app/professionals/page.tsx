@@ -1,7 +1,7 @@
 import { ProfessionalCards } from '@/components/discovery';
 import { PageHead } from '@/components/shared';
 import { getDirectory, getIdeas, getServices, matches, param } from '@/lib/discovery';
-export const metadata = { title: 'Find Professionals' };
+export const metadata = { title: 'Find Professionals',alternates:{canonical:'/professionals'},robots:{index:false,follow:true} };
 export default async function Professionals({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const [params, directory, ideas, catalog] = await Promise.all([searchParams, getDirectory(), getIdeas(), getServices()]);
   const services = catalog ?? [];

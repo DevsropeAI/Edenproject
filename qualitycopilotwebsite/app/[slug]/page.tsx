@@ -1,4 +1,7 @@
 import {QcReviewLike} from '@/components/qc-review-like';
+import {serviceKey} from '../../../shared/service-taxonomy.mjs';
+import {relevantProjects as mappedProjects} from '@/lib/service-seo';
+import {SiteFlyers} from '@/components/site-flyers';
 import {absoluteUrl,contractorServiceUrl,jsonLd,relevantProjects} from '@/lib/service-seo';
 import {QcReplyLogo} from '../../components/qc-reply-logo';
 import {QcReviewText} from '../../components/qc-review-text';
@@ -30,7 +33,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const contractor = await getContractor(slug);
   if (!contractor) return { title: 'Profile not found' };
   const catalogue=await getServices();
-  const offerings=[...new Set([...(catalogue??[]).filter(s=>contractor.serviceIds.includes(s.id)).map(s=>s.title),...contractor.services])];
+  const offerings=[...new Set([...(catalogue??[]).filter(s=>contractor.serviceIds.includes(s.id)||contractor.mainServices.some(name=>serviceKey(name)===serviceKey(s.title))||mappedProjects(contractor,s).length>0).map(s=>s.title),...contractor.services])];
   const description=`${contractor.businessName}${offerings.length?' — '+offerings.join(', '):''}${contractor.areas.length?'. Serving '+contractor.areas.join(', '):''}. View projects, photos and contact details.`;
   return {
     title: contractor.businessName+(offerings.length?' · '+offerings.slice(0,2).join(' & '):''),
@@ -65,8 +68,8 @@ export default async function ContractorProfilePage({ params, searchParams }: Pr
   const discoveryServices = (discoveryCatalogue ?? []).filter(service => c.serviceIds.includes(service.id));
   const openContact = profileQuery.contact === '1';
 
-  const [catalogue, supplierMaterials] = await Promise.all([c.serviceIds.length ? getServices() : null, getMaterials(slug)]);
-  const services = catalogue?.filter(service => c.serviceIds.includes(service.id)) ?? [];
+  const [catalogue, supplierMaterials] = await Promise.all([getServices(), getMaterials(slug)]);
+  const services = catalogue?.filter(service => c.serviceIds.includes(service.id)||c.mainServices.some(name=>serviceKey(name)===serviceKey(service.title))||mappedProjects(c,service).length>0) ?? [];
   const materials = supplierMaterials ?? [];
 
   const url = (id: string) => mediaUrl(slug, id);
@@ -178,6 +181,8 @@ export default async function ContractorProfilePage({ params, searchParams }: Pr
           {c.services.filter(name => !services.some(service => service.title.toLowerCase() === name.toLowerCase())).map(name => <li key={name}>{name}</li>)}
         </ul>
       </section>}
+
+      <SiteFlyers slug={c.slug}/>
 
       {c.areas.length > 0 && <section id="areas" className="cp-section qc-compact-details">
         <h2>Areas Served</h2>

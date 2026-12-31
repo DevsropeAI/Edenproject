@@ -1,4 +1,5 @@
 import { cache } from 'react';
+import {canonicalServices,serviceKey,projectMatchesService} from '../../shared/service-taxonomy.mjs';
 import { apiBase, contractorProjectUrl, mediaUrl } from './contractor-source';
 import { getProjects } from './project-source';
 
@@ -45,8 +46,21 @@ async function read<T>(path: string): Promise<T | null> {
   }
 }
 
-export const getServices = cache(() => read<Service[]>('services'));
-export const getDirectory = cache(() => read<Directory>('public-contractors'));
+export const getServices = cache(async () => {const services=await read<Service[]>('services');return services?canonicalServices(services):null;});
+export const resolveService = cache(async (id:string) => {
+  const raw=await read<Service[]>('services');const original=raw?.find(s=>s.id===id);
+  return original?canonicalServices(raw??[]).find(s=>serviceKey(s.title)===serviceKey(original.title)):undefined;
+});
+export const getDirectory = cache(async () => {
+  const [directory,raw]=await Promise.all([read<Directory>('public-contractors'),read<Service[]>('services')]);
+  if(!directory||!raw)return directory;
+  const canonical=canonicalServices(raw),byId=new Map(raw.map(s=>[s.id,s]));
+  for(const pro of directory.professionals){
+    const work=directory.projects.filter(p=>p.slug===pro.slug);
+    pro.serviceIds=canonical.filter(service=>pro.serviceIds.some(id=>serviceKey(byId.get(id)?.title)===serviceKey(service.title))||work.some(project=>projectMatchesService(project,service,{supplier:pro.slug==='quality-material',junk:pro.slug==='qualityjunkdisposal'}))).map(s=>s.id);
+  }
+  return directory;
+});
 export const getIdeas = cache(async (): Promise<Idea[]> => {
   const [directory, projects] = await Promise.all([getDirectory(), getProjects()]);
   const professionals = new Map(directory?.professionals.map(pro => [pro.slug, pro]));

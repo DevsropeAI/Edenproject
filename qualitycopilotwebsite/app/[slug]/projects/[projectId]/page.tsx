@@ -1,5 +1,7 @@
 import type { Metadata } from 'next';
 import {absoluteUrl} from '@/lib/service-seo';
+import {relevantProjects} from '@/lib/service-seo';
+import {getServices} from '@/lib/discovery';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ProjectMediaGrid, ShareButton } from '@/components/contractor-profile';
@@ -30,6 +32,7 @@ export default async function ContractorProjectPage({ params, searchParams }: Pr
   await redirectContractorSlug((await params).slug, slug, `/projects/${project.id}`, searchParams);
   const photos = projectPhotoIds(project);
   const items = contractorProjectMedia(slug, project);
+  const services=(await getServices()??[]).filter(s=>relevantProjects(contractor,s).some(p=>p.id===project.id));
 
   return <div className="cp cp-mobile-page cp-project-page">
     <section className="cp-main" aria-labelledby="contractor-project-title">
@@ -51,6 +54,7 @@ export default async function ContractorProjectPage({ params, searchParams }: Pr
         <span>{contractor.businessName}</span>
       </Link>
       <ExpandableProjectTags tags={project.tags}/>
+      {services.length>0&&<nav aria-label="Project services"><h2>Related services</h2><ul>{services.map(s=><li key={s.id}><Link href={'/services/'+encodeURIComponent(s.id)}>{s.title}</Link>{' · '}<Link href={`/${slug}#service-${s.id}`}>View {contractor.businessName} portfolio</Link></li>)}</ul></nav>}
       {photos.length>0&&<ProjectPhotoGallery title={project.name} photos={photos.map(id=>({src:mediaUrl(slug,id)}))}/>}
       {items.some(item=>item.kind!=='image')&&<ProjectMediaGrid title={project.name} items={items.filter(item=>item.kind!=='image')}/>}
     </section>

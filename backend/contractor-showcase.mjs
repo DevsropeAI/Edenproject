@@ -9,6 +9,7 @@ import {decodeImage} from './contractor-profile-media.mjs';
 import {image as validateLogo} from './marketplace.mjs';
 import {ensureContractorPublicProfile} from './contractor-public-profile-identity.mjs';
 import {validContractorSlug} from './contractor-public-slug.mjs';
+import {syncProjectServices} from './project-service-sync.mjs';
 
 const fail=(status,message)=>{
   throw Object.assign(Error(message),{status});
@@ -815,6 +816,7 @@ export function createContractorShowcase({db,enabled=false,reviewsEnabled=false,
           id,contractorId,Number(group.last)+1,...columns.map(column=>value[column])
         );
       }
+      if(kind==='projects'&&listCategoriesEnabled&&projectTagsEnabled)await syncProjectServices(ctx.run,contractorId);
       return {id};
     });
   }
