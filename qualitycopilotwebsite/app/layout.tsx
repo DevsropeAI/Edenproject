@@ -5,10 +5,11 @@ import './globals.css';
 import './discovery.css';
 import './mobile-home.css';
 import './market-home.css';
-import { siteOrigin } from '@/lib/service-seo';
+import { siteOrigin,searchIndexingEnabled } from '@/lib/service-seo';
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteOrigin()),
+  robots: searchIndexingEnabled()?{index:true,follow:true}:{index:false,follow:true,noimageindex:true},
   title: { default: 'QualityCopilot — Home services, ideas and professionals', template: '%s | QualityCopilot' },
   description: 'Explore real home projects, find professionals and request the services you need.',
 };

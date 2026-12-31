@@ -22,7 +22,7 @@ const fixture=createServer((req,res)=>{
 });
 (async()=>{
   await new Promise(resolve=>fixture.listen(3196,'127.0.0.1',resolve));
-  const child=spawn(process.execPath,[require.resolve('next/dist/bin/next'),'start','--hostname','127.0.0.1','--port','3197'],{env:{...process.env,EDEN_API_URL:'http://127.0.0.1:3196/api',SITE_URL:'https://qualitycopilot.ca',NEXT_DIST_DIR:process.env.NEXT_DIST_DIR||'.next-seo-check'},stdio:'ignore',windowsHide:true});
+  const child=spawn(process.execPath,[require.resolve('next/dist/bin/next'),'start','--hostname','127.0.0.1','--port','3197'],{env:{...process.env,EDEN_API_URL:'http://127.0.0.1:3196/api',SITE_URL:'https://qualitymaterials.ca',SEARCH_INDEXING_ENABLED:'false',SITEMAP_ENABLED:'false',NEXT_DIST_DIR:process.env.NEXT_DIST_DIR||'.next-seo-check'},stdio:'ignore',windowsHide:true});
   let browser;
   const base='http://127.0.0.1:3197';
   try{
@@ -32,8 +32,10 @@ const fixture=createServer((req,res)=>{
     const path='/winter-pro';
     const response=await page.goto(base+path);
     assert.equal(response.status(),200);
+    assert.match(response.headers()['x-robots-tag'],/noindex/);
+    assert.match(await page.locator('meta[name="robots"]').getAttribute('content'),/noindex/);
     assert.match(await page.title(),/Snow Removal Services/);
-    assert.equal(await page.locator('link[rel=canonical]').getAttribute('href'),'https://qualitycopilot.ca'+path);
+    assert.equal(await page.locator('link[rel=canonical]').getAttribute('href'),'https://qualitymaterials.ca'+path);
     assert.match(await page.locator('#service-S01').innerText(),/Driveway snow removal/);
     assert.ok(!(await page.locator('#service-S01').innerText()).includes('Unrelated lawn mowing'));
     const schema=JSON.parse(await page.locator('script[type="application/ld+json"]').innerText());

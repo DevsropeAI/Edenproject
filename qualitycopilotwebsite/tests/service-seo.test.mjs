@@ -1,10 +1,16 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {contractorServiceUrl,relevantProjects,jsonLd,sitemapEnabled} from '../lib/service-seo.ts';
+import {contractorServiceUrl,relevantProjects,jsonLd,sitemapEnabled,searchIndexingEnabled,siteOrigin,absoluteUrl} from '../lib/service-seo.ts';
+test('public origin defaults to qualitymaterials and remains configurable',()=>{
+  const original=process.env.SITE_URL;
+  try{delete process.env.SITE_URL;assert.equal(siteOrigin(),'https://qualitymaterials.ca');assert.equal(absoluteUrl('/winter-pro'),'https://qualitymaterials.ca/winter-pro');process.env.SITE_URL='https://future.example/path';assert.equal(siteOrigin(),'https://future.example');}
+  finally{if(original===undefined)delete process.env.SITE_URL;else process.env.SITE_URL=original;}
+});
 test('sitemap is off unless explicitly enabled',()=>{
   const original=process.env.SITEMAP_ENABLED;
-  try{delete process.env.SITEMAP_ENABLED;assert.equal(sitemapEnabled(),false);process.env.SITEMAP_ENABLED='false';assert.equal(sitemapEnabled(),false);process.env.SITEMAP_ENABLED='true';assert.equal(sitemapEnabled(),true);}
-  finally{if(original===undefined)delete process.env.SITEMAP_ENABLED;else process.env.SITEMAP_ENABLED=original;}
+  const indexing=process.env.SEARCH_INDEXING_ENABLED;
+  try{delete process.env.SEARCH_INDEXING_ENABLED;delete process.env.SITEMAP_ENABLED;assert.equal(searchIndexingEnabled(),false);assert.equal(sitemapEnabled(),false);process.env.SITEMAP_ENABLED='true';assert.equal(sitemapEnabled(),false);process.env.SEARCH_INDEXING_ENABLED='true';assert.equal(searchIndexingEnabled(),true);assert.equal(sitemapEnabled(),true);process.env.SITEMAP_ENABLED='false';assert.equal(sitemapEnabled(),false);}
+  finally{if(original===undefined)delete process.env.SITEMAP_ENABLED;else process.env.SITEMAP_ENABLED=original;if(indexing===undefined)delete process.env.SEARCH_INDEXING_ENABLED;else process.env.SEARCH_INDEXING_ENABLED=indexing;}
 });
 const snow={id:'S012',title:'Snow Removal Services'};
 test('service results link to existing profile sections without creating pages',()=>{
